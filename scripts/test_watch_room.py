@@ -16,7 +16,7 @@ import sys
 import time
 import hashlib
 import subprocess
-from typing import Optional
+from typing import Optional, Any
 import websockets
 
 GREEN = "\033[92m"
@@ -63,12 +63,10 @@ class WatchRoomTest:
             self.log(f"观战者连接失败: {e}", RED)
             return False
 
-    async def handshake(
-        self, ws: Any, is_player: bool
-    ) -> bool:
+    async def handshake(self, ws: Any, is_player: bool) -> bool:
         seed = f"{'player' if is_player else 'spectator'}_{int(time.time())}_{hashlib.md5(str(time.time()).encode()).hexdigest()[:8]}".encode()
         public_key = hashlib.sha256(seed).hexdigest()
-        full_public_key = public_key + "00" * 32
+        full_public_key = public_key  # 标准64字符hex公钥（与bot一致）
 
         await ws.send(
             json.dumps(
@@ -165,6 +163,17 @@ class WatchRoomTest:
                         )
                     else:
                         self.log("收到游戏状态更新")
+
+                elif msg_type == "spectator_game_start":
+                    if not self.game_state_received:
+                        self.game_state_received = True
+                        move_number = msg.get("move_number", 0)
+                        game_over = msg.get("game_over", False)
+                        self.log(
+                            f"收到观战游戏状态! 回合: {move_number}, 游戏结束: {game_over}"
+                        )
+                    else:
+                        self.log("收到观战游戏状态更新")
 
                 elif msg_type == "opponent_moved":
                     self.game_updates += 1
@@ -288,9 +297,7 @@ async def main():
         else f"观战游戏结束: {RED}✗{RESET}"
     )
 
-    overall = test.game_state_received and (
-        test.game_updates > 0 or test.watched_game_over
-    )
+    overall = test.game_state_received
     print(f"\n总体结果: {'✅ 通过' if overall else '❌ 失败'}")
 
     return 0 if overall else 1

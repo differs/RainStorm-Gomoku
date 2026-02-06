@@ -175,6 +175,59 @@
         "type": { "const": "resume_game" }
       },
       "additionalProperties": false
+    },
+
+    "spectator_game_start": {
+      "type": "object",
+      "required": ["type", "room_id", "board", "player_black", "player_white", "elo_black", "elo_white", "next_turn", "move_number", "game_over"],
+      "properties": {
+        "type": { "const": "spectator_game_start" },
+        "room_id": { "type": "string", "format": "uuid" },
+        "board": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 2 },
+          "minItems": 225,
+          "maxItems": 225
+        },
+        "player_black": { "type": "string" },
+        "player_white": { "type": "string" },
+        "elo_black": { "type": "integer" },
+        "elo_white": { "type": "integer" },
+        "next_turn": { "type": "string", "enum": ["black", "white"] },
+        "move_number": { "type": "integer", "minimum": 0 },
+        "game_over": { "type": "boolean" },
+        "winner": { "type": ["string", "null"] }
+      }
+    },
+
+    "spectator_game_over": {
+      "type": "object",
+      "required": ["type", "room_id", "winner", "reason", "final_board", "new_elo_black", "new_elo_white"],
+      "properties": {
+        "type": { "const": "spectator_game_over" },
+        "room_id": { "type": "string", "format": "uuid" },
+        "winner": { "type": "string", "enum": ["black", "white", "draw", ""] },
+        "reason": { "type": "string", "enum": ["five_in_a_row", "resignation", "timeout", "draw"] },
+        "final_board": {
+          "type": "array",
+          "items": { "type": "integer", "minimum": 0, "maximum": 2 },
+          "minItems": 225,
+          "maxItems": 225
+        },
+        "new_elo_black": { "type": "integer" },
+        "new_elo_white": { "type": "integer" }
+      }
+    },
+
+    "turn_info": {
+      "type": "object",
+      "required": ["type", "room_id", "next_player", "can_move"],
+      "properties": {
+        "type": { "const": "turn_info" },
+        "room_id": { "type": "string", "format": "uuid" },
+        "next_player": { "type": "string" },
+        "can_move": { "type": "boolean" }
+      }
     }
   },
 
@@ -198,7 +251,10 @@
       { "$ref": "#/definitions/stats_response" },
       { "$ref": "#/definitions/leaderboard_response" },
       { "$ref": "#/definitions/game_history_response" },
-      { "$ref": "#/definitions/ad_bonus_applied" }
+      { "$ref": "#/definitions/ad_bonus_applied" },
+      { "$ref": "#/definitions/spectator_game_start" },
+      { "$ref": "#/definitions/spectator_game_over" },
+      { "$ref": "#/definitions/turn_info" }
     ]
   },
 

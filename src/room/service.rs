@@ -1099,15 +1099,30 @@ impl RoomService {
         }
 
         // 延迟清理房间（玩家有时间为广告奖励做准备）
-        // 注意：Redis 中的游戏结果不会被清理，玩家仍可领取广告奖励
+        // 注意：Redis 中的游戏结果（gomoku:outcome:*）会被保留用于广告奖励
+        // 但游戏状态（gomoku:game:*）会被清理
         let rooms = self.rooms.clone();
+        let redis = self.redis.clone();
         let room_id_for_cleanup = room_id.clone();
         let cleanup_delay = self.cleanup_delay_seconds;
         tokio::spawn(async move {
             tokio::time::sleep(tokio::time::Duration::from_secs(cleanup_delay)).await;
             rooms.remove(&room_id_for_cleanup);
+
+            if let Some(ref redis_svc) = redis {
+                if let Err(e) = redis_svc.lock().await.delete_game_state(&room_id_for_cleanup).await
+                {
+                    warn!(
+                        "Failed to delete game state from Redis for room {}: {}",
+                        room_id_for_cleanup, e
+                    );
+                } else {
+                    info!("Cleaned up Redis game state for room {}", room_id_for_cleanup);
+                }
+            }
+
             info!(
-                "Room {} removed from registry (game data preserved in Redis for ad bonus)",
+                "Room {} removed from registry (game outcome preserved in Redis for ad bonus)",
                 room_id_for_cleanup
             );
         });

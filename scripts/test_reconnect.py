@@ -16,7 +16,7 @@ import sys
 import time
 import argparse
 import hashlib
-from typing import Optional
+from typing import Optional, Any
 from dataclasses import dataclass
 from enum import Enum
 import websockets
@@ -73,12 +73,13 @@ class GomokuClient:
     def generate_fixed_keys(self) -> Player:
         """生成固定密钥对"""
         seed = b"test_reconnect_seed_12345"
-        public_key = hashlib.sha256(seed).hexdigest()[:64]
-        public_key_full = public_key + "00" * 32  # 填充到64字节
-        player_id = public_key_full[:64]
+        public_key = hashlib.sha256(seed).hexdigest()
+        public_key_full = public_key  # 标准64字符hex公钥
 
         return Player(
-            player_id=player_id, public_key=public_key_full, private_key=seed.hex()
+            player_id=public_key_full,
+            public_key=public_key_full,
+            private_key=seed.hex(),
         )
 
     async def connect(self) -> bool:

@@ -11,7 +11,7 @@ import subprocess
 import sys
 import time
 import hashlib
-from typing import Optional
+from typing import Optional, Any
 import websockets
 
 GREEN = "\033[92m"
@@ -44,7 +44,7 @@ class ReconnectTest:
         # 使用固定密钥
         seed = b"test_fixed_seed_12345"
         public_key = hashlib.sha256(seed).hexdigest()
-        full_public_key = public_key + "00" * 32
+        full_public_key = public_key  # 标准64字符hex公钥
         timestamp = int(time.time())
 
         await self.ws.send(

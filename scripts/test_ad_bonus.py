@@ -13,7 +13,7 @@ import json
 import sys
 import time
 import hashlib
-from typing import Optional
+from typing import Optional, Any
 import websockets
 
 GREEN = "\033[92m"
@@ -48,7 +48,7 @@ class AdBonusTest:
     async def handshake(self) -> bool:
         seed = f"ad_test_{int(time.time())}".encode()
         public_key = hashlib.sha256(seed).hexdigest()
-        full_public_key = public_key + "00" * 32
+        full_public_key = public_key  # 标准64字符hex公钥
 
         await self.ws.send(
             json.dumps(

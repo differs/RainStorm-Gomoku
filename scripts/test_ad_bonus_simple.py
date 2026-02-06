@@ -13,7 +13,7 @@ import json
 import sys
 import time
 import hashlib
-from typing import Optional, Dict
+from typing import Optional, Dict, Any
 import websockets
 
 GREEN = "\033[92m"
@@ -44,7 +44,7 @@ class AdBonusTestSimple:
             )
             seed = f"ad_test_{player_num}_{int(time.time())}".encode()
             public_key = hashlib.sha256(seed).hexdigest()
-            full_public_key = public_key + "00" * 32
+            full_public_key = public_key  # 标准64字符hex公钥
 
             await ws.send(
                 json.dumps(
@@ -70,9 +70,7 @@ class AdBonusTestSimple:
             self.log(f"玩家{player_num} 连接失败: {e}", RED)
             return False, None, None
 
-    async def quick_match(
-        self, ws: Any, player_num: int
-    ) -> Optional[str]:
+    async def quick_match(self, ws: Any, player_num: int) -> Optional[str]:
         self.log(f"玩家{player_num} 加入匹配...")
         await ws.send(json.dumps({"type": "quick_match", "variant": "freestyle"}))
 
@@ -100,9 +98,7 @@ class AdBonusTestSimple:
             self.log(f"玩家{player_num} 匹配超时", RED)
             return None
 
-    async def play_to_end(
-        self, ws: Any, player_num: int
-    ) -> Dict:
+    async def play_to_end(self, ws: Any, player_num: int) -> Dict:
         self.log(f"玩家{player_num} 开始游戏...")
 
         try:
@@ -129,9 +125,7 @@ class AdBonusTestSimple:
             self.log(f"玩家{player_num} 超时", RED)
             return {}
 
-    async def claim_ad(
-        self, ws: Any, player_num: int
-    ) -> Dict:
+    async def claim_ad(self, ws: Any, player_num: int) -> Dict:
         self.log(f"玩家{player_num} 请求广告奖励...")
 
         await ws.send(json.dumps({"type": "request_ad_bonus"}))
