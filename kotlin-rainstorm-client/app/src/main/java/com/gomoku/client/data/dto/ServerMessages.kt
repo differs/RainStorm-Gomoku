@@ -77,6 +77,44 @@ data class MatchmakingUpdate(
 }
 
 @Serializable
+@SerialName("game_start")
+data class GameStart(
+    @SerialName("room_id") val roomId: String,
+    val board: List<Int>,
+    @SerialName("your_color") val yourColor: String,
+    @SerialName("opponent_id") val opponentId: String,
+    @SerialName("opponent_color") val opponentColor: String,
+    @SerialName("next_turn") val nextTurn: String
+) : ServerMessage() {
+    override val type: String = "game_start"
+}
+
+@Serializable
+@SerialName("your_turn")
+data class YourTurn(
+    @SerialName("room_id") val roomId: String,
+    @SerialName("move_number") val moveNumber: Int,
+    @SerialName("your_color") val yourColor: String,
+    val board: List<Int>
+) : ServerMessage() {
+    override val type: String = "your_turn"
+}
+
+@Serializable
+@SerialName("opponent_moved")
+data class OpponentMoved(
+    @SerialName("room_id") val roomId: String,
+    @SerialName("move_number") val moveNumber: Int,
+    val x: Int,
+    val y: Int,
+    val board: List<Int>,
+    @SerialName("next_turn") val nextTurn: String,
+    val winner: String? = null
+) : ServerMessage() {
+    override val type: String = "opponent_moved"
+}
+
+@Serializable
 @SerialName("move_ok")
 data class MoveOk(
     @SerialName("room_id") val roomId: String,
@@ -89,11 +127,12 @@ data class MoveOk(
 @SerialName("game_over")
 data class GameOver(
     @SerialName("room_id") val roomId: String,
-    val winner: String? = null,
+    val winner: String,
     val reason: String,
-    @SerialName("new_elo_black") val newEloBlack: Int? = null,
-    @SerialName("new_elo_white") val newEloWhite: Int? = null,
-    @SerialName("ad_bonus_available") val adBonusAvailable: Boolean
+    @SerialName("final_board") val finalBoard: List<Int>,
+    @SerialName("ad_bonus_available") val adBonusAvailable: Boolean,
+    @SerialName("new_elo_black") val newEloBlack: Int,
+    @SerialName("new_elo_white") val newEloWhite: Int
 ) : ServerMessage() {
     override val type: String = "game_over"
 }
@@ -188,6 +227,36 @@ data class SpectatorJoined(
     @SerialName("spectator_count") val spectatorCount: Int
 ) : ServerMessage() {
     override val type: String = "spectator_joined"
+}
+
+@Serializable
+@SerialName("spectator_game_start")
+data class SpectatorGameStart(
+    @SerialName("room_id") val roomId: String,
+    val board: List<Int>,
+    @SerialName("player_black") val playerBlack: String,
+    @SerialName("player_white") val playerWhite: String,
+    @SerialName("elo_black") val eloBlack: Int,
+    @SerialName("elo_white") val eloWhite: Int,
+    @SerialName("next_turn") val nextTurn: String,
+    @SerialName("move_number") val moveNumber: Int,
+    @SerialName("game_over") val gameOver: Boolean,
+    val winner: String? = null
+) : ServerMessage() {
+    override val type: String = "spectator_game_start"
+}
+
+@Serializable
+@SerialName("spectator_game_over")
+data class SpectatorGameOver(
+    @SerialName("room_id") val roomId: String,
+    val winner: String,
+    val reason: String,
+    @SerialName("final_board") val finalBoard: List<Int>,
+    @SerialName("new_elo_black") val newEloBlack: Int,
+    @SerialName("new_elo_white") val newEloWhite: Int
+) : ServerMessage() {
+    override val type: String = "spectator_game_over"
 }
 
 @Serializable

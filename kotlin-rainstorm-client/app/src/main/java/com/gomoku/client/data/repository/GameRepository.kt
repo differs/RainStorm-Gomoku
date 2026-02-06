@@ -32,6 +32,9 @@ class GameRepository @Inject constructor(
     private val _currentGame = MutableStateFlow<GameRoom?>(null)
     val currentGame: StateFlow<GameRoom?> = _currentGame.asStateFlow()
 
+    private val _spectatorGame = MutableStateFlow<SpectatorGameRoom?>(null)
+    val spectatorGame: StateFlow<SpectatorGameRoom?> = _spectatorGame.asStateFlow()
+
     private val _gameStatus = MutableStateFlow(GameStatus.IDLE)
     val gameStatus: StateFlow<GameStatus> = _gameStatus.asStateFlow()
 
@@ -127,6 +130,93 @@ class GameRepository @Inject constructor(
             .launchIn(scope)
 
         webSocketClient.serverMessages
+            .filterIsInstance<GameStart>()
+            .onEach { start ->
+                Log.d(TAG, "GameStart received: roomId=${start.roomId}")
+                _currentGame.value?.let { current ->
+                    val boardSize = kotlin.math.sqrt(start.board.size.toDouble()).toInt()
+                    val board = Board.fromFlatList(start.board, boardSize)
+                    val myColor = Stone.fromString(start.yourColor)
+                    val nextPlayer = Stone.fromString(start.nextTurn)
+
+                    _currentGame.value = current.copy(
+                        board = board,
+                        myColor = myColor,
+                        nextPlayer = nextPlayer
+                    )
+                }
+                _gameStatus.value = GameStatus.IN_PROGRESS
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<YourTurn>()
+            .onEach { turn ->
+                Log.d(TAG, "YourTurn: roomId=${turn.roomId}, moveNumber=${turn.moveNumber}")
+                _currentGame.value?.let { current ->
+                    val board = Board.fromFlatList(turn.board, 15)
+                    _currentGame.value = current.copy(
+                        board = board,
+                        moveNumber = turn.moveNumber
+                    )
+                }
+                viewModelScope.launch {
+                    _uiEvents.emit(GameViewModel.UiEvent.YourTurn)
+                }
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<SpectatorJoined>()
+            .onEach { joined ->
+                Log.d(TAG, "SpectatorJoined: roomId=${joined.roomId}, spectatorCount=${joined.spectatorCount}")
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<SpectatorGameStart>()
+            .onEach { start ->
+                Log.d(TAG, "SpectatorGameStart: roomId=${start.roomId}")
+                val board = Board.fromFlatList(start.board, 15)
+                val nextPlayer = Stone.fromString(start.nextTurn)
+                val winner = start.winner?.let { Stone.fromString(it) }
+
+                _spectatorGame.value = SpectatorGameRoom(
+                    id = start.roomId,
+                    board = board,
+                    playerBlack = start.playerBlack,
+                    playerWhite = start.playerWhite,
+                    eloBlack = start.eloBlack,
+                    eloWhite = start.eloWhite,
+                    nextPlayer = nextPlayer,
+                    moveNumber = start.moveNumber,
+                    gameOver = start.gameOver,
+                    winner = winner
+                )
+                viewModelScope.launch {
+                    _uiEvents.emit(GameViewModel.UiEvent.EnterSpectatorMode(_spectatorGame.value!!))
+                }
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<SpectatorGameOver>()
+            .onEach { over ->
+                Log.d(TAG, "SpectatorGameOver: roomId=${over.roomId}, winner=${over.winner}")
+                _spectatorGame.value?.let { current ->
+                    val board = Board.fromFlatList(over.finalBoard, 15)
+                    val winner = Stone.fromString(over.winner)
+
+                    _spectatorGame.value = current.copy(
+                        board = board,
+                        gameOver = true,
+                        winner = winner
+                    )
+                }
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
             .filterIsInstance<GameStateMessage>()
             .onEach { state ->
                 Log.d(TAG, "GameStateMessage: moveNumber=${state.moveNumber}, nextPlayer=${state.nextPlayer}, boardSize=${state.board.size}")
@@ -191,34 +281,26 @@ class GameRepository @Inject constructor(
             .filterIsInstance<GameOver>()
             .onEach { over ->
                 Log.d(TAG, "GameOver message received: roomId=${over.roomId}, winner=${over.winner}, reason=${over.reason}")
-                val playerOutcome = when {
-                    over.reason.lowercase() == "draw" -> GameOutcome.DRAW
-                    over.reason.lowercase() == "timeout" -> GameOutcome.TIMEOUT
-                    over.reason.lowercase() == "forfeit" -> GameOutcome.FORFEIT
-                    over.reason.lowercase() == "resignation" || over.reason.lowercase() == "resign" -> GameOutcome.RESIGN
-                    else -> {
-                        // Check if player won
-                        val winnerId = over.winner
-                        if (winnerId != null && winnerId == playerId) {
-                            GameOutcome.WIN
-                        } else {
-                            GameOutcome.LOSE
-                        }
+                val playerOutcome = when (over.winner) {
+                    "black" -> {
+                        if (_currentGame.value?.myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
                     }
+                    "white" -> {
+                        if (_currentGame.value?.myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
+                    }
+                    "draw" -> GameOutcome.DRAW
+                    else -> GameOutcome.LOSE
                 }
 
-                val newEloBlack = over.newEloBlack
-                val newEloWhite = over.newEloWhite
-                val eloChanges = if (newEloBlack != null && newEloWhite != null && _player.value != null) {
-                    Pair(newEloWhite - _player.value!!.elo, newEloBlack - _player.value!!.elo)
-                } else {
-                    null
-                }
+                val finalBoard = Board.fromFlatList(over.finalBoard, 15)
+                val eloChanges = Pair(
+                    over.newEloWhite - (_player.value?.elo ?: 0),
+                    over.newEloBlack - (_player.value?.elo ?: 0)
+                )
 
-                // Update player ELO immediately based on game result
                 val myNewElo = when {
-                    _currentGame.value?.myColor == Stone.BLACK && newEloBlack != null -> newEloBlack
-                    _currentGame.value?.myColor == Stone.WHITE && newEloWhite != null -> newEloWhite
+                    _currentGame.value?.myColor == Stone.BLACK -> over.newEloBlack
+                    _currentGame.value?.myColor == Stone.WHITE -> over.newEloWhite
                     else -> _player.value?.elo
                 }
                 myNewElo?.let { newElo ->
@@ -227,6 +309,7 @@ class GameRepository @Inject constructor(
                 }
 
                 _currentGame.value = _currentGame.value?.copy(
+                    board = finalBoard,
                     outcome = playerOutcome,
                     finalEloChanges = eloChanges,
                     adBonusUsed = false,
@@ -377,7 +460,7 @@ class GameRepository @Inject constructor(
     }
 
     fun makeMove(roomId: String, x: Int, y: Int) {
-        webSocketClient.sendMessage(ClientMessage.Move(roomId = roomId, x = x, y = y))
+        webSocketClient.sendMessage(ClientMessage.MakeMove(roomId = roomId, x = x, y = y))
     }
 
     fun resign(roomId: String) {
@@ -431,8 +514,13 @@ class GameRepository @Inject constructor(
 
     fun clearGame() {
         _currentGame.value = null
+        _spectatorGame.value = null
         _gameStatus.value = GameStatus.IDLE
         _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.IDLE)
+    }
+
+    fun exitSpectatorMode() {
+        _spectatorGame.value = null
     }
 
     fun listPendingGames() {

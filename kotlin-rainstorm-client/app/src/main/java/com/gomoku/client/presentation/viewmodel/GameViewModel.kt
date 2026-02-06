@@ -85,10 +85,13 @@ class GameViewModel @Inject constructor(
     private val _isAITurn = MutableStateFlow(false)
     val isAITurn: StateFlow<Boolean> = _isAITurn.asStateFlow()
 
+    val spectatorGame: StateFlow<SpectatorGameRoom?> = repository.spectatorGame
+
     init {
         checkExistingKey()
         observeConnectionEvents()
         observePendingGames()
+        observeSpectatorEvents()
     }
 
     private fun observePendingGames() {
@@ -96,6 +99,18 @@ class GameViewModel @Inject constructor(
             repository.uiEvents.collect { event ->
                 if (event is UiEvent.ShowPendingGames) {
                     Log.d(TAG, "Pending games detected: ${event.games.size}")
+                    _uiEvents.emit(event)
+                }
+            }
+        }
+    }
+
+    private fun observeSpectatorEvents() {
+        viewModelScope.launch {
+            repository.uiEvents.collect { event ->
+                if (event is UiEvent.EnterSpectatorMode) {
+                    Log.d(TAG, "Entering spectator mode: ${event.gameRoom.id}")
+                    _currentGameMode.value = GameMode.SPECTATOR
                     _uiEvents.emit(event)
                 }
             }
@@ -658,9 +673,16 @@ class GameViewModel @Inject constructor(
         }
     }
 
+    fun exitSpectatorMode() {
+        repository.exitSpectatorMode()
+        _currentGameMode.value = GameMode.ONLINE
+    }
+
     sealed class UiEvent {
         data class ShowError(val message: String) : UiEvent()
         data class ShowPendingGames(val games: List<com.gomoku.client.data.dto.PendingGameInfo>) : UiEvent()
+        data class EnterSpectatorMode(val gameRoom: SpectatorGameRoom) : UiEvent()
+        data object YourTurn : UiEvent()
         data object MoveMade : UiEvent()
         data object GameResigned : UiEvent()
         data object GameWon : UiEvent()

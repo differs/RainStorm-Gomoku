@@ -13,6 +13,7 @@ import com.gomoku.client.presentation.ui.screens.home.PrivacyScreen
 import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
 import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
 import com.gomoku.client.presentation.ui.screens.profile.AboutScreen
+import com.gomoku.client.presentation.ui.screens.spectator.SpectatorScreen
 import com.gomoku.client.presentation.ui.screens.splash.SplashScreen
 import com.gomoku.client.presentation.viewmodel.GameViewModel
 
@@ -154,6 +155,16 @@ fun NavGraph(
                     navController.navigate(Screen.ModeSelection.route) {
                         popUpTo(Screen.ModeSelection.route) { inclusive = true }
                     }
+                }
+            )
+        }
+
+        composable(Screen.Spectator.route) {
+            SpectatorScreen(
+                viewModel = viewModel,
+                onExitSpectator = {
+                    viewModel.exitSpectatorMode()
+                    navController.popBackStack()
                 }
             )
         }

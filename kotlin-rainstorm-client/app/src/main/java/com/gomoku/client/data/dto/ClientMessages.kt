@@ -43,8 +43,8 @@ sealed class ClientMessage {
     }
 
     @Serializable
-    @SerialName("move")
-    data class Move(
+    @SerialName("make_move")
+    data class MakeMove(
         @SerialName("room_id") val roomId: String,
         val x: Int,
         val y: Int,
@@ -103,6 +103,12 @@ sealed class ClientMessage {
     @Serializable
     @SerialName("request_ad_bonus")
     data object RequestAdBonus : ClientMessage() {
+        @EncodeDefault(EncodeDefault.Mode.NEVER) override val timestamp: Long? = null
+    }
+
+    @Serializable
+    @SerialName("resume_game")
+    data object ResumeGame : ClientMessage() {
         @EncodeDefault(EncodeDefault.Mode.NEVER) override val timestamp: Long? = null
     }
 

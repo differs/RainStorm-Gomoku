@@ -108,6 +108,12 @@ enum class Stone {
             2 -> WHITE
             else -> EMPTY
         }
+
+        fun fromString(value: String): Stone = when (value.lowercase()) {
+            "black" -> BLACK
+            "white" -> WHITE
+            else -> EMPTY
+        }
     }
 }
 

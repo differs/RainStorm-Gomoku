@@ -267,6 +267,12 @@
     <string name="privacy_contact_title">Contact Us</string>
     <string name="privacy_contact_content">If you have any questions about this Privacy Policy, please contact us at: main@mails.wedevs.org</string>
 
+    <!-- Spectator -->
+    <string name="spectator_mode">Spectator</string>
+    <string name="exit_spectator">Exit Spectator</string>
+    <string name="watching_game">Watching: %1$s vs %2$s</string>
+    <string name="spectator_waiting">Waiting for game to start…</string>
+
     <!-- Missing Strings - Added for i18n -->
     <string name="game">Game</string>
     <string name="select_color">Select Color</string>

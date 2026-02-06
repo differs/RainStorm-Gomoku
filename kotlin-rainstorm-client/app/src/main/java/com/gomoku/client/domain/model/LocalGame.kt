@@ -117,7 +117,8 @@ enum class LocalGameResult {
 enum class GameMode {
     LOCAL_PVP,
     LOCAL_AI,
-    ONLINE
+    ONLINE,
+    SPECTATOR
 }
 
 enum class AIDifficulty {
