@@ -17,6 +17,7 @@ use tracing_subscriber;
 use uuid::Uuid;
 
 // Import from library
+use rainstorm::room::RoomDetailInfo;
 use rainstorm::{
     create_player_hot_registry, AppState, ClientMessage, Config, CryptoService, EloCalculator,
     GameHistoryEntry, LeaderboardEntry, MatchmakingCommand, MatchmakingConfig, MatchmakingEvent,
@@ -1031,6 +1032,24 @@ async fn rooms_list_handler(state: web::Data<AppState>) -> impl Responder {
     web::Json(RoomsListResponse { count: rooms.len(), rooms })
 }
 
+/// Handler to get room details by ID
+async fn room_detail_handler(
+    path: web::Path<String>,
+    state: web::Data<AppState>,
+) -> actix_web::Result<web::Json<Option<RoomDetailInfo>>> {
+    let room_id = path.into_inner();
+
+    if let Some(room_handle) = state.rooms.get(&room_id) {
+        if let Some(response_rx) = room_handle.query_room_detail() {
+            if let Ok(Some(detail)) = response_rx.await {
+                return Ok(web::Json(Some(detail)));
+            }
+        }
+    }
+
+    Ok(web::Json(None))
+}
+
 /// Metrics handler
 async fn metrics_handler(state: web::Data<AppState>) -> String {
     rainstorm::metrics::encode_metrics(&state.metrics.0).await
@@ -1165,6 +1184,7 @@ async fn main() -> std::io::Result<()> {
             .service(web::resource("/health").to(health_handler))
             .service(web::resource("/metrics").to(metrics_handler))
             .service(web::resource("/rooms").to(rooms_list_handler))
+            .service(web::resource("/rooms/{id}").to(room_detail_handler))
     })
     .bind(format!("{}:{}", config.server.host, config.server.port))?
     .workers(16)

@@ -9,4 +9,6 @@
 /// Room service implementation for handling game room logic
 pub mod service;
 
-pub use service::{RoomCommand, RoomConfig, RoomHandle, RoomRegistry, RoomService, RoomState};
+pub use service::{
+    RoomCommand, RoomConfig, RoomDetailInfo, RoomHandle, RoomRegistry, RoomService, RoomState,
+};
