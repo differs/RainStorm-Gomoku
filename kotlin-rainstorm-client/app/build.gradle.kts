@@ -122,6 +122,9 @@ dependencies {
 
     implementation("com.google.android.gms:play-services-ads:23.2.0")
 
+    // ML Kit Text Recognition for UI Testing
+    implementation("com.google.mlkit:text-recognition:16.0.0")
+
     implementation("androidx.appcompat:appcompat:1.7.0")
 
     implementation("androidx.security:security-crypto:1.1.0-alpha06")
