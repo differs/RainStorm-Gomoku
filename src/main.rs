@@ -57,13 +57,18 @@ async fn handle_ws_session(
 
     info!("WebSocket session {} started from {}", session_id, ip);
 
+    state.metrics.inc_total_connections().await;
+    state.metrics.inc_active_connections().await;
+
     // Message forwarding task
     let mut session_clone = session.clone();
     let session_id_for_forward = session_id.clone();
+    let metrics_clone = state.metrics.clone();
     let _forward_task = actix_web::rt::spawn(async move {
         while let Some(msg) = rx.recv().await {
             if let Ok(json) = serde_json::to_string(&msg) {
                 info!("[{}] FORWARD: {} bytes", session_id_for_forward, json.len());
+                metrics_clone.inc_messages_sent().await;
                 if session_clone.text(json).await.is_err() {
                     error!("[{}] Failed to send message", session_id_for_forward);
                     break;
@@ -83,8 +88,12 @@ async fn handle_ws_session(
                         match msg {
                             Message::Text(text) => {
                                 info!("WS received [session]: {}", text);
+                                state.metrics.inc_messages_received().await;
+                                let start = std::time::Instant::now();
                                 if let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) {
                                     debug!("Parsed [session]: {:?}", client_msg);
+                                    let latency = start.elapsed().as_secs_f64();
+                                    state.metrics.record_message_latency(latency).await;
                                     match handle_client_message(
                                         &client_msg,
                                         &state,
@@ -159,6 +168,7 @@ async fn handle_ws_session(
         state.remove_player_hot(pid);
     }
 
+    state.metrics.dec_active_connections().await;
     let _ = session.close(None).await;
     info!("WebSocket session {} stopped", session_id);
 }
@@ -335,6 +345,7 @@ async fn handle_client_message(
                 state.rooms.clone(),
                 state.redis.clone(),
                 state.config.room.cleanup_delay_seconds,
+                Some(state.metrics.clone()),
             );
 
             let room_handle = RoomHandle::new(room_tx, room_id.clone());
@@ -1026,20 +1037,21 @@ async fn main() -> std::io::Result<()> {
     // Create room registry
     let rooms: RoomRegistry = Arc::new(DashMap::new());
 
+    // Create metrics
+    let (metrics, _guard) = rainstorm::metrics::SharedMetrics::new();
+    let metrics_clone = metrics.clone();
+
     // Create room manager
     let (room_manager_service, room_manager_tx) = RoomManagerService::new(
         db.clone(),
         redis_service.clone(),
         config.room.cleanup_delay_seconds,
+        Some(metrics.clone()),
     );
     let room_manager_handle = RoomManagerHandle::new(room_manager_tx);
 
     actix_web::rt::spawn(room_manager_service.run());
     info!("RoomManager service started");
-
-    // Create metrics
-    let (metrics, _guard) = rainstorm::metrics::SharedMetrics::new();
-    let metrics_clone = metrics.clone();
 
     // Create matchmaking
     let matchmaking_config = MatchmakingConfig {

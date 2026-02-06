@@ -1,7 +1,10 @@
 use crate::db::PlayerDatabaseArc;
 use crate::game::Ruleset;
+use crate::metrics::SharedMetrics;
 use crate::redis::RedisService;
-use crate::room::{RoomConfig, RoomHandle, RoomRegistry, RoomService};
+use crate::room::{RoomCommand, RoomConfig, RoomHandle, RoomRegistry, RoomService};
+use crate::WsSessionTx;
+use dashmap::DashMap;
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex as TokioMutex};
 use tracing::{info, warn};
@@ -59,6 +62,8 @@ pub struct RoomManagerService {
     cleanup_delay_seconds: u64,
     /// Command receiver channel
     command_rx: mpsc::UnboundedReceiver<RoomManagerCommand>,
+    /// Metrics service
+    metrics: Option<SharedMetrics>,
 }
 
 impl RoomManagerService {
@@ -69,6 +74,7 @@ impl RoomManagerService {
         db: PlayerDatabaseArc,
         redis: Option<Arc<TokioMutex<RedisService>>>,
         cleanup_delay_seconds: u64,
+        metrics: Option<SharedMetrics>,
     ) -> (Self, mpsc::UnboundedSender<RoomManagerCommand>) {
         let (command_tx, command_rx) = mpsc::unbounded_channel();
 
@@ -78,6 +84,7 @@ impl RoomManagerService {
             rooms: Arc::new(dashmap::DashMap::new()),
             cleanup_delay_seconds,
             command_rx,
+            metrics,
         };
 
         (service, command_tx)
@@ -170,6 +177,7 @@ impl RoomManagerService {
             self.rooms.clone(),
             self.redis.clone(),
             self.cleanup_delay_seconds,
+            self.metrics.clone(),
         );
 
         let room_handle = RoomHandle::new(room_tx, room_id.clone());

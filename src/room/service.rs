@@ -1,6 +1,7 @@
 use crate::db::PlayerDatabaseArc;
 use crate::elo::EloCalculator;
 use crate::game::Ruleset;
+use crate::metrics::SharedMetrics;
 use crate::redis::{GameOutcome, RedisService};
 use crate::{ServerMessage, WsSessionTx};
 use dashmap::DashMap;
@@ -197,6 +198,8 @@ pub struct RoomService {
     cleanup_delay_seconds: u64,
     /// Command receiver channel
     command_rx: mpsc::UnboundedReceiver<RoomCommand>,
+    /// Metrics service
+    metrics: Option<SharedMetrics>,
 }
 
 impl RoomService {
@@ -209,6 +212,7 @@ impl RoomService {
         rooms: RoomRegistry,
         redis: Option<Arc<TokioMutex<RedisService>>>,
         cleanup_delay_seconds: u64,
+        metrics: Option<SharedMetrics>,
     ) -> (Self, mpsc::UnboundedSender<RoomCommand>) {
         let (command_tx, command_rx) = mpsc::unbounded_channel();
 
@@ -230,6 +234,7 @@ impl RoomService {
             rooms,
             cleanup_delay_seconds,
             command_rx,
+            metrics,
         };
 
         (service, command_tx)
@@ -405,6 +410,12 @@ impl RoomService {
             "Game started in room {}: black={} (ELO {}), white={} (ELO {}), first turn={}",
             room_id, black_player, black_elo, white_player, white_elo, next_turn
         );
+
+        if let Some(ref metrics) = self.metrics {
+            metrics.inc_active_games().await;
+            metrics.record_elo("black", black_elo).await;
+            metrics.record_elo("white", white_elo).await;
+        }
     }
 
     /// Notify a player that it's their turn.
@@ -799,6 +810,7 @@ impl RoomService {
     /// Updates player statistics in the database, saves game records,
     /// and broadcasts the game over message to all participants.
     async fn handle_game_over(&self, winner: String, reason: String) {
+        let start_time = std::time::Instant::now();
         let state = self.state.read().await;
 
         let (white_elo_change, black_elo_change) = if winner.is_empty() {
@@ -922,7 +934,7 @@ impl RoomService {
 
         let game_over_msg = ServerMessage::GameOver {
             room_id: room_id.clone(),
-            winner: winner_str,
+            winner: winner_str.clone(),
             reason: reason.clone(),
             final_board: self.state.read().await.board.clone(),
             ad_bonus_available,
@@ -942,6 +954,15 @@ impl RoomService {
             "Game {} ended, winner: {}, cleanup in {}s",
             room_id, winner, self.cleanup_delay_seconds
         );
+
+        if let Some(ref metrics) = self.metrics {
+            metrics.dec_active_games().await;
+            metrics.inc_completed_games(&winner_str).await;
+
+            let duration = start_time.elapsed().as_secs_f64();
+            let move_count = self.state.read().await.move_number;
+            metrics.record_game_completed(duration, move_count).await;
+        }
 
         // 延迟清理房间（玩家有时间为广告奖励做准备）
         // 注意：Redis 中的游戏结果不会被清理，玩家仍可领取广告奖励
