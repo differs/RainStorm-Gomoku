@@ -175,6 +175,7 @@ mod player_registry_integration_tests {
             public_key: "pk_test".to_string(),
             country: Some("US".to_string()),
             current_room: None,
+            spectator_room: None,
             ws_tx: tx,
         };
 
@@ -216,6 +217,7 @@ mod player_registry_integration_tests {
                 public_key: format!("pk_{}", i),
                 country: None,
                 current_room: None,
+                spectator_room: None,
                 ws_tx: tx.clone(),
             };
             registry[i % SHARD_COUNT].insert(player.id.clone(), player);

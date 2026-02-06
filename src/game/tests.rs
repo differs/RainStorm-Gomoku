@@ -35,10 +35,7 @@ mod board_initialization_tests {
     #[test]
     fn test_move_history_starts_empty() {
         let board = Board::new();
-        assert!(
-            board.move_history.is_empty(),
-            "Move history should start empty"
-        );
+        assert!(board.move_history.is_empty(), "Move history should start empty");
     }
 }
 
@@ -51,11 +48,7 @@ mod move_validation_tests {
         let mut board = Board::new();
         let result = board.make_move(7, 7, 1); // Center move for black
         assert!(result.is_ok(), "Valid move should succeed");
-        assert_eq!(
-            board.cells[7 * BOARD_SIZE + 7],
-            1,
-            "Cell should contain black piece"
-        );
+        assert_eq!(board.cells[7 * BOARD_SIZE + 7], 1, "Cell should contain black piece");
     }
 
     #[test]
@@ -88,20 +81,10 @@ mod move_validation_tests {
 
         for (x, y, player) in moves {
             let result = board.make_move(x, y, player);
-            assert!(
-                result.is_ok(),
-                "Move ({}, {}) for player {} should succeed",
-                x,
-                y,
-                player
-            );
+            assert!(result.is_ok(), "Move ({}, {}) for player {} should succeed", x, y, player);
         }
 
-        assert_eq!(
-            board.move_history.len(),
-            5,
-            "All 5 moves should be recorded"
-        );
+        assert_eq!(board.move_history.len(), 5, "All 5 moves should be recorded");
     }
 
     #[test]
@@ -132,10 +115,7 @@ mod win_detection_tests {
         for i in 3..=7 {
             let _ = board.make_move(i, 7, 1);
         }
-        assert!(
-            board.check_winner().is_some(),
-            "Horizontal 5-in-a-row should win"
-        );
+        assert!(board.check_winner().is_some(), "Horizontal 5-in-a-row should win");
     }
 
     /// Test vertical win detection
@@ -146,10 +126,7 @@ mod win_detection_tests {
         for i in 3..=7 {
             let _ = board.make_move(7, i, 1);
         }
-        assert!(
-            board.check_winner().is_some(),
-            "Vertical 5-in-a-row should win"
-        );
+        assert!(board.check_winner().is_some(), "Vertical 5-in-a-row should win");
     }
 
     /// Test diagonal win detection (top-left to bottom-right)
@@ -160,10 +137,7 @@ mod win_detection_tests {
         for i in 3..=7 {
             let _ = board.make_move(i, i, 1);
         }
-        assert!(
-            board.check_winner().is_some(),
-            "Diagonal 5-in-a-row should win"
-        );
+        assert!(board.check_winner().is_some(), "Diagonal 5-in-a-row should win");
     }
 
     /// Test diagonal win detection (top-right to bottom-left)
@@ -174,10 +148,7 @@ mod win_detection_tests {
         for i in 0..5 {
             let _ = board.make_move(7 - i, 3 + i, 1);
         }
-        assert!(
-            board.check_winner().is_some(),
-            "Anti-diagonal 5-in-a-row should win"
-        );
+        assert!(board.check_winner().is_some(), "Anti-diagonal 5-in-a-row should win");
     }
 
     /// Test no win when less than 5
@@ -187,10 +158,7 @@ mod win_detection_tests {
         for i in 3..=6 {
             let _ = board.make_move(i, 7, 1);
         }
-        assert!(
-            board.check_winner().is_none(),
-            "Only 4 in a row should not win"
-        );
+        assert!(board.check_winner().is_none(), "Only 4 in a row should not win");
     }
 
     /// Test no win with mixed colors
@@ -203,10 +171,7 @@ mod win_detection_tests {
         let _ = board.make_move(5, 7, 1);
         let _ = board.make_move(6, 7, 2);
         let _ = board.make_move(7, 7, 1);
-        assert!(
-            board.check_winner().is_none(),
-            "Mixed colors should not win"
-        );
+        assert!(board.check_winner().is_none(), "Mixed colors should not win");
     }
 
     /// Test blocked win (opponent blocks)
@@ -219,10 +184,7 @@ mod win_detection_tests {
         let _ = board.make_move(6, 7, 1);
         let _ = board.make_move(7, 7, 1);
         let _ = board.make_move(8, 7, 1);
-        assert!(
-            board.check_winner().is_none(),
-            "Blocked line should not win"
-        );
+        assert!(board.check_winner().is_none(), "Blocked line should not win");
     }
 
     /// Test multiple possible wins
@@ -308,10 +270,7 @@ mod ruleset_tests {
     fn test_freestyle_ruleset() {
         let rules = Ruleset::freestyle();
         assert!(!rules.is_overline_win, "Freestyle allows overline");
-        assert!(
-            !rules.has_forbidden_moves,
-            "Freestyle has no forbidden moves"
-        );
+        assert!(!rules.has_forbidden_moves, "Freestyle has no forbidden moves");
     }
 
     #[test]
@@ -324,10 +283,93 @@ mod ruleset_tests {
     #[test]
     fn test_ruleset_default() {
         let rules = Ruleset::default();
+        assert_eq!(rules.name, "freestyle", "Default ruleset should be freestyle");
+    }
+}
+
+#[cfg(test)]
+mod renju_forbidden_tests {
+    use super::*;
+
+    #[test]
+    fn test_renju_no_forbidden_in_freestyle() {
+        let board = Board::new();
+        assert!(!board.has_forbidden_moves, "Board without ruleset has no forbidden moves");
+    }
+
+    #[test]
+    fn test_freestyle_allows_double_four() {
+        let mut game = GameState::with_rules(Ruleset::freestyle());
+
+        let _ = game.make_move(5, 5, 1);
+        let _ = game.make_move(5, 7, 2);
+        let _ = game.make_move(7, 5, 1);
+        let _ = game.make_move(7, 7, 2);
+        let _ = game.make_move(4, 6, 1);
+        let _ = game.make_move(4, 8, 2);
+
+        assert!(game.make_move(6, 6, 1).is_ok(), "Freestyle allows double four");
+    }
+
+    #[test]
+    fn test_renju_forbids_double_four() {
+        let mut game = GameState::with_rules(Ruleset::renju());
+
+        let _ = game.make_move(5, 5, 1);
+        let _ = game.make_move(5, 7, 2);
+        let _ = game.make_move(7, 5, 1);
+        let _ = game.make_move(7, 7, 2);
+        let _ = game.make_move(4, 6, 1);
+        let _ = game.make_move(4, 8, 2);
+
         assert_eq!(
-            rules.name, "freestyle",
-            "Default ruleset should be freestyle"
+            game.make_move(6, 6, 1),
+            Err(InvalidMoveError::ForbiddenMove),
+            "Renju forbids double four"
         );
+    }
+
+    #[test]
+    fn test_freestyle_allows_open_three() {
+        let mut game = GameState::with_rules(Ruleset::freestyle());
+
+        let _ = game.make_move(6, 6, 1);
+        let _ = game.make_move(0, 0, 2);
+        let _ = game.make_move(6, 7, 1);
+        let _ = game.make_move(0, 1, 2);
+        let _ = game.make_move(6, 5, 1);
+
+        assert!(game.make_move(6, 8, 1).is_ok(), "Freestyle allows open three");
+    }
+
+    #[test]
+    fn test_renju_forbids_double_three() {
+        let mut game = GameState::with_rules(Ruleset::renju());
+
+        let _ = game.make_move(7, 5, 1);
+        let _ = game.make_move(0, 0, 2);
+        let _ = game.make_move(7, 6, 1);
+        let _ = game.make_move(0, 1, 2);
+        let _ = game.make_move(7, 4, 1);
+
+        assert_eq!(
+            game.make_move(7, 7, 1),
+            Err(InvalidMoveError::ForbiddenMove),
+            "Renju forbids double three"
+        );
+    }
+
+    #[test]
+    fn test_renju_allows_single_open_three() {
+        let mut game = GameState::with_rules(Ruleset::renju());
+
+        let _ = game.make_move(7, 5, 1);
+        let _ = game.make_move(0, 0, 2);
+        let _ = game.make_move(7, 6, 1);
+        let _ = game.make_move(0, 1, 2);
+        let _ = game.make_move(7, 4, 1);
+
+        assert!((game.make_move(7, 7, 1)).is_ok(), "Renju allows single open three");
     }
 }
 
