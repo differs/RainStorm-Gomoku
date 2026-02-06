@@ -956,11 +956,8 @@ async fn health_handler() -> impl Responder {
 }
 
 /// Metrics handler
-async fn metrics_handler(_state: web::Data<AppState>) -> impl Responder {
-    web::Json(serde_json::json!({
-        "status": "healthy",
-        "version": VERSION,
-    }))
+async fn metrics_handler(state: web::Data<AppState>) -> String {
+    rainstorm::metrics::encode_metrics(&state.metrics.0).await
 }
 
 #[actix_web::main]
@@ -1040,6 +1037,10 @@ async fn main() -> std::io::Result<()> {
     actix_web::rt::spawn(room_manager_service.run());
     info!("RoomManager service started");
 
+    // Create metrics
+    let (metrics, _guard) = rainstorm::metrics::SharedMetrics::new();
+    let metrics_clone = metrics.clone();
+
     // Create matchmaking
     let matchmaking_config = MatchmakingConfig {
         max_elo_diff: config.matchmaking.max_elo_diff,
@@ -1076,6 +1077,7 @@ async fn main() -> std::io::Result<()> {
         matchmaking_handle: matchmaking_handle.clone(),
         room_manager_handle: room_manager_handle.clone(),
         config: Arc::new(config.clone()),
+        metrics: metrics.clone(),
     });
 
     // Start HTTP server

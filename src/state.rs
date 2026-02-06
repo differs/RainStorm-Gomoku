@@ -12,6 +12,7 @@ use crate::config::Config;
 use crate::crypto::CryptoService;
 use crate::db::PlayerDatabaseArc;
 use crate::matchmaking::MatchmakingHandle;
+use crate::metrics::SharedMetrics;
 use crate::redis::RedisService;
 use crate::room::RoomRegistry;
 use crate::room_manager::RoomManagerHandle;
@@ -96,6 +97,8 @@ pub struct AppState {
     pub room_manager_handle: RoomManagerHandle,
     /// Server configuration
     pub config: Arc<Config>,
+    /// Prometheus metrics
+    pub metrics: SharedMetrics,
 }
 
 impl AppState {
@@ -109,6 +112,7 @@ impl AppState {
         matchmaking_handle: MatchmakingHandle,
         room_manager_handle: RoomManagerHandle,
         config: Arc<Config>,
+        metrics: SharedMetrics,
     ) -> Self {
         Self {
             rooms,
@@ -119,6 +123,7 @@ impl AppState {
             matchmaking_handle,
             room_manager_handle,
             config,
+            metrics,
         }
     }
 

@@ -15,6 +15,7 @@ pub mod game;
 pub mod geo;
 pub mod matchmaking;
 pub mod messages;
+pub mod metrics;
 pub mod redis;
 pub mod room;
 pub mod room_manager;
