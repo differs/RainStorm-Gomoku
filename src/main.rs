@@ -985,6 +985,52 @@ async fn health_handler() -> impl Responder {
     }))
 }
 
+/// Room info for list response
+#[derive(serde::Serialize)]
+struct RoomListItem {
+    room_id: String,
+    player_black: String,
+    player_white: String,
+    elo_black: i32,
+    elo_white: i32,
+    move_number: u32,
+    game_over: bool,
+    spectator_count: usize,
+}
+
+/// Rooms list response
+#[derive(serde::Serialize)]
+struct RoomsListResponse {
+    count: usize,
+    rooms: Vec<RoomListItem>,
+}
+
+/// Handler to list all active rooms for spectators
+async fn rooms_list_handler(state: web::Data<AppState>) -> impl Responder {
+    let mut rooms = Vec::new();
+
+    for entry in state.rooms.iter() {
+        let room_handle = entry.value().clone();
+
+        if let Some(response_rx) = room_handle.query_room_info() {
+            if let Ok(Some(room_info)) = response_rx.await {
+                rooms.push(RoomListItem {
+                    room_id: room_info.room_id,
+                    player_black: room_info.player_black,
+                    player_white: room_info.player_white,
+                    elo_black: room_info.elo_black,
+                    elo_white: room_info.elo_white,
+                    move_number: room_info.move_number,
+                    game_over: room_info.game_over,
+                    spectator_count: room_info.spectator_count,
+                });
+            }
+        }
+    }
+
+    web::Json(RoomsListResponse { count: rooms.len(), rooms })
+}
+
 /// Metrics handler
 async fn metrics_handler(state: web::Data<AppState>) -> String {
     rainstorm::metrics::encode_metrics(&state.metrics.0).await
@@ -1118,6 +1164,7 @@ async fn main() -> std::io::Result<()> {
             .service(web::resource("/ws").to(ws_handler))
             .service(web::resource("/health").to(health_handler))
             .service(web::resource("/metrics").to(metrics_handler))
+            .service(web::resource("/rooms").to(rooms_list_handler))
     })
     .bind(format!("{}:{}", config.server.host, config.server.port))?
     .workers(16)

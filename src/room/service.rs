@@ -35,6 +35,11 @@ pub enum RoomCommand {
         /// Spectator's player ID
         spectator_id: String,
     },
+    /// Query room info for listing (used by rooms_list API)
+    QueryRoomInfo {
+        /// Channel to send response
+        respond_to: tokio::sync::oneshot::Sender<Option<RoomListInfo>>,
+    },
     /// Start the game (send game_start to both players)
     StartGame,
     /// Get full game state for reconnect (returns game_start format)
@@ -72,6 +77,19 @@ pub enum RoomCommand {
     },
     /// Stop the room service
     Stop,
+}
+
+/// Room info for listing (used by rooms_list API)
+#[derive(Debug, Clone)]
+pub struct RoomListInfo {
+    pub room_id: String,
+    pub player_black: String,
+    pub player_white: String,
+    pub elo_black: i32,
+    pub elo_white: i32,
+    pub move_number: u32,
+    pub game_over: bool,
+    pub spectator_count: usize,
 }
 
 /// Room state - tracks the current game state
@@ -292,6 +310,10 @@ impl RoomService {
                 RoomCommand::QueryTurn { player_id, respond_to } => {
                     let response = self.handle_query_turn(player_id).await;
                     let _ = respond_to.send(response);
+                },
+                RoomCommand::QueryRoomInfo { respond_to } => {
+                    let info = self.handle_query_room_info().await;
+                    let _ = respond_to.send(info);
                 },
                 RoomCommand::Stop => {
                     info!("Room {} received stop command", self.state.read().await.id);
@@ -836,6 +858,25 @@ impl RoomService {
         }
     }
 
+    /// Handle query for room info (used by rooms_list API)
+    async fn handle_query_room_info(&self) -> Option<RoomListInfo> {
+        let state = self.state.read().await;
+        if state.game_over {
+            return None;
+        }
+
+        Some(RoomListInfo {
+            room_id: state.id.clone(),
+            player_black: state.black_player.clone().unwrap_or_default(),
+            player_white: state.white_player.clone().unwrap_or_default(),
+            elo_black: state.black_elo,
+            elo_white: state.white_elo,
+            move_number: state.move_number,
+            game_over: state.game_over,
+            spectator_count: self.spectators.read().await.len(),
+        })
+    }
+
     /// Handle game over - calculate ELO changes and persist results.
     ///
     /// Updates player statistics in the database, saves game records,
@@ -1249,6 +1290,17 @@ impl RoomHandle {
     /// Send a command to the room.
     pub fn send(&self, cmd: RoomCommand) -> Result<(), String> {
         self.tx.send(cmd).map_err(|e| format!("Failed to send command: {}", e))
+    }
+
+    /// Query room info for listing (returns None if game is over or query fails)
+    pub fn query_room_info(&self) -> Option<tokio::sync::oneshot::Receiver<Option<RoomListInfo>>> {
+        let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+        let cmd = RoomCommand::QueryRoomInfo { respond_to: respond_tx };
+        if self.send(cmd).is_ok() {
+            Some(respond_rx)
+        } else {
+            None
+        }
     }
 }
 
