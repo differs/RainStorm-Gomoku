@@ -160,7 +160,7 @@ class GameRepository @Inject constructor(
                         moveNumber = turn.moveNumber
                     )
                 }
-                viewModelScope.launch {
+                scope.launch {
                     _uiEvents.emit(GameViewModel.UiEvent.YourTurn)
                 }
             }
@@ -193,7 +193,7 @@ class GameRepository @Inject constructor(
                     gameOver = start.gameOver,
                     winner = winner
                 )
-                viewModelScope.launch {
+                scope.launch {
                     _uiEvents.emit(GameViewModel.UiEvent.EnterSpectatorMode(_spectatorGame.value!!))
                 }
             }

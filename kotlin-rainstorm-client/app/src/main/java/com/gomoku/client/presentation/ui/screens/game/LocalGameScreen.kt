@@ -68,12 +68,14 @@ fun LocalGameScreen(
         GameMode.LOCAL_PVP -> stringResource(R.string.local_mode_pvp)
         GameMode.LOCAL_AI -> stringResource(R.string.vs_ai_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() })
         GameMode.ONLINE -> stringResource(R.string.online)
+        GameMode.SPECTATOR -> stringResource(R.string.spectator_mode)
     }
 
     val opponentName = when (gameMode) {
         GameMode.LOCAL_PVP -> stringResource(R.string.player_2)
         GameMode.LOCAL_AI -> stringResource(R.string.ai)
         GameMode.ONLINE -> "..."
+        GameMode.SPECTATOR -> ""
     }
 
     val opponentElo = when (gameMode) {
@@ -84,6 +86,7 @@ fun LocalGameScreen(
             AIDifficulty.HARD -> 1800
         }
         GameMode.ONLINE -> null
+        GameMode.SPECTATOR -> null
     }
 
     Scaffold(
@@ -244,6 +247,7 @@ fun LocalGameScreen(
                         GameMode.LOCAL_PVP -> stringResource(R.string.end_game_confirm)
                         GameMode.LOCAL_AI -> stringResource(R.string.confirm_forfeit)
                         GameMode.ONLINE -> stringResource(R.string.confirm_resign)
+                        GameMode.SPECTATOR -> "Exit spectator mode?"
                     }
                 )
             },

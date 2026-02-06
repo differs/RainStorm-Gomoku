@@ -2,7 +2,7 @@ package com.gomoku.client.presentation.ui.screens.spectator
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -41,7 +41,7 @@ fun SpectatorScreen(
                         onExitSpectator()
                     }) {
                         Icon(
-                            Icons.Default.ArrowBack,
+                            Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back)
                         )
                     }
@@ -88,9 +88,6 @@ private fun SpectatorGameContent(
         Spacer(modifier = Modifier.height(8.dp))
 
         TurnIndicator(
-            playerName = gameRoom.playerBlack,
-            playerElo = gameRoom.eloBlack,
-            playerColor = Stone.BLACK,
             isMyTurn = gameRoom.nextPlayer == Stone.BLACK
         )
 
@@ -98,18 +95,17 @@ private fun SpectatorGameContent(
 
         GameBoard(
             board = gameRoom.board,
-            lastMove = null,
+            lastMoves = emptyList(),
+            moveNumbers = emptyMap(),
+            myColor = Stone.EMPTY,
+            isMyTurn = false,
             onCellClick = { },
-            modifier = Modifier.weight(1f),
-            showMoveNumbers = false
+            modifier = Modifier.weight(1f)
         )
 
         Spacer(modifier = Modifier.height(4.dp))
 
         TurnIndicator(
-            playerName = gameRoom.playerWhite,
-            playerElo = gameRoom.eloWhite,
-            playerColor = Stone.WHITE,
             isMyTurn = gameRoom.nextPlayer == Stone.WHITE
         )
 

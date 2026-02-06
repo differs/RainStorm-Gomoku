@@ -69,13 +69,9 @@ fun GameOverScreen(
                 val currentElo = player?.elo ?: 0
                 g.finalEloChanges?.let { (whiteChange, blackChange) ->
                     val change = if (g.myColor == Stone.BLACK) blackChange else whiteChange
-                    // If ad bonus already applied, the ELO is already updated (currentElo is final)
-                    // Otherwise, calculate what the ELO would be with bonus
                     val (displayChange, newElo, canShow) = if (g.adBonusUsed) {
-                        // ELO already updated, show the actual change applied (bonus change)
                         Triple(change, currentElo, false)
                     } else {
-                        // ELO not yet updated with bonus, show what it would be
                         val bonusChange = (change * g.adBonusMultiplier).toInt()
                         val sign = if (bonusChange >= 0) "+" else ""
                         val calculatedNewElo = currentElo + bonusChange
@@ -103,6 +99,14 @@ fun GameOverScreen(
                 "Board Size" to "15x15"
             )
             LocalGameResult(title.first, title.second, infoMap)
+        }
+        GameMode.SPECTATOR -> {
+            val infoMap = listOf(
+                "Moves" to (game?.moveNumber ?: 0).toString(),
+                "Variant" to (game?.rules?.variant?.name ?: "Freestyle"),
+                "Board Size" to "15x15"
+            )
+            LocalGameResult("Game Over", MaterialTheme.colorScheme.onSurface, infoMap)
         }
     }
 
