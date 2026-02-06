@@ -1,0 +1,445 @@
+package com.gomoku.client.data.repository
+
+import android.util.Log
+import com.gomoku.client.data.dto.*
+import com.gomoku.client.data.websocket.GomokuWebSocketClient
+import com.gomoku.client.domain.model.*
+import com.gomoku.client.domain.model.MatchmakingStatus
+import com.gomoku.client.domain.model.Point
+import com.gomoku.client.domain.model.Stone
+import com.gomoku.client.presentation.viewmodel.GameViewModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+private const val TAG = "GameRepository"
+
+@Singleton
+class GameRepository @Inject constructor(
+    private val webSocketClient: GomokuWebSocketClient
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>(extraBufferCapacity = 4)
+    val uiEvents: SharedFlow<GameViewModel.UiEvent> = _uiEvents.asSharedFlow()
+
+    private val _player = MutableStateFlow<Player?>(null)
+    val player: StateFlow<Player?> = _player.asStateFlow()
+
+    private val _currentGame = MutableStateFlow<GameRoom?>(null)
+    val currentGame: StateFlow<GameRoom?> = _currentGame.asStateFlow()
+
+    private val _gameStatus = MutableStateFlow(GameStatus.IDLE)
+    val gameStatus: StateFlow<GameStatus> = _gameStatus.asStateFlow()
+
+    private val _matchmakingState = MutableStateFlow(MatchmakingState())
+    val matchmakingState: StateFlow<MatchmakingState> = _matchmakingState.asStateFlow()
+
+    private val _connectionState = MutableStateFlow(ConnectionState())
+    val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _handshakeOk = MutableSharedFlow<HandshakeOk>(extraBufferCapacity = 1)
+    val handshakeOk: SharedFlow<HandshakeOk> = _handshakeOk.asSharedFlow()
+
+    private var playerId: String? = null
+    private var serverUrl: String = ""
+
+    init {
+        observeServerMessages()
+        observeConnectionState()
+    }
+
+    private fun observeServerMessages() {
+        // Debug: log all server messages
+        webSocketClient.serverMessages
+            .onEach { message ->
+                Log.d(TAG, "<<< SERVER MESSAGE: type=${message.type}, payload=$message")
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<HandshakeOk>()
+            .onEach { response ->
+                playerId = response.yourId
+                _player.value = Player(
+                    id = response.yourId,
+                    publicKey = ""
+                )
+                _handshakeOk.tryEmit(response)
+                // Request player stats after handshake
+                requestPlayerStats()
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<StatsResponse>()
+            .onEach { stats ->
+                _player.value = _player.value?.copy(
+                    elo = stats.elo,
+                    wins = stats.wins,
+                    losses = stats.losses,
+                    draws = stats.draws,
+                    streak = stats.streak,
+                    maxStreak = stats.maxStreak,
+                    rank = 0,  // Not in new response
+                    rankName = stats.rankName,
+                    country = stats.country
+                )
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<MatchFound>()
+            .onEach { match ->
+                Log.d(TAG, "MatchFound received: roomId=${match.roomId}, color=${match.yourColor}, rules=${match.rules}")
+                val myColor = if (match.yourColor == "black") Stone.BLACK else Stone.WHITE
+                val variant = GameVariant.fromString(match.rules)
+                val opponentId = if (myColor == Stone.BLACK) match.playerWhite else match.playerBlack
+                val opponentElo = if (myColor == Stone.BLACK) match.playerWhiteElo else match.playerBlackElo
+
+                _currentGame.value = GameRoom(
+                    id = match.roomId,
+                    playerBlack = match.playerBlack,
+                    playerWhite = match.playerWhite,
+                    board = Board(size = 15),
+                    nextPlayer = Stone.BLACK,
+                    moveNumber = 0,
+                    lastMove = null,
+                    rules = GameRules(
+                        boardSize = 15,
+                        variant = variant
+                    ),
+                    myColor = myColor,
+                    opponentId = opponentId,
+                    opponentElo = opponentElo,
+                    opponentRankName = if (myColor == Stone.BLACK) match.playerWhiteRankName else match.playerBlackRankName,
+                    opponentCountry = if (myColor == Stone.BLACK) match.playerWhiteCountry else match.playerBlackCountry,
+                    moveNumbers = emptyMap(),
+                    lastMovesHistory = emptyList()
+                )
+                _gameStatus.value = GameStatus.IN_PROGRESS
+                _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.FOUND)
+                Log.d(TAG, "Set matchmakingState to FOUND, gameStatus to IN_PROGRESS")
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<GameStateMessage>()
+            .onEach { state ->
+                Log.d(TAG, "GameStateMessage: moveNumber=${state.moveNumber}, nextPlayer=${state.nextPlayer}, boardSize=${state.board.size}")
+                _currentGame.value?.let { current ->
+                    val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
+                    val board = Board.fromFlatList(state.board, boardSize)
+
+                    // Debug: count stones
+                    var blackCount = 0
+                    var whiteCount = 0
+                    board.cells.forEach { row ->
+                        row.forEach { stone ->
+                            when (stone) {
+                                Stone.BLACK -> blackCount++
+                                Stone.WHITE -> whiteCount++
+                                else -> {}
+                            }
+                        }
+                    }
+                    Log.d(TAG, "  Board parsed: black=$blackCount, white=$whiteCount, lastMove=${state.lastMove}")
+
+                    val nextPlayer = when (state.nextPlayer) {
+                        1 -> Stone.BLACK
+                        2 -> Stone.WHITE
+                        else -> Stone.EMPTY
+                    }
+                    val dtoLastMove = state.getLastMovePoint()
+                    val newLastMove = dtoLastMove?.let { Point(it.x, it.y) }
+                    val newHistory = if (newLastMove != null) {
+                        (current.lastMovesHistory + newLastMove).takeLast(20)
+                    } else {
+                        current.lastMovesHistory
+                    }
+                    _currentGame.value = current.copy(
+                        board = board,
+                        nextPlayer = nextPlayer,
+                        moveNumber = state.moveNumber,
+                        lastMove = newLastMove,
+                        lastMovesHistory = newHistory,
+                        outcome = null  // GameState doesn't have winner info, only GameOver has it
+                    )
+                    Log.d(TAG, "  Updated board from server, isMyTurn=${nextPlayer == current.myColor}")
+
+                    // Check if game is over
+                    if (state.gameOver) {
+                        Log.d(TAG, "  Game over detected from game_state")
+                        _gameStatus.value = GameStatus.GAME_OVER
+                    }
+                }
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<MoveOk>()
+            .onEach { move ->
+                Log.d(TAG, "MoveOk: roomId=${move.roomId}, moveNumber=${move.moveNumber}")
+                // MoveOk is just an acknowledgment, actual board updates come via GameState
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<GameOver>()
+            .onEach { over ->
+                Log.d(TAG, "GameOver message received: roomId=${over.roomId}, winner=${over.winner}, reason=${over.reason}")
+                val playerOutcome = when {
+                    over.reason.lowercase() == "draw" -> GameOutcome.DRAW
+                    over.reason.lowercase() == "timeout" -> GameOutcome.TIMEOUT
+                    over.reason.lowercase() == "forfeit" -> GameOutcome.FORFEIT
+                    over.reason.lowercase() == "resignation" || over.reason.lowercase() == "resign" -> GameOutcome.RESIGN
+                    else -> {
+                        // Check if player won
+                        val winnerId = over.winner
+                        if (winnerId != null && winnerId == playerId) {
+                            GameOutcome.WIN
+                        } else {
+                            GameOutcome.LOSE
+                        }
+                    }
+                }
+
+                val newEloBlack = over.newEloBlack
+                val newEloWhite = over.newEloWhite
+                val eloChanges = if (newEloBlack != null && newEloWhite != null && _player.value != null) {
+                    Pair(newEloWhite - _player.value!!.elo, newEloBlack - _player.value!!.elo)
+                } else {
+                    null
+                }
+
+                // Update player ELO immediately based on game result
+                val myNewElo = when {
+                    _currentGame.value?.myColor == Stone.BLACK && newEloBlack != null -> newEloBlack
+                    _currentGame.value?.myColor == Stone.WHITE && newEloWhite != null -> newEloWhite
+                    else -> _player.value?.elo
+                }
+                myNewElo?.let { newElo ->
+                    _player.value = _player.value?.copy(elo = newElo)
+                    Log.d(TAG, "Updated player ELO to $newElo after game")
+                }
+
+                _currentGame.value = _currentGame.value?.copy(
+                    outcome = playerOutcome,
+                    finalEloChanges = eloChanges,
+                    adBonusUsed = false,
+                    adBonusMultiplier = 1.0
+                )
+                Log.d(TAG, "Setting gameStatus to GAME_OVER")
+                _gameStatus.value = GameStatus.GAME_OVER
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<AdBonusApplied>()
+            .onEach { bonus ->
+                Log.d(TAG, ">>> AdBonusApplied RECEIVED: gameId=${bonus.gameId}, multiplier=${bonus.multiplier}, eloChange=${bonus.eloChange}, outcome=${bonus.outcome}")
+                _currentGame.value?.let { game ->
+                    // eloChange is the DIFFERENCE to apply: (bonus_change - original_change)
+                    // Current ELO is already the base ELO from game_over
+                    // Final ELO = base_elo + elo_change
+                    val currentElo = _player.value?.elo ?: 0
+                    val newElo = currentElo + bonus.eloChange
+                    _player.value = _player.value?.copy(elo = newElo)
+                    Log.d(TAG, "  Updated player ELO to $newElo after ad bonus (base=$currentElo, diff=${bonus.eloChange})")
+
+                    // Calculate the bonus-applied change for display
+                    // original_change * multiplier = bonus_change
+                    val originalChange = if (game.myColor == Stone.BLACK) {
+                        game.finalEloChanges?.second ?: bonus.eloChange
+                    } else {
+                        game.finalEloChanges?.first ?: bonus.eloChange
+                    }
+                    val bonusChange = (originalChange * bonus.multiplier).toInt()
+
+                    _currentGame.value = game.copy(
+                        finalEloChanges = Pair(bonusChange, bonusChange),
+                        adBonusUsed = true,
+                        adBonusMultiplier = bonus.multiplier
+                    )
+                    Log.d(TAG, "  Ad bonus APPLIED: multiplier=${bonus.multiplier}, originalChange=$originalChange, bonusChange=$bonusChange")
+                } ?: Log.w(TAG, "  currentGame is null, cannot apply bonus")
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<ListPendingGamesResponse>()
+            .onEach { response ->
+                Log.d(TAG, "ListPendingGamesResponse: ${response.games.size} pending games")
+                // Emit event for UI to show dialog
+                _uiEvents.emit(GameViewModel.UiEvent.ShowPendingGames(response.games))
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<ReconnectResponse>()
+            .onEach { response ->
+                Log.d(TAG, "ReconnectResponse: gameId=${response.gameId}, gameState=${response.gameState != null}")
+                response.gameState?.let { state ->
+                    // Update game state on reconnect
+                    val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
+                    val board = Board.fromFlatList(state.board, boardSize)
+                    val nextPlayer = when (state.nextPlayer) {
+                        1 -> Stone.BLACK
+                        2 -> Stone.WHITE
+                        else -> Stone.EMPTY
+                    }
+                    val dtoLastMove = state.getLastMovePoint()
+                    val newLastMove = dtoLastMove?.let { Point(it.x, it.y) }
+                    val newHistory: List<Point> = if (newLastMove != null) {
+                        (_currentGame.value?.lastMovesHistory.orEmpty() + newLastMove).takeLast(20)
+                    } else {
+                        _currentGame.value?.lastMovesHistory.orEmpty()
+                    }
+                    _currentGame.value = _currentGame.value?.copy(
+                        board = board,
+                        nextPlayer = nextPlayer,
+                        moveNumber = state.moveNumber,
+                        lastMove = newLastMove,
+                        lastMovesHistory = newHistory
+                    )
+                    Log.d(TAG, "Reconnected: game state updated")
+                }
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<MatchmakingUpdate>()
+            .onEach { msg ->
+                _matchmakingState.value = _matchmakingState.value.copy(
+                    status = when (msg.status) {
+                        "searching" -> MatchmakingStatus.SEARCHING
+                        "found" -> MatchmakingStatus.FOUND
+                        "cancelled" -> MatchmakingStatus.CANCELLED
+                        else -> MatchmakingStatus.IDLE
+                    },
+                    waitTimeSeconds = msg.queueSize,
+                    estimatedWait = msg.estimatedWait ?: 0
+                )
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<ErrorMessage>()
+            .onEach { error ->
+                Log.e(TAG, "Error from server: code=${error.code}, message=${error.message}")
+                // Handle errors based on code
+            }
+            .launchIn(scope)
+    }
+
+    private fun observeConnectionState() {
+        webSocketClient.connectionState
+            .onEach { state ->
+                _connectionState.value = state
+            }
+            .launchIn(scope)
+    }
+
+    suspend fun connect(url: String): Result<Unit> {
+        serverUrl = url
+        return webSocketClient.connect(url)
+    }
+
+    fun getServerUrl(): String = serverUrl
+
+    fun sendHandshake(publicKey: String, timestamp: Long) {
+        webSocketClient.sendMessage(ClientMessage.Handshake(publicKey = publicKey, timestamp = timestamp))
+    }
+
+    fun waitForHandshakeResponse(): Flow<HandshakeOk> = handshakeOk
+
+    fun createRoom(variant: String) {
+        webSocketClient.sendMessage(ClientMessage.CreateRoom(variant = variant))
+    }
+
+    fun joinRoom(roomId: String) {
+        webSocketClient.sendMessage(ClientMessage.JoinRoom(roomId = roomId))
+    }
+
+    fun quickMatch(variant: GameVariant) {
+        webSocketClient.sendMessage(ClientMessage.QuickMatch(variant = variant.toServerString()))
+        _gameStatus.value = GameStatus.MATCHMAKING
+        _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.SEARCHING)
+    }
+
+    fun cancelMatch() {
+        webSocketClient.sendMessage(ClientMessage.CancelMatch)
+        _gameStatus.value = GameStatus.IDLE
+        _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.CANCELLED)
+    }
+
+    fun makeMove(roomId: String, x: Int, y: Int) {
+        webSocketClient.sendMessage(ClientMessage.Move(roomId = roomId, x = x, y = y))
+    }
+
+    fun resign(roomId: String) {
+        webSocketClient.sendMessage(ClientMessage.Resign(roomId = roomId))
+    }
+
+    fun requestAdBonus() {
+        _currentGame.value?.let { game ->
+            if (!game.adBonusUsed && game.outcome != null) {
+                Log.d(TAG, ">>> requestAdBonus() called, sending RequestAdBonus to server")
+                Log.d(TAG, "  gameId=${game.id}, outcome=${game.outcome}, adBonusUsed=${game.adBonusUsed}")
+                webSocketClient.sendMessage(ClientMessage.RequestAdBonus)
+            } else {
+                Log.w(TAG, "Cannot request ad bonus: adBonusUsed=${game.adBonusUsed}, outcome=${game.outcome}")
+            }
+        } ?: Log.w(TAG, "requestAdBonus called but currentGame is null")
+    }
+
+    fun ping() {
+        webSocketClient.sendMessage(ClientMessage.Ping())
+    }
+
+    fun getTurn(roomId: String) {
+        webSocketClient.sendMessage(ClientMessage.GetTurn(roomId = roomId))
+    }
+
+    fun requestPlayerStats(playerId: String? = null) {
+        // Only send if connected and authenticated (playerId is set after handshake)
+        if (_connectionState.value.status == ConnectionStatus.CONNECTED && this.playerId != null) {
+            webSocketClient.sendMessage(ClientMessage.GetStats(playerId = playerId))
+        }
+        // Note: If not connected, stats will be fetched automatically after handshake completes
+    }
+
+    fun getLeaderboard(limit: Int? = null) {
+        webSocketClient.sendMessage(ClientMessage.GetLeaderboard(limit = limit))
+    }
+
+    fun getGameHistory(playerId: String? = null, limit: Int? = null) {
+        webSocketClient.sendMessage(ClientMessage.GetGameHistory(playerId = playerId, limit = limit))
+    }
+
+    fun watchRoom(roomId: String) {
+        webSocketClient.sendMessage(ClientMessage.WatchRoom(roomId = roomId))
+    }
+
+    fun disconnect() {
+        webSocketClient.disconnect()
+        _gameStatus.value = GameStatus.IDLE
+    }
+
+    fun clearGame() {
+        _currentGame.value = null
+        _gameStatus.value = GameStatus.IDLE
+        _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.IDLE)
+    }
+
+    fun listPendingGames() {
+        webSocketClient.sendMessage(ClientMessage.ListPendingGames)
+    }
+
+    fun reconnect(gameId: String) {
+        webSocketClient.sendMessage(ClientMessage.Reconnect(gameId = gameId))
+    }
+}

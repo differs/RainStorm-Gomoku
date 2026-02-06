@@ -1,0 +1,78 @@
+# ============================================
+# Rainstorm Gomoku - .gitignore
+# ============================================
+
+# --- Rust ---
+target/
+Cargo.lock
+*.pdb
+clippy.txt
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+*.egg-info/
+dist/
+build/
+venv/
+env/
+.venv/
+
+# --- Gradle / Android ---
+.gradle/
+build/
+app/build/
+app/release/
+*.apk
+*.aab
+*.apks
+*.dex
+local.properties
+# gradle.properties 可以提交（版本控制）
+# gradle-wrapper.jar 可以提交
+
+# --- IDE ---
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# --- Logs & Temp ---
+logs/
+test_logs/
+*.log
+*.tmp
+*.bak
+*~
+\#*\#
+.#*
+
+# --- Large Files / Third Party ---
+third_party/*.7z
+third_party/*.zip
+third_party/*.tar.gz
+Rapfi-engine.7z
+
+# --- Secrets ---
+*.pem
+*.key
+*.crt
+secrets/
+.env
+.env.*
+
+# --- Testing ---
+coverage/
+*.lcov
+htmlcov/
+
+# --- Misc ---
+*.bak
+*.orig
+*.rej
+*:

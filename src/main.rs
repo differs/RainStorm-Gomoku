@@ -1,0 +1,1097 @@
+//! Rainstorm Gomoku Server - Main Entry Point
+//!
+//! This binary provides the WebSocket server for the Gomoku game.
+//! It uses the rainstorm library for core business logic.
+
+use actix_web::{web, App, HttpRequest, HttpResponse, HttpServer, Responder};
+use actix_ws::Message;
+use dashmap::DashMap;
+use futures_util::TryStreamExt;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::sync::mpsc;
+use tokio::sync::Mutex as TokioMutex;
+use tracing::{debug, error, info, warn};
+use tracing_appender::rolling;
+use tracing_subscriber;
+use uuid::Uuid;
+
+// Import from library
+use rainstorm::{
+    create_player_hot_registry, AppState, ClientMessage, Config, CryptoService, EloCalculator,
+    GameHistoryEntry, LeaderboardEntry, MatchmakingCommand, MatchmakingConfig, MatchmakingEvent,
+    MatchmakingHandle, MatchmakingService, PlayerDatabase, PlayerHotData, RedisConfig,
+    RedisService, RoomCommand, RoomConfig, RoomHandle, RoomManagerHandle, RoomManagerService,
+    RoomRegistry, RoomService, Ruleset, ServerMessage, VERSION,
+};
+
+/// WebSocket session sender type
+pub type WsSessionTx = mpsc::UnboundedSender<ServerMessage>;
+
+/// Player info (kept for compatibility)
+#[derive(Clone)]
+pub struct PlayerInfo {
+    pub id: String,
+    pub public_key: String,
+    pub country: Option<String>,
+    pub current_room: Option<String>,
+    pub ip_address: Option<String>,
+    pub elo: i32,
+    pub ws_tx: WsSessionTx,
+}
+
+/// WebSocket session handler
+async fn handle_ws_session(
+    mut session: actix_ws::Session,
+    mut msg_stream: actix_ws::MessageStream,
+    state: web::Data<AppState>,
+    ip: String,
+) {
+    let session_id = Uuid::new_v4().to_string();
+    let (tx, mut rx) = mpsc::unbounded_channel::<ServerMessage>();
+
+    let mut player_id: Option<String> = None;
+    let mut public_key: Option<String> = None;
+    let mut current_room: Option<String> = None;
+    let mut hb = std::time::Instant::now();
+
+    info!("WebSocket session {} started from {}", session_id, ip);
+
+    // Message forwarding task
+    let mut session_clone = session.clone();
+    let session_id_for_forward = session_id.clone();
+    let _forward_task = actix_web::rt::spawn(async move {
+        while let Some(msg) = rx.recv().await {
+            if let Ok(json) = serde_json::to_string(&msg) {
+                info!("[{}] FORWARD: {} bytes", session_id_for_forward, json.len());
+                if session_clone.text(json).await.is_err() {
+                    error!("[{}] Failed to send message", session_id_for_forward);
+                    break;
+                }
+            }
+        }
+    });
+
+    // Main message loop
+    loop {
+        tokio::select! {
+            msg_result = msg_stream.try_next() => {
+                match msg_result {
+                    Ok(Some(msg)) => {
+                        hb = std::time::Instant::now();
+
+                        match msg {
+                            Message::Text(text) => {
+                                info!("WS received [session]: {}", text);
+                                if let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) {
+                                    debug!("Parsed [session]: {:?}", client_msg);
+                                    match handle_client_message(
+                                        &client_msg,
+                                        &state,
+                                        &mut player_id,
+                                        &mut public_key,
+                                        &mut current_room,
+                                        &tx,
+                                        &ip,
+                                    ).await {
+                                        Ok(Some(response)) => {
+                                            let msg_type = match &response {
+                                                ServerMessage::AdBonusApplied { .. } => "AdBonusApplied",
+                                                ServerMessage::Error { code, message, .. } => {
+                                                    info!("[{}] ERROR: code={}, message={}", session_id, code, message);
+                                                    "Error"
+                                                }
+                                                _ => "Other",
+                                            };
+                                            debug!("[{}] SENDING: {}", session_id, msg_type);
+                                            if tx.send(response).is_err() {
+                                                error!("[{}] Failed to send to player {:?}", session_id, player_id);
+                                                break;
+                                            }
+                                        }
+                                        Ok(None) => {}
+                                        Err(e) => {
+                                            let _ = tx.send(ServerMessage::Error {
+                                                code: 500,
+                                                message: e,
+                                                hint: Some("Contact administrator".to_string()),
+                                            });
+                                        }
+                                    }
+                                } else {
+                                    warn!("Failed to parse client message: {}", text);
+                                }
+                            }
+                            Message::Ping(bytes) => {
+                                if session.pong(&bytes).await.is_err() {
+                                    break;
+                                }
+                            }
+                            Message::Pong(_) => {}
+                            Message::Close(_) => {
+                                break;
+                            }
+                            _ => {}
+                        }
+                    }
+                    Ok(None) => break,
+                    Err(_) => break,
+                }
+            }
+            _ = tokio::time::sleep(Duration::from_secs(30)) => {
+                if hb.elapsed() > Duration::from_secs(60) {
+                    warn!("Session {} heartbeat timeout", session_id);
+                    break;
+                }
+            }
+        }
+    }
+
+    // Cleanup
+    if let Some(pid) = &player_id {
+        let _ = state.matchmaking_handle.send(MatchmakingCommand::LeaveQueue {
+            player_id: pid.clone(),
+            rules: Ruleset::freestyle(),
+        });
+        let _ = state
+            .matchmaking_handle
+            .send(MatchmakingCommand::SetPlayerOffline { player_id: pid.clone() });
+        state.remove_player_hot(pid);
+    }
+
+    let _ = session.close(None).await;
+    info!("WebSocket session {} stopped", session_id);
+}
+
+/// Handle client messages
+async fn handle_client_message(
+    msg: &ClientMessage,
+    state: &AppState,
+    player_id: &mut Option<String>,
+    public_key: &mut Option<String>,
+    current_room: &mut Option<String>,
+    tx: &WsSessionTx,
+    ip: &str,
+) -> Result<Option<ServerMessage>, String> {
+    match msg {
+        ClientMessage::Handshake { public_key: pk, timestamp: _ } => {
+            let pid = pk.clone();
+
+            if state.contains_player(&pid) {
+                info!("Player {} reconnecting, removing old session", pid);
+                state.remove_player_hot(&pid);
+            }
+
+            let country_code = rainstorm::geo::get_country_from_ip(ip).0;
+
+            let db = state.db.clone();
+            let pid_clone = pid.clone();
+            let country_for_db = country_code.clone();
+            tokio::spawn(async move {
+                let _ = db.ensure_player_exists(&pid_clone, Some(&country_for_db)).await;
+            });
+
+            let elo = state.db.get_elo(&pid).await;
+
+            state.insert_player_hot(
+                pid.clone(),
+                PlayerHotData {
+                    id: pid.clone(),
+                    elo,
+                    public_key: pk.clone(),
+                    country: Some(country_code.clone()),
+                    current_room: None,
+                    ws_tx: tx.clone(),
+                },
+            );
+
+            *player_id = Some(pid.clone());
+            *public_key = Some(pk.clone());
+
+            let _ = state
+                .matchmaking_handle
+                .send(MatchmakingCommand::SetPlayerOnline { player_id: pid.clone(), tx: None });
+
+            let matchmaking_handle = state.matchmaking_handle.clone();
+            let pid_for_match = pid.clone();
+            let tx_for_match = tx.clone();
+            let rooms = state.rooms.clone();
+
+            tokio::spawn(async move {
+                let (event_tx, mut event_rx) = mpsc::unbounded_channel::<MatchmakingEvent>();
+
+                let _ = matchmaking_handle.send(MatchmakingCommand::Subscribe {
+                    player_id: pid_for_match.clone(),
+                    sender: event_tx,
+                });
+
+                while let Some(event) = event_rx.recv().await {
+                    match event {
+                        MatchmakingEvent::MatchFound {
+                            player1_id,
+                            player1_public_key,
+                            player1_elo,
+                            player1_country,
+                            player1_tx,
+                            player2_id,
+                            player2_public_key,
+                            player2_elo,
+                            player2_country,
+                            player2_tx,
+                            rules,
+                            room_id,
+                            room_handle,
+                        } => {
+                            let your_color = if player1_id == pid_for_match {
+                                "black"
+                            } else if player2_id == pid_for_match {
+                                "white"
+                            } else {
+                                continue;
+                            };
+
+                            // Register room in state.rooms so Move commands can find it
+                            rooms.insert(room_id.clone(), room_handle.clone());
+
+                            // Add both players to the room so they receive broadcasts
+                            // Use the correct tx for each player from the matchmaking event
+                            let mut players_added = 0;
+                            info!(
+                                "[MatchFound] Processing for player {} (black: {}, white: {})",
+                                pid_for_match, player1_id, player2_id
+                            );
+                            info!(
+                                "[MatchFound] player1_tx present: {}, player2_tx present: {}",
+                                player1_tx.is_some(),
+                                player2_tx.is_some()
+                            );
+                            if let Some(tx1) = player1_tx {
+                                info!("[MatchFound] Adding player1 {} as black", player1_id);
+                                let _ = room_handle.send(RoomCommand::AddPlayer {
+                                    player_id: player1_id.clone(),
+                                    public_key: player1_public_key,
+                                    elo: player1_elo,
+                                    tx: tx1,
+                                });
+                                players_added += 1;
+                            }
+                            if let Some(tx2) = player2_tx {
+                                info!("[MatchFound] Adding player2 {} as white", player2_id);
+                                let _ = room_handle.send(RoomCommand::AddPlayer {
+                                    player_id: player2_id.clone(),
+                                    public_key: player2_public_key,
+                                    elo: player2_elo,
+                                    tx: tx2,
+                                });
+                                players_added += 1;
+                            }
+                            info!(
+                                "[MatchFound] players_added: {}, is_player1: {}",
+                                players_added,
+                                player1_id == pid_for_match
+                            );
+
+                            // Only send StartGame when this event is for player1 (black)
+                            // This prevents duplicate StartGame when both players' events are processed
+                            if player1_id == pid_for_match && players_added >= 2 {
+                                info!("[MatchFound] Sending StartGame command");
+                                let _ = room_handle.send(RoomCommand::StartGame);
+                            }
+                        },
+                    }
+                }
+            });
+
+            info!("Player {} handshake successful from {}", pid, ip);
+
+            Ok(Some(ServerMessage::HandshakeOk {
+                server_public_key: state.crypto.get_public_key_hex(),
+                your_id: pid,
+                your_elo: elo,
+            }))
+        },
+
+        ClientMessage::CreateRoom { variant } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+            let player_info = state.get_player_hot(pid).ok_or("Player not found")?;
+
+            let room_id = Uuid::new_v4().to_string();
+            let rules = Ruleset::from_variant(variant);
+
+            let room_config = RoomConfig {
+                room_id: room_id.clone(),
+                rules,
+                player1_id: pid.clone(),
+                player1_public_key: player_info.public_key.clone(),
+                player1_elo: player_info.elo,
+                player2_id: String::new(),
+                player2_public_key: String::new(),
+                player2_elo: 1000,
+            };
+
+            let (room_service, room_tx) = RoomService::new(
+                room_config,
+                state.db.clone(),
+                state.rooms.clone(),
+                state.redis.clone(),
+                state.config.room.cleanup_delay_seconds,
+            );
+
+            let room_handle = RoomHandle::new(room_tx, room_id.clone());
+            state.rooms.insert(room_id.clone(), room_handle.clone());
+
+            // Spawn the room service
+            tokio::spawn(room_service.run());
+
+            // Owner joins room as black
+            let _ = room_handle.send(RoomCommand::AddPlayer {
+                player_id: pid.clone(),
+                public_key: player_info.public_key.clone(),
+                elo: player_info.elo,
+                tx: tx.clone(),
+            });
+
+            *current_room = Some(room_id.clone());
+
+            if let Some(mut player) = state.get_player_hot_mut(pid) {
+                player.current_room = Some(room_id.clone());
+            }
+
+            info!("Room {} created by player {} (black)", room_id, pid);
+
+            // Note: Game starts when opponent joins and sends StartGame
+            Ok(Some(ServerMessage::RoomCreated { room_id }))
+        },
+
+        ClientMessage::JoinRoom { room_id } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+            let player_info = state.get_player_hot(pid).ok_or("Player not found")?;
+
+            if let Some(room_handle) = state.rooms.get(room_id) {
+                // Add player to room
+                let _ = room_handle.send(RoomCommand::AddPlayer {
+                    player_id: pid.clone(),
+                    public_key: player_info.public_key.clone(),
+                    elo: player_info.elo,
+                    tx: tx.clone(),
+                });
+
+                // Update current room
+                *current_room = Some(room_id.clone());
+
+                if let Some(mut player) = state.get_player_hot_mut(pid) {
+                    player.current_room = Some(room_id.clone());
+                }
+
+                info!("Player {} joined room {}", pid, room_id);
+
+                // Send StartGame command to begin the match
+                let _ = room_handle.send(RoomCommand::StartGame);
+
+                Ok(Some(ServerMessage::RoomJoined {
+                    room_id: room_id.clone(),
+                    opponent_id: "opponent".to_string(),
+                    opponent_elo: 1000,
+                    opponent_country: "XX".to_string(),
+                    color: "white".to_string(),
+                }))
+            } else {
+                Ok(Some(ServerMessage::Error {
+                    code: 404,
+                    message: "Room not found".to_string(),
+                    hint: Some("Check the room_id and try again".to_string()),
+                }))
+            }
+        },
+
+        ClientMessage::QuickMatch { variant } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+            let player_info = state.get_player_hot(pid).ok_or("Player not found")?;
+
+            let rules = Ruleset::from_variant(variant);
+
+            let _ = state.matchmaking_handle.send(MatchmakingCommand::JoinQueue {
+                player_id: pid.clone(),
+                elo: player_info.elo,
+                public_key: player_info.public_key.clone(),
+                country: player_info.country.clone(),
+                rules: rules.clone(),
+                tx: Some(tx.clone()),
+            });
+
+            info!("Player {} started quick match for {:?}", pid, rules);
+
+            Ok(Some(ServerMessage::MatchmakingUpdate {
+                status: "searching".to_string(),
+                queue_size: 0,
+                estimated_wait: Some(30),
+            }))
+        },
+
+        ClientMessage::CancelMatch => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            let _ = state.matchmaking_handle.send(MatchmakingCommand::LeaveQueue {
+                player_id: pid.clone(),
+                rules: Ruleset::freestyle(),
+            });
+
+            info!("Player {} cancelled matchmaking", pid);
+
+            Ok(Some(ServerMessage::MatchmakingUpdate {
+                status: "cancelled".to_string(),
+                queue_size: 0,
+                estimated_wait: None,
+            }))
+        },
+
+        ClientMessage::MakeMove { room_id, x, y } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+            let now = chrono::Utc::now().timestamp_millis();
+            debug!("[{}] MakeMove: player={}, room={}, x={}, y={}", now, pid, room_id, x, y);
+
+            if let Some(room_handle) = state.rooms.get(room_id) {
+                let _ = room_handle.send(RoomCommand::MakeMove {
+                    player_id: pid.clone(),
+                    x: *x,
+                    y: *y,
+                });
+                debug!("[{}] MakeMove sent", now);
+                Ok(None)
+            } else {
+                Ok(Some(ServerMessage::Error {
+                    code: 404,
+                    message: "Room not found".to_string(),
+                    hint: Some("Check the room_id".to_string()),
+                }))
+            }
+        },
+
+        ClientMessage::Resign { room_id } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            if let Some(room_handle) = state.rooms.get(room_id) {
+                let _ = room_handle.send(RoomCommand::Resign { player_id: pid.clone() });
+                Ok(None)
+            } else {
+                Ok(None)
+            }
+        },
+
+        ClientMessage::Ping { timestamp } => {
+            Ok(Some(ServerMessage::Pong { timestamp: *timestamp }))
+        },
+
+        ClientMessage::GetStats { player_id: target_id } => {
+            let target = target_id.as_ref().or(player_id.as_ref()).ok_or("Not authenticated")?;
+            let stats = state.db.get_stats(target).await;
+            let rank = EloCalculator::get_rank(stats.elo);
+
+            Ok(Some(ServerMessage::StatsResponse {
+                player_id: stats.player_id,
+                elo: stats.elo,
+                wins: stats.wins,
+                losses: stats.losses,
+                draws: stats.draws,
+                streak: stats.streak,
+                max_streak: stats.max_streak,
+                rank_name: rank.name.to_string(),
+                country: stats.country,
+            }))
+        },
+
+        ClientMessage::GetLeaderboard { limit } => {
+            // Clamp limit to prevent abuse
+            let limit = limit.unwrap_or(10).clamp(1, 100);
+            let players = state.db.get_top_players(limit).await;
+
+            let entries: Vec<LeaderboardEntry> = players
+                .into_iter()
+                .enumerate()
+                .map(|(i, p)| LeaderboardEntry {
+                    rank: (i + 1) as u32,
+                    player_id: p.player_id,
+                    elo: p.elo,
+                    wins: p.wins,
+                    losses: p.losses,
+                    draws: p.draws,
+                    country: p.country,
+                })
+                .collect();
+
+            Ok(Some(ServerMessage::LeaderboardResponse { players: entries }))
+        },
+
+        ClientMessage::GetGameHistory { player_id: target_id, limit } => {
+            let target = target_id.as_ref().or(player_id.as_ref()).ok_or("Not authenticated")?;
+            // Clamp limit to prevent abuse
+            let limit = limit.unwrap_or(10).clamp(1, 100);
+            let games = state.db.get_player_games(target, limit).await;
+
+            let entries: Vec<GameHistoryEntry> = games
+                .into_iter()
+                .map(|g| {
+                    let is_black = g.player_black == *target;
+                    GameHistoryEntry {
+                        game_id: g.id,
+                        opponent_id: if is_black { g.player_white } else { g.player_black },
+                        opponent_elo: if is_black {
+                            g.elo_change_white
+                        } else {
+                            g.elo_change_black
+                        },
+                        result: g.result,
+                        elo_change: if is_black { g.elo_change_black } else { g.elo_change_white },
+                        rules: g.rules,
+                        move_count: g.move_count,
+                        created_at: g.created_at.to_rfc3339(),
+                    }
+                })
+                .collect();
+
+            Ok(Some(ServerMessage::GameHistoryResponse { games: entries }))
+        },
+
+        ClientMessage::WatchRoom { room_id } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            if let Some(room_handle) = state.rooms.get(room_id) {
+                let _ = room_handle
+                    .send(RoomCommand::AddSpectator { spectator_id: pid.clone(), tx: tx.clone() });
+                info!("Player {} started watching room {}", pid, room_id);
+                Ok(None)
+            } else {
+                Ok(Some(ServerMessage::Error {
+                    code: 404,
+                    message: "Room not found".to_string(),
+                    hint: None,
+                }))
+            }
+        },
+
+        ClientMessage::GetTurn { room_id } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            if let Some(room_handle) = state.rooms.get(room_id) {
+                let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+                let _ = room_handle.send(RoomCommand::QueryTurn {
+                    player_id: pid.clone(),
+                    respond_to: respond_tx,
+                });
+
+                match respond_rx.await {
+                    Ok(response) => Ok(Some(response)),
+                    Err(_) => Ok(None),
+                }
+            } else {
+                Ok(Some(ServerMessage::Error {
+                    code: 404,
+                    message: "Room not found".to_string(),
+                    hint: None,
+                }))
+            }
+        },
+
+        ClientMessage::ResumeGame => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            // Try to get current_room from player_hot data first
+            let player_info = state.get_player_hot(pid);
+            let mut room_id = player_info.and_then(|info| info.current_room.clone());
+
+            // If not found, search through all rooms
+            if room_id.is_none() {
+                for entry in state.rooms.iter() {
+                    let _rid = entry.key();
+                    let room_handle = entry.value();
+
+                    let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+
+                    let _ = room_handle.send(RoomCommand::GetFullState {
+                        player_id: pid.clone(),
+                        respond_to: respond_tx,
+                    });
+
+                    match respond_rx.await {
+                        Ok(ServerMessage::GameStart { room_id: found_room_id, .. }) => {
+                            // Found the room!
+                            info!("Found player {} in room {}", pid, found_room_id);
+                            room_id = Some(found_room_id);
+                            break;
+                        },
+                        Ok(ServerMessage::GameOver { room_id: found_room_id, .. }) => {
+                            // Game already ended
+                            info!("Player {} was in ended room {}", pid, found_room_id);
+                            room_id = Some(found_room_id);
+                            break;
+                        },
+                        _ => {
+                            // Not in this room, continue searching
+                        },
+                    }
+                }
+            }
+
+            if let Some(rid) = room_id {
+                if let Some(room_handle) = state.rooms.get(&rid) {
+                    let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+
+                    let _ = room_handle.send(RoomCommand::GetFullState {
+                        player_id: pid.clone(),
+                        respond_to: respond_tx,
+                    });
+
+                    match respond_rx.await {
+                        Ok(state_msg) => {
+                            info!("Player {} resumed game in room {}", pid, rid);
+                            Ok(Some(state_msg))
+                        },
+                        Err(_) => Ok(Some(ServerMessage::Error {
+                            code: 500,
+                            message: "Failed to get game state".to_string(),
+                            hint: None,
+                        })),
+                    }
+                } else {
+                    Ok(Some(ServerMessage::Error {
+                        code: 404,
+                        message: "Room not found".to_string(),
+                        hint: Some("Your game room may have ended".to_string()),
+                    }))
+                }
+            } else {
+                Ok(Some(ServerMessage::Error {
+                    code: 404,
+                    message: "No active game found".to_string(),
+                    hint: Some("Start a new game with quick_match".to_string()),
+                }))
+            }
+        },
+
+        ClientMessage::RequestAdBonus => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            let game_id_str = match state.redis.as_ref() {
+                Some(redis) => match redis.lock().await.get_player_last_game(pid).await {
+                    Ok(Some(id)) => {
+                        info!("Found last game in Redis: {}", id);
+                        Some(id)
+                    },
+                    Ok(None) => None,
+                    Err(e) => {
+                        warn!("Redis error getting last game: {}, falling back to DB", e);
+                        None
+                    },
+                },
+                None => None,
+            }
+            .or_else(|| None);
+
+            let game_id_str = match game_id_str {
+                Some(id) => id,
+                None => match state.db.get_player_last_game(pid).await {
+                    Ok(Some(id)) => id,
+                    Ok(None) => {
+                        return Ok(Some(ServerMessage::Error {
+                            code: 404,
+                            message: "No recent game found".to_string(),
+                            hint: Some("Play a game first".to_string()),
+                        }));
+                    },
+                    Err(e) => {
+                        return Ok(Some(ServerMessage::Error {
+                            code: 500,
+                            message: format!("Database error: {}", e),
+                            hint: None,
+                        }));
+                    },
+                },
+            };
+
+            let game_outcome_redis: Option<rainstorm::redis::GameOutcome> =
+                match state.redis.as_ref() {
+                    Some(redis) => match redis.lock().await.get_game_outcome(&game_id_str).await {
+                        Ok(Some(outcome)) => {
+                            info!("Found game outcome in Redis");
+                            Some(outcome)
+                        },
+                        Ok(None) => None,
+                        Err(e) => {
+                            warn!("Redis error getting game outcome: {}, falling back to DB", e);
+                            None
+                        },
+                    },
+                    None => None,
+                };
+
+            let game_outcome = match game_outcome_redis {
+                Some(redis_outcome) => redis_outcome,
+                None => match state.db.get_game_outcome(&game_id_str).await {
+                    Ok(Some(db_outcome)) => {
+                        info!("Found game outcome in DB");
+                        rainstorm::redis::GameOutcome {
+                            player_black: db_outcome.player_black,
+                            player_white: db_outcome.player_white,
+                            winner: db_outcome.winner,
+                            outcome: db_outcome.outcome,
+                            elo_change_black: db_outcome.elo_change_black,
+                            elo_change_white: db_outcome.elo_change_white,
+                            ad_bonus_claimed_by: db_outcome.ad_bonus_claimed_by,
+                        }
+                    },
+                    Ok(None) => {
+                        return Ok(Some(ServerMessage::Error {
+                            code: 404,
+                            message: "Game outcome not found".to_string(),
+                            hint: None,
+                        }));
+                    },
+                    Err(e) => {
+                        return Ok(Some(ServerMessage::Error {
+                            code: 500,
+                            message: format!("Database error: {}", e),
+                            hint: None,
+                        }));
+                    },
+                },
+            };
+
+            let game_outcome = match state.redis.as_ref() {
+                Some(redis) => match redis.lock().await.get_game_outcome(&game_id_str).await {
+                    Ok(Some(outcome)) => {
+                        info!("Found game outcome in Redis");
+                        Some(outcome)
+                    },
+                    Ok(None) => None,
+                    Err(e) => {
+                        warn!("Redis error getting game outcome: {}, falling back to DB", e);
+                        None
+                    },
+                },
+                None => None,
+            }
+            .or_else(|| None);
+
+            let game_outcome = match game_outcome {
+                Some(outcome) => outcome,
+                None => match state.db.get_game_outcome(&game_id_str).await {
+                    Ok(Some(db_outcome)) => {
+                        info!("Found game outcome in DB");
+                        rainstorm::redis::GameOutcome {
+                            player_black: db_outcome.player_black,
+                            player_white: db_outcome.player_white,
+                            winner: db_outcome.winner,
+                            outcome: db_outcome.outcome,
+                            elo_change_black: db_outcome.elo_change_black,
+                            elo_change_white: db_outcome.elo_change_white,
+                            ad_bonus_claimed_by: db_outcome.ad_bonus_claimed_by,
+                        }
+                    },
+                    Ok(None) => {
+                        return Ok(Some(ServerMessage::Error {
+                            code: 404,
+                            message: "Game outcome not found".to_string(),
+                            hint: None,
+                        }));
+                    },
+                    Err(e) => {
+                        return Ok(Some(ServerMessage::Error {
+                            code: 500,
+                            message: format!("Database error: {}", e),
+                            hint: None,
+                        }));
+                    },
+                },
+            };
+
+            let is_player_white = game_outcome.player_white == *pid;
+            let is_player_black = game_outcome.player_black == *pid;
+
+            if !is_player_white && !is_player_black {
+                return Ok(Some(ServerMessage::Error {
+                    code: 403,
+                    message: "You were not in this game".to_string(),
+                    hint: None,
+                }));
+            }
+
+            if game_outcome.ad_bonus_claimed_by.contains(pid) {
+                return Ok(Some(ServerMessage::Error {
+                    code: 409,
+                    message: "Already claimed bonus for this game".to_string(),
+                    hint: None,
+                }));
+            }
+
+            let player_is_winner = game_outcome.winner.as_ref().map(|w| w == pid).unwrap_or(false);
+            let multiplier = if game_outcome.outcome == "draw" {
+                1.0
+            } else if player_is_winner {
+                state.config.game.ad_bonus_winner_multiplier
+            } else {
+                state.config.game.ad_bonus_loser_multiplier
+            };
+
+            let result_type = if game_outcome.outcome == "draw" {
+                "draw"
+            } else if player_is_winner {
+                "win"
+            } else {
+                "loss"
+            };
+
+            let current_elo = if is_player_white {
+                state.db.get_elo(&game_outcome.player_white).await
+            } else {
+                state.db.get_elo(&game_outcome.player_black).await
+            };
+
+            let opponent_elo = if is_player_white {
+                state.db.get_elo(&game_outcome.player_black).await
+            } else {
+                state.db.get_elo(&game_outcome.player_white).await
+            };
+
+            let (white_change, black_change) = if is_player_white {
+                let (winner_change, loser_change) = EloCalculator::calculate_with_ad_bonus(
+                    current_elo,
+                    opponent_elo,
+                    game_outcome.outcome == "draw",
+                    state.config.game.ad_bonus_winner_multiplier,
+                    state.config.game.ad_bonus_loser_multiplier,
+                );
+                if player_is_winner {
+                    (winner_change, loser_change)
+                } else {
+                    (loser_change, winner_change)
+                }
+            } else {
+                let (winner_change, loser_change) = EloCalculator::calculate_with_ad_bonus(
+                    opponent_elo,
+                    current_elo,
+                    game_outcome.outcome == "draw",
+                    state.config.game.ad_bonus_winner_multiplier,
+                    state.config.game.ad_bonus_loser_multiplier,
+                );
+                if player_is_winner {
+                    (loser_change, winner_change)
+                } else {
+                    (winner_change, loser_change)
+                }
+            };
+
+            let adjusted_change = if is_player_white { white_change } else { black_change };
+
+            let _ = state
+                .db
+                .update_stats(
+                    pid,
+                    rainstorm::db::GameResult::from_str(result_type),
+                    adjusted_change,
+                )
+                .await;
+
+            let claimed = match state.db.claim_ad_bonus(&game_id_str, pid).await {
+                Ok(claimed) => claimed,
+                Err(e) => {
+                    return Ok(Some(ServerMessage::Error {
+                        code: 500,
+                        message: format!("Database error: {}", e),
+                        hint: None,
+                    }));
+                },
+            };
+
+            if !claimed {
+                return Ok(Some(ServerMessage::Error {
+                    code: 409,
+                    message: "Failed to claim bonus".to_string(),
+                    hint: None,
+                }));
+            }
+
+            if let Some(ref redis) = state.redis {
+                if let Err(e) = redis.lock().await.mark_ad_bonus_applied(&game_id_str, pid).await {
+                    warn!("Failed to mark ad bonus in Redis: {}", e);
+                }
+            }
+
+            info!("Ad bonus: player={}, game={}, multiplier={}", pid, game_id_str, multiplier);
+
+            Ok(Some(ServerMessage::AdBonusApplied {
+                game_id: game_id_str,
+                multiplier,
+                elo_change: adjusted_change,
+                outcome: result_type.to_string(),
+            }))
+        },
+    }
+}
+
+/// WebSocket handler
+async fn ws_handler(
+    req: HttpRequest,
+    stream: web::Payload,
+    state: web::Data<AppState>,
+) -> Result<HttpResponse, actix_web::Error> {
+    let ip =
+        req.peer_addr().map(|addr| addr.ip().to_string()).unwrap_or_else(|| "unknown".to_string());
+
+    info!("New WebSocket connection from {}", ip);
+
+    let (response, session, msg_stream) = actix_ws::handle(&req, stream)?;
+
+    actix_web::rt::spawn(handle_ws_session(session, msg_stream, state, ip));
+
+    Ok(response)
+}
+
+/// Health check handler
+async fn health_handler() -> impl Responder {
+    web::Json(serde_json::json!({
+        "status": "healthy",
+        "version": VERSION,
+        "timestamp": chrono::Utc::now().to_rfc3339(),
+    }))
+}
+
+/// Metrics handler
+async fn metrics_handler(_state: web::Data<AppState>) -> impl Responder {
+    web::Json(serde_json::json!({
+        "status": "healthy",
+        "version": VERSION,
+    }))
+}
+
+#[actix_web::main]
+async fn main() -> std::io::Result<()> {
+    // Initialize logging
+    let log_dir = std::env::current_dir().unwrap_or_else(|_| std::path::PathBuf::from("/tmp"));
+    let log_path = log_dir.join("logs");
+    let _ = std::fs::create_dir_all(&log_path);
+
+    let file_appender = rolling::hourly(&log_path, "rainstorm");
+    let (file_writer, _guard) = tracing_appender::non_blocking(file_appender);
+
+    tracing_subscriber::fmt()
+        .with_thread_ids(true)
+        .with_ansi(false)
+        .with_writer(file_writer)
+        .init();
+
+    info!("Starting Rainstorm Server v{}", VERSION);
+
+    let config = Config::load().unwrap_or_else(|_| {
+        warn!("Failed to load config, using defaults");
+        Config::default_with_port(8765)
+    });
+    info!("Config loaded");
+
+    // Initialize crypto
+    let crypto = CryptoService::new().expect("Failed to init crypto");
+
+    // Connect database (no mutex needed - sqlx pool handles concurrency)
+    let db = Arc::new(
+        PlayerDatabase::new(
+            &config.database.host,
+            config.database.port,
+            &config.database.username,
+            &config.database.password,
+            &config.database.database,
+        )
+        .await
+        .expect("Failed to connect to database"),
+    );
+    info!("Connected to PostgreSQL database");
+
+    // Connect Redis
+    let redis_config = RedisConfig {
+        host: config.redis.host.clone(),
+        port: config.redis.port,
+        password: config.redis.password.clone(),
+        db: config.redis.db,
+        game_state_ttl_seconds: config.game.game_state_ttl_seconds,
+        outcome_ttl_seconds: config.redis.outcome_ttl_seconds,
+    };
+
+    let redis_service =
+        match RedisService::new(&redis_config, config.game.game_state_ttl_seconds).await {
+            Ok(redis) => {
+                info!("Connected to Redis");
+                Some(Arc::new(TokioMutex::new(redis)))
+            },
+            Err(e) => {
+                warn!("Failed to connect to Redis: {}. Game state persistence disabled.", e);
+                None
+            },
+        };
+
+    // Create room registry
+    let rooms: RoomRegistry = Arc::new(DashMap::new());
+
+    // Create room manager
+    let (room_manager_service, room_manager_tx) = RoomManagerService::new(
+        db.clone(),
+        redis_service.clone(),
+        config.room.cleanup_delay_seconds,
+    );
+    let room_manager_handle = RoomManagerHandle::new(room_manager_tx);
+
+    actix_web::rt::spawn(room_manager_service.run());
+    info!("RoomManager service started");
+
+    // Create matchmaking
+    let matchmaking_config = MatchmakingConfig {
+        max_elo_diff: config.matchmaking.max_elo_diff,
+        max_wait_seconds: config.matchmaking.max_wait_seconds,
+        queue_check_interval_ms: config.matchmaking.queue_check_interval_ms,
+        elo_expansion_rate: 10,
+        base_elo_diff: 100,
+    };
+
+    let (matchmaking_service, matchmaking_tx) =
+        MatchmakingService::new(matchmaking_config, room_manager_handle.clone());
+    let matchmaking_handle = MatchmakingHandle::new(matchmaking_tx.clone());
+
+    actix_web::rt::spawn(matchmaking_service.run());
+    info!("MatchmakingService started");
+
+    // Start matchmaking processing loop
+    let matchmaking_handle_for_process = matchmaking_handle.clone();
+    actix_web::rt::spawn(async move {
+        let mut interval = tokio::time::interval(Duration::from_millis(500));
+        loop {
+            interval.tick().await;
+            let _ = matchmaking_handle_for_process.send(MatchmakingCommand::Process);
+        }
+    });
+
+    // Create app state
+    let state = web::Data::new(AppState {
+        rooms: rooms.clone(),
+        players_hot: create_player_hot_registry(),
+        crypto: Arc::new(crypto),
+        db,
+        redis: redis_service,
+        matchmaking_handle: matchmaking_handle.clone(),
+        room_manager_handle: room_manager_handle.clone(),
+        config: Arc::new(config.clone()),
+    });
+
+    // Start HTTP server
+    let server = HttpServer::new(move || {
+        App::new()
+            .app_data(state.clone())
+            .service(web::resource("/ws").to(ws_handler))
+            .service(web::resource("/health").to(health_handler))
+            .service(web::resource("/metrics").to(metrics_handler))
+    })
+    .bind(format!("{}:{}", config.server.host, config.server.port))?
+    .workers(16)
+    .max_connections(50000)
+    .shutdown_timeout(30);
+
+    info!("Server listening on {}:{}", config.server.host, config.server.port);
+
+    server.run().await
+}

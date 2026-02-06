@@ -1,0 +1,368 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">Five in a Row: RainStorm</string>
+    <string name="app_name_cn">五子棋：暴风雨</string>
+
+    <!-- Main Menu -->
+    <string name="play">Play</string>
+    <string name="profile_button">Profile</string>
+    <string name="settings_button">Settings</string>
+    <string name="local_game">Local Game</string>
+    <string name="online_game">Online Game</string>
+    <string name="ai_game">vs AI</string>
+
+    <!-- Game Modes -->
+    <string name="select_variant">Select Variant</string>
+    <string name="freestyle_mode">Freestyle</string>
+    <string name="renju_mode">Renju</string>
+    <string name="board_size">Board %1$d×%1$d</string>
+
+    <!-- Matchmaking -->
+    <string name="matchmaking_title">Finding Opponent</string>
+    <string name="waiting_for_opponent">Waiting for opponent…</string>
+    <string name="searching_for_match">Searching for match…</string>
+    <string name="estimated_wait">Estimated wait: %1$d seconds</string>
+    <string name="cancel_match">Cancel Match</string>
+    <string name="match_found">Match Found!</string>
+    <string name="match_cancelled">Match Cancelled</string>
+    <string name="opponent_disconnected">Opponent disconnected</string>
+
+    <!-- Game Screen -->
+    <string name="game_title">Gomoku</string>
+    <string name="your_turn">Your Turn</string>
+    <string name="opponents_turn">Opponent\'s Turn</string>
+    <string name="move_counter">Move: %1$d</string>
+    <string name="opponent_label">Opponent</string>
+    <string name="opponent_id">ID: %1$s</string>
+    <string name="elo_format">%1$d ELO</string>
+    <string name="your_color">Your color: %1$s</string>
+    <string name="variant_info">%1$s • Board %2$d×%2$d</string>
+
+    <!-- Game Actions -->
+    <string name="resign">Resign</string>
+    <string name="forfeit">Forfeit</string>
+    <string name="confirm_resign">Are you sure you want to resign? This will count as a loss.</string>
+    <string name="confirm_forfeit">Are you sure you want to forfeit? This will count as a loss.</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="cancel">Cancel</string>
+
+    <!-- Game Over -->
+    <string name="game_over">Game Over</string>
+    <string name="you_win">You Win!</string>
+    <string name="you_lose">You Lose</string>
+    <string name="draw">Draw</string>
+    <string name="you_resigned">You Resigned</string>
+    <string name="time_up">Time\'s Up!</string>
+    <string name="game_forfeited">Game Forfeited</string>
+    <string name="game_statistics">Game Statistics</string>
+    <string name="moves">Moves</string>
+    <string name="your_color_label">Your Color</string>
+
+    <!-- ELO -->
+    <string name="elo_changes">ELO Changes</string>
+    <string name="elo_format_full">%1$s %2$d → %3$d</string>
+    <string name="elo_to">→</string>
+    <string name="current_elo">Current ELO: %1$d</string>
+
+    <!-- Ad Bonus -->
+    <string name="ad_bonus_title">Bonus!</string>
+    <string name="ad_bonus_watch">🎬 Watch Ad</string>
+    <string name="ad_bonus_double">Double ELO</string>
+    <string name="ad_bonus_half">Half Penalty</string>
+    <string name="ad_bonus_applied">Bonus Applied!</string>
+    <string name="ad_bonus_won">You won! ELO doubled!</string>
+    <string name="ad_bonus_lost">Penalty halved!</string>
+    <string name="ad_not_available">Ad not available</string>
+
+    <!-- Player Stats -->
+    <string name="player_stats">Player Stats</string>
+    <string name="elo_rating">ELO Rating</string>
+    <string name="wins">Wins</string>
+    <string name="losses">Losses</string>
+    <string name="draws">Draws</string>
+    <string name="win_streak">Win Streak</string>
+    <string name="max_win_streak">Max Win Streak</string>
+    <string name="total_games">Total Games</string>
+    <string name="win_rate">Win Rate</string>
+    <string name="rank">Rank</string>
+    <string name="country">Country</string>
+    <string name="rank_name">%1$s</string>
+
+    <!-- Ranks -->
+    <string name="rank_beginner">Beginner</string>
+    <string name="rank_amateur">Amateur</string>
+    <string name="rank_professional">Professional</string>
+    <string name="rank_expert">Expert</string>
+    <string name="rank_master">Master</string>
+    <string name="rank_grandmaster">Grandmaster</string>
+
+    <!-- Reconnection -->
+    <string name="reconnect">Reconnect</string>
+    <string name="reconnecting">Reconnecting…</string>
+    <string name="reconnect_success">Reconnected!</string>
+    <string name="reconnect_failed">Reconnection failed</string>
+    <string name="reconnect_required">Connection Lost</string>
+    <string name="reconnect_info">Opponent reconnected. Continue game?</string>
+
+    <!-- Pending Games -->
+    <string name="pending_games">Pending Games</string>
+    <string name="no_pending_games">No pending games</string>
+    <string name="forfeit_pending">Forfeit</string>
+    <string name="rejoin_game">Rejoin</string>
+
+    <!-- Errors -->
+    <string name="error_connection">Connection error</string>
+    <string name="error_invalid_move">Invalid move</string>
+    <string name="error_timeout">Connection timeout</string>
+    <string name="error_already_in_game">Already in a game</string>
+    <string name="error_already_in_matchmaking">Already searching for a match</string>
+    <string name="error_unknown">Unknown error</string>
+    <string name="error_network">Network error. Please check your connection.</string>
+    <string name="error_server">Server error. Please try again later.</string>
+
+    <!-- Navigation -->
+    <string name="back_to_menu">Back to Menu</string>
+    <string name="play_again">Play Again</string>
+    <string name="new_game">New Game</string>
+    <string name="menu">Menu</string>
+    <string name="home">Home</string>
+
+    <!-- Local Game -->
+    <string name="black_wins">Black Wins!</string>
+    <string name="white_wins">White Wins!</string>
+    <string name="local_mode_pvp">Local PvP</string>
+    <string name="local_mode_ai">vs AI</string>
+    <string name="swap_colors">Swap Colors</string>
+
+    <!-- Timeout -->
+    <string name="timeout_warning">Time is running out!</string>
+    <string name="seconds_remaining">%1$d seconds remaining</string>
+    <string name="extend_time">Extend (+30s)</string>
+    <string name="accept_loss">Accept Loss</string>
+
+    <!-- Loading -->
+    <string name="loading">Loading…</string>
+    <string name="connecting">Connecting…</string>
+    <string name="authenticating">Authenticating…</string>
+
+    <!-- Settings -->
+    <string name="settings">Settings</string>
+    <string name="sound_effects">Sound Effects</string>
+    <string name="vibration">Vibration</string>
+    <string name="language">Language</string>
+    <string name="theme">Theme</string>
+    <string name="dark_mode">Dark Mode</string>
+    <string name="light_mode">Light Mode</string>
+    <string name="system_default">System Default</string>
+
+    <!-- Theme Names -->
+    <string name="theme_classic">Classic</string>
+    <string name="theme_neon">Neon</string>
+    <string name="theme_tropical">Tropical</string>
+    <string name="theme_space">Space</string>
+    <string name="theme_candy">Candy</string>
+    <string name="theme_forest">Forest</string>
+    <string name="theme_sunset">Sunset</string>
+    <string name="theme_ocean">Ocean</string>
+    <string name="theme_sakura">Sakura</string>
+    <string name="theme_monochrome">Monochrome</string>
+    <string name="theme_cat">Cat</string>
+    <string name="theme_dog">Dog</string>
+    <string name="theme_pisces">Pisces</string>
+    <string name="theme_glass">Glass</string>
+
+    <!-- Theme Descriptions -->
+    <string name="theme_classic_desc">Traditional wood look</string>
+    <string name="theme_neon_desc">Cyberpunk glow</string>
+    <string name="theme_tropical_desc">Vibrant sunset</string>
+    <string name="theme_space_desc">Cosmic universe</string>
+    <string name="theme_candy_desc">Sweet candy shop</string>
+    <string name="theme_forest_desc">Peaceful nature</string>
+    <string name="theme_sunset_desc">Warm sunset glow</string>
+    <string name="theme_ocean_desc">Deep sea blue</string>
+    <string name="theme_sakura_desc">Cherry blossoms</string>
+    <string name="theme_monochrome_desc">Minimalist black &amp; white</string>
+    <string name="theme_cat_desc">Cute kitty colors</string>
+    <string name="theme_dog_desc">Happy puppy colors</string>
+    <string name="theme_pisces_desc">Taiji yin-yang</string>
+    <string name="theme_glass_desc">Frosted glass</string>
+
+    <!-- Mode Selection -->
+    <string name="select_game_mode">Select Game Mode</string>
+    <string name="player_vs_ai">Player vs AI</string>
+    <string name="ai_description">Play against computer</string>
+    <string name="local_pvp">Local PvP</string>
+    <string name="local_description">Two players on same device</string>
+    <string name="online_pvp">Online PvP</string>
+    <string name="online_description">Play against players online</string>
+    <string name="key_required">Key required - tap to generate</string>
+    <string name="tap_to_change_theme">Tap to change theme</string>
+    <string name="account_settings">Account Settings</string>
+    <string name="account_description">Manage identity keys</string>
+
+    <!-- Theme Selection -->
+    <string name="select_theme">Select Theme</string>
+    <string name="close">Close</string>
+
+    <!-- AI Difficulty -->
+    <string name="select_ai_difficulty">Select AI Difficulty</string>
+    <string name="easy">Easy</string>
+    <string name="medium">Medium</string>
+    <string name="hard">Hard</string>
+    <string name="beginner_level">Beginner level</string>
+    <string name="intermediate_level">Intermediate level</string>
+    <string name="advanced_level">Advanced level</string>
+
+    <!-- Game Board -->
+    <string name="turn_indicator">Your Turn</string>
+    <string name="opponent_turn">Opponent\'s Turn</string>
+
+    <!-- Key Generation -->
+    <string name="generating_identity_key">Generating Identity Key</string>
+    <string name="generating_key_pair">Generating key pair…</string>
+    <string name="failed_to_generate_key">Failed to generate key: %1$s</string>
+    <string name="key_generation_message">Please wait while your identity key is being generated…</string>
+    <string name="continue_to_online">Continue to Online</string>
+
+    <!-- Back -->
+    <string name="back">Back</string>
+
+    <!-- Pause -->
+    <string name="pause">Pause</string>
+    <string name="game_paused">Game Paused</string>
+    <string name="pause_question">What would you like to do?</string>
+    <string name="return_to_menu">Return to Menu</string>
+    <string name="resume">Resume</string>
+
+    <!-- Undo -->
+    <string name="undo">Undo (x2)</string>
+    <string name="pass">Pass</string>
+
+    <!-- End Game -->
+    <string name="end_game">End Game?</string>
+    <string name="end_game_confirm">End Game</string>
+
+    <!-- Game Info -->
+    <string name="opponent">Opponent</string>
+    <string name="freestyle_board">Freestyle • Board %1$d×%1$d</string>
+    <string name="difficulty">Difficulty: %1$s</string>
+    <string name="moves_count">Moves: %1$d</string>
+
+    <!-- Privacy Policy -->
+    <string name="privacy_policy">Privacy Policy</string>
+    <string name="privacy_title">Five in a Row: RainStorm - Privacy Policy</string>
+    <string name="privacy_last_updated">Last updated: %1$s</string>
+    <string name="privacy_intro_title">Introduction</string>
+    <string name="privacy_intro_content">Five in a Row: RainStorm is committed to protecting your privacy. This policy explains how we collect, use, and protect your information.</string>
+    <string name="privacy_data_title">Data Collection</string>
+    <string name="privacy_data_1">Game statistics (wins, losses, moves)</string>
+    <string name="privacy_data_2">Public cryptographic key for online play</string>
+    <string name="privacy_data_3">Local game history on your device</string>
+    <string name="privacy_crypto_title">Cryptographic Security</string>
+    <string name="privacy_crypto_content">Your identity is protected using Ed25519 elliptic curve cryptography. Your private key is stored securely on your device and is never transmitted to our servers. Biometric authentication (fingerprint or face) is used to protect access to your key.</string>
+    <string name="privacy_third_party_title">Third-Party Services</string>
+    <string name="privacy_third_party_content">We use Google AdMob for displaying advertisements. Google may collect device information and usage data for ad personalization. Please refer to Google\'s Privacy Policy for more details.</string>
+    <string name="privacy_contact_title">Contact Us</string>
+    <string name="privacy_contact_content">If you have any questions about this Privacy Policy, please contact us at: main@mails.wedevs.org</string>
+
+    <!-- Missing Strings - Added for i18n -->
+    <string name="game">Game</string>
+    <string name="select_color">Select Color</string>
+    <string name="select_color_message">Please select your stone color</string>
+    <string name="black_first">Black (First)</string>
+    <string name="white_second">White (Second)</string>
+    <string name="undo_with_ad">Undo (Watch Ad)</string>
+    <string name="pass_turn">Pass</string>
+    <string name="ai_thinking">AI Thinking…</string>
+    <string name="your_turn_local">Your Turn</string>
+    <string name="black_turn">Black\'s Turn</string>
+    <string name="white_turn">White\'s Turn</string>
+    <string name="game_ended">Game Ended</string>
+    <string name="click_to_select_color">Tap to select color</string>
+    <string name="watch_ad">Watch Ad</string>
+    <string name="account_settings_title">Account Settings</string>
+    <string name="identity_key_management">Identity Key Management</string>
+    <string name="identity_key_required">Identity Key Required</string>
+    <string name="generate_key_biometrics">Generate Key with Biometrics</string>
+    <string name="key_not_initialized">Key Not Initialized</string>
+    <string name="generating_key_pair_ed25519">Generating Ed25519 key pair…</string>
+    <string name="online_play_available">Online Play Available</string>
+    <string name="backup_keys">Backup Keys</string>
+    <string name="import_key">Import Key</string>
+    <string name="import_private_key">Import Private Key</string>
+    <string name="private_key_copied">Private key copied to clipboard!</string>
+    <string name="public_key_copied">Public key copied to clipboard!</string>
+    <string name="failed_export_key">Failed to export private key</string>
+    <string name="key_deleted">Key deleted</string>
+    <string name="key_generation_message_new">Your identity key is stored securely and encrypted with AES-256.</string>
+    <string name="online_play_ready">Your identity is verified and ready for online play.</string>
+    <string name="play_online">Play Online</string>
+    <string name="export_private">Export Private</string>
+    <string name="export_public">Export Public</string>
+    <string name="delete">Delete</string>
+    <string name="delete_identity_key">Delete Identity Key?</string>
+    <string name="delete_identity_key_confirm">This will permanently delete your identity key. You will need to generate a new key to play online. This action cannot be undone.</string>
+    <string name="import_encrypted_key">Import an encrypted private key from backup.</string>
+    <string name="paste_encrypted_key">Paste your AES-encrypted Base64 private key below:</string>
+    <string name="encrypted_private_key">Encrypted Private Key</string>
+    <string name="enter_private_key">Please enter a private key</string>
+    <string name="import_success">Private key imported successfully!</string>
+    <string name="invalid_key_format">Invalid private key format</string>
+    <string name="activity_not_found">Activity not found!</string>
+    <string name="player">Player</string>
+    <string name="total">Total</string>
+    <string name="win_rate_label">Win Rate</string>
+    <string name="current_streak">Current Streak</string>
+    <string name="best_streak">Best Streak</string>
+    <string name="rank_progress">Rank Progress</string>
+    <string name="streak_wins">%1$d wins</string>
+    <string name="find_match">Find Match</string>
+    <string name="starting_game">Starting game…</string>
+    <string name="connecting_server">Connecting to server…</string>
+    <string name="find_opponent">Find Opponent</string>
+    <string name="connection_status">Connection Status</string>
+    <string name="connected_server">Connected to server</string>
+    <string name="performing_handshake">Performing handshake…</string>
+    <string name="connection_failed">Connection failed</string>
+    <string name="disconnected">Disconnected</string>
+    <string name="your_profile">Your Profile</string>
+    <string name="variant_select">Select Variant</string>
+    <string name="searching_opponent">Searching for opponent…</string>
+    <string name="game_mode_format">Game Mode: %1$s</string>
+    <string name="cancel_search">Cancel Search</string>
+    <string name="unfinished_games">Unfinished Games</string>
+    <string name="unfinished_games_message">You have %1$d unfinished game(s). What would you like to do?</string>
+    <string name="no_unfinished_games">No unfinished games</string>
+    <string name="resume_this_game">Resume This Game</string>
+    <string name="move_format">Move %1$d</string>
+    <string name="opponent_ellipsis">Opponent: %1$s…</string>
+    <string name="elo_format_label">ELO: %1$d</string>
+    <string name="you_are_color">You are %1$s</string>
+    <string name="time_seconds">Time: %1$ds</string>
+    <string name="time_remaining_seconds">%1$d seconds remaining</string>
+    <string name="vs_ai_format">vs AI (%1$s)</string>
+    <string name="online">Online</string>
+    <string name="player_2">Player 2</string>
+    <string name="ai">AI</string>
+    <string name="local_game_info">Freestyle • Board 15x15</string>
+    <string name="difficulty_format">Difficulty: %1$s</string>
+    <string name="moves_count_format">Moves: %1$d</string>
+    <string name="key_generation_failed">Key Generation Failed</string>
+    <string name="lock">Lock</string>
+    <string name="unlock">Unlock</string>
+    <string name="retry">Retry</string>
+    <string name="about">About</string>
+    <string name="refresh">Refresh</string>
+    <string name="game_hash_format">Game #%1$s…</string>
+    <string name="black">Black</string>
+    <string name="white">White</string>
+    <string name="undo_ad_message">Watch an ad to undo your last move!</string>
+    <string name="version_format">Version %1$s</string>
+    <string name="about_description">A classic Gomoku game with modern design.\nChallenge your friends or play against AI.</string>
+    <string name="copyright">© %1$d wedevs.org All rights reserved.</string>
+    <string name="gomoku_rainstorm">Gomoku: RainStorm</string>
+    <string name="generate_key_description">Generate a new Ed25519 identity key to play online. Your key will be protected by biometric authentication.</string>
+    <string name="export_keys_description">Export keys to backup (requires unlock). Keys are AES-256 encrypted.</string>
+</resources>

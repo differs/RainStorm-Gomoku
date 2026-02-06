@@ -1,0 +1,367 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App -->
+    <string name="app_name">五子棋：暴风雨</string>
+
+    <!-- Main Menu -->
+    <string name="play">开始游戏</string>
+    <string name="profile_button">个人资料</string>
+    <string name="settings_button">设置</string>
+    <string name="local_game">本地游戏</string>
+    <string name="online_game">在线游戏</string>
+    <string name="ai_game">vs 电脑</string>
+
+    <!-- Game Modes -->
+    <string name="select_variant">选择规则</string>
+    <string name="freestyle_mode">自由棋</string>
+    <string name="renju_mode">有禁手</string>
+    <string name="board_size">棋盘 %1$d×%1$d</string>
+
+    <!-- Matchmaking -->
+    <string name="matchmaking_title">正在寻找对手</string>
+    <string name="waiting_for_opponent">等待对手中…</string>
+    <string name="searching_for_match">正在匹配…</string>
+    <string name="estimated_wait">预计等待：%1$d 秒</string>
+    <string name="cancel_match">取消匹配</string>
+    <string name="match_found">匹配成功！</string>
+    <string name="match_cancelled">匹配已取消</string>
+    <string name="opponent_disconnected">对手已断开连接</string>
+
+    <!-- Game Screen -->
+    <string name="game_title">五子棋</string>
+    <string name="your_turn">轮到你了</string>
+    <string name="opponents_turn">对手思考中</string>
+    <string name="move_counter">步数：%1$d</string>
+    <string name="opponent_label">对手</string>
+    <string name="opponent_id">ID：%1$s</string>
+    <string name="elo_format">%1$d 分</string>
+    <string name="your_color">你的棋子：%1$s</string>
+    <string name="variant_info">%1$s • 棋盘 %2$d×%2$d</string>
+
+    <!-- Game Actions -->
+    <string name="resign">认输</string>
+    <string name="forfeit">弃权</string>
+    <string name="confirm_resign">确定要认输吗？这将算作失败。</string>
+    <string name="confirm_forfeit">确定要弃权吗？这将算作失败。</string>
+    <string name="yes">是</string>
+    <string name="no">否</string>
+    <string name="cancel">取消</string>
+
+    <!-- Game Over -->
+    <string name="game_over">游戏结束</string>
+    <string name="you_win">你赢了！</string>
+    <string name="you_lose">你输了</string>
+    <string name="draw">平局</string>
+    <string name="you_resigned">你已认输</string>
+    <string name="time_up">时间到！</string>
+    <string name="game_forfeited">游戏弃权</string>
+    <string name="game_statistics">游戏统计</string>
+    <string name="moves">步数</string>
+    <string name="your_color_label">你的颜色</string>
+
+    <!-- ELO -->
+    <string name="elo_changes">ELO 变化</string>
+    <string name="elo_format_full">%1$s %2$d → %3$d</string>
+    <string name="elo_to">→</string>
+    <string name="current_elo">当前 ELO：%1$d</string>
+
+    <!-- Ad Bonus -->
+    <string name="ad_bonus_title">奖励！</string>
+    <string name="ad_bonus_watch">🎬 看广告</string>
+    <string name="ad_bonus_double">ELO 翻倍</string>
+    <string name="ad_bonus_half">减半惩罚</string>
+    <string name="ad_bonus_applied">奖励已生效！</string>
+    <string name="ad_bonus_won">你赢了！ELO 翻倍！</string>
+    <string name="ad_bonus_lost">惩罚减半！</string>
+    <string name="ad_not_available">广告不可用</string>
+
+    <!-- Player Stats -->
+    <string name="player_stats">玩家统计</string>
+    <string name="elo_rating">ELO 评分</string>
+    <string name="wins">胜场</string>
+    <string name="losses">负场</string>
+    <string name="draws">平局</string>
+    <string name="win_streak">连胜</string>
+    <string name="max_win_streak">最高连胜</string>
+    <string name="total_games">总场次</string>
+    <string name="win_rate">胜率</string>
+    <string name="rank">段位</string>
+    <string name="country">国家</string>
+    <string name="rank_name">%1$s</string>
+
+    <!-- Ranks -->
+    <string name="rank_beginner">入门</string>
+    <string name="rank_amateur">业余</string>
+    <string name="rank_professional">专业</string>
+    <string name="rank_expert">高手</string>
+    <string name="rank_master">大师</string>
+    <string name="rank_grandmaster">宗师</string>
+
+    <!-- Reconnection -->
+    <string name="reconnect">重新连接</string>
+    <string name="reconnecting">重新连接中…</string>
+    <string name="reconnect_success">已重新连接！</string>
+    <string name="reconnect_failed">重新连接失败</string>
+    <string name="reconnect_required">连接丢失</string>
+    <string name="reconnect_info">对手已重新连接。是否继续游戏？</string>
+
+    <!-- Pending Games -->
+    <string name="pending_games">待续游戏</string>
+    <string name="no_pending_games">没有待续游戏</string>
+    <string name="forfeit_pending">放弃</string>
+    <string name="rejoin_game">继续游戏</string>
+
+    <!-- Errors -->
+    <string name="error_connection">连接错误</string>
+    <string name="error_invalid_move">无效的落子</string>
+    <string name="error_timeout">连接超时</string>
+    <string name="error_already_in_game">已在游戏中</string>
+    <string name="error_already_in_matchmaking">已在匹配中</string>
+    <string name="error_unknown">未知错误</string>
+    <string name="error_network">网络错误，请检查您的连接。</string>
+    <string name="error_server">服务器错误，请稍后重试。</string>
+
+    <!-- Navigation -->
+    <string name="back_to_menu">返回菜单</string>
+    <string name="play_again">再来一局</string>
+    <string name="new_game">新游戏</string>
+    <string name="menu">菜单</string>
+    <string name="home">主页</string>
+
+    <!-- Local Game -->
+    <string name="black_wins">黑棋获胜！</string>
+    <string name="white_wins">白棋获胜！</string>
+    <string name="local_mode_pvp">本地双人对战</string>
+    <string name="local_mode_ai">vs 电脑</string>
+    <string name="swap_colors">交换颜色</string>
+
+    <!-- Timeout -->
+    <string name="timeout_warning">时间即将用尽！</string>
+    <string name="seconds_remaining">剩余 %1$d 秒</string>
+    <string name="extend_time">延长时间 (+30秒)</string>
+    <string name="accept_loss">接受失败</string>
+
+    <!-- Loading -->
+    <string name="loading">加载中…</string>
+    <string name="connecting">连接中…</string>
+    <string name="authenticating">验证中…</string>
+
+    <!-- Settings -->
+    <string name="settings">设置</string>
+    <string name="sound_effects">音效</string>
+    <string name="vibration">振动</string>
+    <string name="language">语言</string>
+    <string name="theme">主题</string>
+    <string name="dark_mode">深色模式</string>
+    <string name="light_mode">浅色模式</string>
+    <string name="system_default">跟随系统</string>
+
+    <!-- Theme Names -->
+    <string name="theme_classic">经典</string>
+    <string name="theme_neon">霓虹</string>
+    <string name="theme_tropical">热带</string>
+    <string name="theme_space">星空</string>
+    <string name="theme_candy">糖果</string>
+    <string name="theme_forest">森林</string>
+    <string name="theme_sunset">落日</string>
+    <string name="theme_ocean">海洋</string>
+    <string name="theme_sakura">樱花</string>
+    <string name="theme_monochrome">黑白</string>
+    <string name="theme_cat">猫咪</string>
+    <string name="theme_dog">狗狗</string>
+    <string name="theme_pisces">双鱼</string>
+    <string name="theme_glass">玻璃</string>
+
+    <!-- Theme Descriptions -->
+    <string name="theme_classic_desc">传统木质风格</string>
+    <string name="theme_neon_desc">赛博朋克发光</string>
+    <string name="theme_tropical_desc">活力落日</string>
+    <string name="theme_space_desc">宇宙星空</string>
+    <string name="theme_candy_desc">甜美糖果店</string>
+    <string name="theme_forest_desc">宁静自然</string>
+    <string name="theme_sunset_desc">温暖落日余晖</string>
+    <string name="theme_ocean_desc">深邃海洋蓝</string>
+    <string name="theme_sakura_desc">樱花飘落</string>
+    <string name="theme_monochrome_desc">极简黑白</string>
+    <string name="theme_cat_desc">可爱猫咪配色</string>
+    <string name="theme_dog_desc">快乐狗狗配色</string>
+    <string name="theme_pisces_desc">太极阴阳</string>
+    <string name="theme_glass_desc">磨砂玻璃质感</string>
+
+    <!-- Mode Selection -->
+    <string name="select_game_mode">选择游戏模式</string>
+    <string name="player_vs_ai">玩家 vs 电脑</string>
+    <string name="ai_description">与电脑对战</string>
+    <string name="local_pvp">本地双人对战</string>
+    <string name="local_description">两位玩家在同一设备上</string>
+    <string name="online_pvp">在线对战</string>
+    <string name="online_description">与其他玩家在线对战</string>
+    <string name="key_required">需要密钥 - 点击生成</string>
+    <string name="tap_to_change_theme">点击更换主题</string>
+    <string name="account_settings">账户设置</string>
+    <string name="account_description">管理身份密钥</string>
+
+    <!-- Theme Selection -->
+    <string name="select_theme">选择主题</string>
+    <string name="close">关闭</string>
+
+    <!-- AI Difficulty -->
+    <string name="select_ai_difficulty">选择电脑难度</string>
+    <string name="easy">简单</string>
+    <string name="medium">中等</string>
+    <string name="hard">困难</string>
+    <string name="beginner_level">入门级别</string>
+    <string name="intermediate_level">中级级别</string>
+    <string name="advanced_level">高级级别</string>
+
+    <!-- Game Board -->
+    <string name="turn_indicator">轮到你了</string>
+    <string name="opponent_turn">对手思考中</string>
+
+    <!-- Key Generation -->
+    <string name="generating_identity_key">正在生成身份密钥</string>
+    <string name="generating_key_pair">正在生成密钥对…</string>
+    <string name="failed_to_generate_key">生成密钥失败：%1$s</string>
+    <string name="key_generation_message">请稍候，正在生成您的身份密钥…</string>
+    <string name="continue_to_online">继续进入在线模式</string>
+
+    <!-- Back -->
+    <string name="back">返回</string>
+
+    <!-- Pause -->
+    <string name="pause">暂停</string>
+    <string name="game_paused">游戏已暂停</string>
+    <string name="pause_question">您想要做什么？</string>
+    <string name="return_to_menu">返回菜单</string>
+    <string name="resume">继续游戏</string>
+
+    <!-- Undo -->
+    <string name="undo">撤销 (x2)</string>
+    <string name="pass">跳过</string>
+
+    <!-- End Game -->
+    <string name="end_game">结束游戏？</string>
+    <string name="end_game_confirm">结束游戏</string>
+
+    <!-- Game Info -->
+    <string name="opponent">对手</string>
+    <string name="freestyle_board">自由棋 • 棋盘 %1$d×%1$d</string>
+    <string name="difficulty">难度：%1$s</string>
+    <string name="moves_count">步数：%1$d</string>
+
+    <!-- Privacy Policy -->
+    <string name="privacy_policy">隐私政策</string>
+    <string name="privacy_title">五子棋：暴风雨 - 隐私政策</string>
+    <string name="privacy_last_updated">最后更新：%1$s</string>
+    <string name="privacy_intro_title">简介</string>
+    <string name="privacy_intro_content">五子棋：暴风雨致力于保护您的隐私。本政策说明我们如何收集、使用和保护您的信息。</string>
+    <string name="privacy_data_title">数据收集</string>
+    <string name="privacy_data_1">游戏统计（胜局、负局、步数）</string>
+    <string name="privacy_data_2">在线对战的公钥</string>
+    <string name="privacy_data_3">本地设备上的游戏历史</string>
+    <string name="privacy_crypto_title">加密安全</string>
+    <string name="privacy_crypto_content">您的身份使用 Ed25519 椭圆曲线加密技术保护。您的私钥安全存储在您的设备上，永远不会传输到我们的服务器。生物识别验证（指纹或面部）用于保护对您密钥的访问。</string>
+    <string name="privacy_third_party_title">第三方服务</string>
+    <string name="privacy_third_party_content">我们使用 Google AdMob 显示广告。Google 可能会收集设备信息和使用数据用于广告个性化。请参阅 Google 的隐私政策了解更多详情。</string>
+    <string name="privacy_contact_title">联系我们</string>
+    <string name="privacy_contact_content">如果您对本隐私政策有任何疑问，请联系我们：main@mails.wedevs.org</string>
+
+    <!-- Missing Strings - Added for i18n -->
+    <string name="game">游戏</string>
+    <string name="select_color">选择执黑/执白</string>
+    <string name="select_color_message">请选择您要使用的棋子颜色</string>
+    <string name="black_first">黑棋 (先行)</string>
+    <string name="white_second">白棋 (后行)</string>
+    <string name="undo_with_ad">悔棋 (看广告)</string>
+    <string name="pass_turn">停一手</string>
+    <string name="ai_thinking">AI 思考中...</string>
+    <string name="your_turn_local">你的回合</string>
+    <string name="black_turn">黑方回合</string>
+    <string name="white_turn">白方回合</string>
+    <string name="game_ended">游戏结束</string>
+    <string name="click_to_select_color">点击选择执黑/执白</string>
+    <string name="watch_ad">观看广告</string>
+    <string name="account_settings_title">账户设置</string>
+    <string name="identity_key_management">身份密钥管理</string>
+    <string name="identity_key_required">需要身份密钥</string>
+    <string name="generate_key_biometrics">使用生物识别生成密钥</string>
+    <string name="key_not_initialized">密钥未初始化</string>
+    <string name="generating_key_pair_ed25519">正在生成 Ed25519 密钥对…</string>
+    <string name="online_play_available">在线游戏可用</string>
+    <string name="backup_keys">备份密钥</string>
+    <string name="import_key">导入密钥</string>
+    <string name="import_private_key">导入私钥</string>
+    <string name="private_key_copied">私钥已复制到剪贴板！</string>
+    <string name="public_key_copied">公钥已复制到剪贴板！</string>
+    <string name="failed_export_key">导出私钥失败</string>
+    <string name="key_deleted">密钥已删除</string>
+    <string name="key_generation_message_new">您的身份密钥已安全存储并使用 AES-256 加密。</string>
+    <string name="online_play_ready">您的身份已验证，可以进行在线游戏。</string>
+    <string name="play_online">在线对战</string>
+    <string name="export_private">导出私钥</string>
+    <string name="export_public">导出公钥</string>
+    <string name="delete">删除</string>
+    <string name="delete_identity_key">删除身份密钥？</string>
+    <string name="delete_identity_key_confirm">这将永久删除您的身份密钥。您需要生成新密钥才能进行在线游戏。此操作无法撤消。</string>
+    <string name="import_encrypted_key">从备份导入加密的私钥。</string>
+    <string name="paste_encrypted_key">在下面粘贴您的 AES 加密 Base64 私钥：</string>
+    <string name="encrypted_private_key">加密私钥</string>
+    <string name="enter_private_key">请输入私钥</string>
+    <string name="import_success">私钥导入成功！</string>
+    <string name="invalid_key_format">私钥格式无效</string>
+    <string name="activity_not_found">未找到活动！</string>
+    <string name="player">玩家</string>
+    <string name="total">总计</string>
+    <string name="win_rate_label">胜率</string>
+    <string name="current_streak">当前连胜</string>
+    <string name="best_streak">最高连胜</string>
+    <string name="rank_progress">段位进度</string>
+    <string name="streak_wins">%1$d 场胜利</string>
+    <string name="find_match">寻找对局</string>
+    <string name="starting_game">正在开始游戏…</string>
+    <string name="connecting_server">正在连接服务器…</string>
+    <string name="find_opponent">寻找对手</string>
+    <string name="connection_status">连接状态</string>
+    <string name="connected_server">已连接到服务器</string>
+    <string name="performing_handshake">正在握手…</string>
+    <string name="connection_failed">连接失败</string>
+    <string name="disconnected">已断开连接</string>
+    <string name="your_profile">您的资料</string>
+    <string name="variant_select">选择规则</string>
+    <string name="searching_opponent">正在寻找对手…</string>
+    <string name="game_mode_format">游戏模式：%1$s</string>
+    <string name="cancel_search">取消搜索</string>
+    <string name="unfinished_games">未完成的游戏</string>
+    <string name="unfinished_games_message">您有 %1$d 场未完成的游戏。您想要做什么？</string>
+    <string name="no_unfinished_games">没有未完成的游戏</string>
+    <string name="resume_this_game">继续此游戏</string>
+    <string name="move_format">第 %1$d 步</string>
+    <string name="opponent_ellipsis">对手：%1$s…</string>
+    <string name="elo_format_label">ELO：%1$d</string>
+    <string name="you_are_color">您是 %1$s</string>
+    <string name="time_seconds">时间：%1$d秒</string>
+    <string name="time_remaining_seconds">剩余 %1$d 秒</string>
+    <string name="vs_ai_format">vs AI (%1$s)</string>
+    <string name="online">在线</string>
+    <string name="player_2">玩家 2</string>
+    <string name="ai">AI</string>
+    <string name="local_game_info">自由棋 • 棋盘 15x15</string>
+    <string name="difficulty_format">难度：%1$s</string>
+    <string name="moves_count_format">步数：%1$d</string>
+    <string name="key_generation_failed">密钥生成失败</string>
+    <string name="lock">锁定</string>
+    <string name="unlock">解锁</string>
+    <string name="retry">重试</string>
+    <string name="about">关于</string>
+    <string name="refresh">刷新</string>
+    <string name="game_hash_format">游戏 #%1$s…</string>
+    <string name="black">黑棋</string>
+    <string name="white">白棋</string>
+    <string name="undo_ad_message">观看广告后，您可以悔棋一步！</string>
+    <string name="version_format">版本 %1$s</string>
+    <string name="about_description">现代设计的经典五子棋游戏。\n与朋友对战或挑战 AI。</string>
+    <string name="copyright">© %1$d wedevs.org 保留所有权利。</string>
+    <string name="gomoku_rainstorm">五子棋：RainStorm</string>
+    <string name="generate_key_description">生成新的 Ed25519 身份密钥以进行在线游戏。您的密钥将受到生物识别认证保护。</string>
+    <string name="export_keys_description">导出密钥以进行备份（需要解锁）。密钥使用 AES-256 加密。</string>
+</resources>

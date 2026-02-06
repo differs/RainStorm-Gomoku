@@ -1,0 +1,248 @@
+package com.gomoku.client.presentation.ui.screens.game
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Flag
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.gomoku.client.R
+import com.gomoku.client.ads.BannerAdView
+import com.gomoku.client.domain.model.*
+import com.gomoku.client.presentation.ui.components.GameBoard
+import com.gomoku.client.presentation.ui.components.TurnIndicator
+import com.gomoku.client.presentation.ui.theme.AppTheme
+import com.gomoku.client.presentation.viewmodel.GameViewModel
+
+@Composable
+fun GameScreen(
+    viewModel: GameViewModel,
+    onGameOver: () -> Unit,
+    onBackToMenu: () -> Unit
+) {
+    val game = viewModel.currentGame.collectAsState().value
+    val gameStatus = viewModel.gameStatus.collectAsState().value
+    val opponentInfo = viewModel.getOpponentInfo()
+    val uiEvents = viewModel.uiEvents
+    val currentTheme by viewModel.appTheme.collectAsState()
+
+    var showResignDialog by remember { mutableStateOf(false) }
+
+    LaunchedEffect(gameStatus) {
+        android.util.Log.d("GameScreen", "gameStatus changed to: $gameStatus")
+        if (gameStatus == GameStatus.GAME_OVER) {
+            android.util.Log.d("GameScreen", "Triggering onGameOver()")
+            onGameOver()
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        uiEvents.collect { event ->
+            when (event) {
+                is GameViewModel.UiEvent.GameResigned -> { showResignDialog = false }
+                else -> {}
+            }
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.game)) },
+                navigationIcon = {
+                    IconButton(onClick = onBackToMenu) {
+                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                    }
+                },
+                actions = {
+                    if (gameStatus == GameStatus.IN_PROGRESS) {
+                        IconButton(onClick = { showResignDialog = true }) {
+                            Icon(Icons.Default.Flag, contentDescription = stringResource(R.string.resign))
+                        }
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        },
+        bottomBar = {
+            BannerAdView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            )
+        }
+    ) { paddingValues ->
+        if (game == null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues),
+                contentAlignment = Alignment.Center
+            ) {
+                CircularProgressIndicator()
+            }
+        } else {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .padding(8.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                // Opponent info
+                OpponentCard(opponentInfo)
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Game info
+                GameInfoCard(game)
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Turn indicator
+                TurnIndicator(
+                    isMyTurn = game.isMyTurn,
+                    modifier = Modifier.padding(vertical = 8.dp)
+                )
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                // Game board
+                GameBoard(
+                    board = game.board,
+                    lastMoves = game.lastMovesHistory.takeLast(2),
+                    moveNumbers = game.moveNumbers,
+                    myColor = game.myColor,
+                    isMyTurn = game.isMyTurn,
+                    onCellClick = { point ->
+                        viewModel.makeMove(point)
+                    },
+                    requireConfirmation = true,
+                    theme = currentTheme,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                        .padding(4.dp)
+                )
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                // Move counter
+                Text(
+                    text = stringResource(R.string.move_counter, game.moveNumber),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+        }
+    }
+
+    if (showResignDialog) {
+        AlertDialog(
+            onDismissRequest = { showResignDialog = false },
+            title = { Text(stringResource(R.string.end_game)) },
+            text = { Text(stringResource(R.string.confirm_resign)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        viewModel.resign()
+                        showResignDialog = false
+                    }
+                ) {
+                    Text(stringResource(R.string.resign))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResignDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
+    }
+}
+
+@Composable
+private fun OpponentCard(opponentInfo: com.gomoku.client.presentation.viewmodel.OpponentInfo?) {
+    opponentInfo?.let { info ->
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(
+                containerColor = MaterialTheme.colorScheme.surfaceVariant
+            )
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = com.gomoku.client.util.CountryFlags.getFlag(info.countryCode),
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.opponent_label),
+                            style = MaterialTheme.typography.labelMedium
+                        )
+                        Text(
+                            text = stringResource(R.string.opponent_id, "${info.id.take(8)}..."),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+                Column(horizontalAlignment = Alignment.End) {
+                    Text(
+                        text = stringResource(R.string.elo_format, info.elo),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = info.rankName,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GameInfoCard(game: GameRoom) {
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.surfaceVariant
+        )
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = stringResource(R.string.variant_info, game.rules.variant.name, game.rules.boardSize),
+                style = MaterialTheme.typography.bodySmall
+            )
+            Text(
+                text = stringResource(R.string.your_color, game.myColor.name),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+    }
+}

@@ -1,0 +1,1172 @@
+use crate::db::PlayerDatabaseArc;
+use crate::elo::EloCalculator;
+use crate::game::Ruleset;
+use crate::redis::{GameOutcome, RedisService};
+use crate::{ServerMessage, WsSessionTx};
+use dashmap::DashMap;
+use std::sync::Arc;
+use tokio::sync::{mpsc, Mutex as TokioMutex, RwLock};
+use tracing::{debug, info, warn};
+
+/// Commands for controlling a game room
+#[derive(Debug)]
+pub enum RoomCommand {
+    /// Add a player to the room
+    AddPlayer {
+        /// Player's unique identifier
+        player_id: String,
+        /// Player's public key
+        public_key: String,
+        /// Player's ELO rating
+        elo: i32,
+        /// WebSocket channel for sending messages
+        tx: WsSessionTx,
+    },
+    /// Add a spectator to watch the game
+    AddSpectator {
+        /// Spectator's player ID
+        spectator_id: String,
+        /// WebSocket channel for sending messages
+        tx: WsSessionTx,
+    },
+    /// Start the game (send game_start to both players)
+    StartGame,
+    /// Get full game state for reconnect (returns game_start format)
+    GetFullState {
+        /// Player requesting state
+        player_id: String,
+        /// Channel to send response
+        respond_to: tokio::sync::oneshot::Sender<ServerMessage>,
+    },
+    /// Make a move on the board
+    MakeMove {
+        /// Player making the move
+        player_id: String,
+        /// X coordinate (0-14)
+        x: u8,
+        /// Y coordinate (0-14)
+        y: u8,
+    },
+    /// Resign from the game
+    Resign {
+        /// Player resigning
+        player_id: String,
+    },
+    /// Get current game state
+    GetState {
+        /// Player requesting state
+        player_id: String,
+    },
+    /// Query whose turn it is
+    QueryTurn {
+        /// Player querying
+        player_id: String,
+        /// Channel to send response
+        respond_to: tokio::sync::oneshot::Sender<ServerMessage>,
+    },
+    /// Stop the room service
+    Stop,
+}
+
+/// Room state - tracks the current game state
+#[derive(Debug, Clone)]
+pub struct RoomState {
+    /// Unique room identifier
+    pub id: String,
+    /// Game ruleset (reserved for future Renju forbidden moves)
+    pub _rules: Ruleset,
+    /// Board cells (225 bytes, 0=empty, 1=black, 2=white)
+    pub board: Vec<u8>,
+    /// Move numbers for each cell (0 if not played)
+    pub move_numbers: Vec<u8>,
+    /// Next player to move (1=black, 2=white)
+    pub next_player: u8,
+    /// Total number of moves made
+    pub move_number: u32,
+    /// Last move coordinates or None
+    pub last_move: Option<(u8, u8)>,
+    /// Black player's ID or None
+    pub black_player: Option<String>,
+    /// White player's ID or None
+    pub white_player: Option<String>,
+    /// Black player's public key
+    pub black_public_key: Option<String>,
+    /// White player's public key
+    pub white_public_key: Option<String>,
+    /// Black player's ELO rating
+    pub black_elo: i32,
+    /// White player's ELO rating
+    pub white_elo: i32,
+    /// Whether the game has ended
+    pub game_over: bool,
+    /// Winner player ID or None
+    pub winner: Option<String>,
+}
+
+impl RoomState {
+    /// Create a new room state with the given ID and rules.
+    pub fn new(id: String, rules: Ruleset) -> Self {
+        Self {
+            id,
+            _rules: rules,
+            board: vec![0u8; 225],
+            move_numbers: vec![0u8; 225],
+            next_player: 1,
+            move_number: 0,
+            last_move: None,
+            black_player: None,
+            white_player: None,
+            black_public_key: None,
+            white_public_key: None,
+            black_elo: 0,
+            white_elo: 0,
+            game_over: false,
+            winner: None,
+        }
+    }
+
+    fn check_winner(&self) -> Option<u8> {
+        let last_move = self.last_move?;
+        let player = self.board[(last_move.1 as usize) * 15 + last_move.0 as usize];
+        if player == 0 {
+            return None;
+        }
+
+        let directions = [(1, 0), (0, 1), (1, 1), (1, -1)];
+        for (dx, dy) in directions {
+            let mut count = 1;
+            for dir in [-1, 1] {
+                let mut nx = last_move.0 as i32 + dx * dir;
+                let mut ny = last_move.1 as i32 + dy * dir;
+                while nx >= 0 && nx < 15 && ny >= 0 && ny < 15 {
+                    if self.board[(ny as usize) * 15 + nx as usize] == player {
+                        count += 1;
+                    } else {
+                        break;
+                    }
+                    nx += dx * dir;
+                    ny += dy * dir;
+                }
+            }
+            if count >= 5 {
+                return Some(player);
+            }
+        }
+        None
+    }
+}
+
+/// Room configuration
+#[derive(Debug, Clone)]
+pub struct RoomConfig {
+    /// Unique room identifier
+    pub room_id: String,
+    /// Game ruleset
+    pub rules: Ruleset,
+    /// First player's ID
+    pub player1_id: String,
+    /// First player's public key
+    pub player1_public_key: String,
+    /// First player's ELO rating
+    pub player1_elo: i32,
+    /// Second player's ID
+    pub player2_id: String,
+    /// Second player's public key
+    pub player2_public_key: String,
+    /// Second player's ELO rating
+    pub player2_elo: i32,
+}
+
+/// Room Service - handles game room logic asynchronously
+pub struct RoomService {
+    /// Current game state
+    state: Arc<RwLock<RoomState>>,
+    /// Black player's WebSocket channel
+    black_tx: Arc<RwLock<Option<WsSessionTx>>>,
+    /// White player's WebSocket channel
+    white_tx: Arc<RwLock<Option<WsSessionTx>>>,
+    /// Spectators watching the game
+    spectators: Arc<RwLock<Vec<(String, WsSessionTx)>>>,
+    /// Database connection
+    db: PlayerDatabaseArc,
+    /// Redis cache connection
+    redis: Option<Arc<TokioMutex<RedisService>>>,
+    /// Room registry for cleanup
+    rooms: RoomRegistry,
+    /// Delay before cleanup after game ends
+    cleanup_delay_seconds: u64,
+    /// Command receiver channel
+    command_rx: mpsc::UnboundedReceiver<RoomCommand>,
+}
+
+impl RoomService {
+    /// Create a new room service with the given configuration.
+    ///
+    /// Returns the service instance and a command sender for sending commands.
+    pub fn new(
+        config: RoomConfig,
+        db: PlayerDatabaseArc,
+        rooms: RoomRegistry,
+        redis: Option<Arc<TokioMutex<RedisService>>>,
+        cleanup_delay_seconds: u64,
+    ) -> (Self, mpsc::UnboundedSender<RoomCommand>) {
+        let (command_tx, command_rx) = mpsc::unbounded_channel();
+
+        let mut state = RoomState::new(config.room_id, config.rules);
+        state.black_player = Some(config.player1_id);
+        state.white_player = Some(config.player2_id);
+        state.black_public_key = Some(config.player1_public_key);
+        state.white_public_key = Some(config.player2_public_key);
+        state.black_elo = config.player1_elo;
+        state.white_elo = config.player2_elo;
+
+        let service = Self {
+            state: Arc::new(RwLock::new(state)),
+            black_tx: Arc::new(RwLock::new(None)),
+            white_tx: Arc::new(RwLock::new(None)),
+            spectators: Arc::new(RwLock::new(Vec::new())),
+            db,
+            redis,
+            rooms,
+            cleanup_delay_seconds,
+            command_rx,
+        };
+
+        (service, command_tx)
+    }
+
+    /// Start the room service command loop.
+    ///
+    /// This method runs asynchronously and processes commands until
+    /// a Stop command is received or the channel is closed.
+    pub async fn run(mut self) {
+        let mut both_players_connected = false;
+
+        // Command processing loop
+        while let Some(cmd) = self.command_rx.recv().await {
+            match cmd {
+                RoomCommand::AddPlayer { player_id, public_key: _, elo, tx } => {
+                    self.handle_add_player(player_id, elo, tx).await;
+
+                    // Check if both players are connected
+                    let black_tx = self.black_tx.read().await.is_some();
+                    let white_tx = self.white_tx.read().await.is_some();
+                    if black_tx && white_tx && !both_players_connected {
+                        both_players_connected = true;
+                        // Don't auto-start - caller will send StartGame command
+                        info!("Both players connected, waiting for StartGame command");
+                    }
+                },
+                RoomCommand::StartGame => {
+                    self.handle_start_game().await;
+                },
+                RoomCommand::GetFullState { player_id, respond_to } => {
+                    let response = self.handle_get_full_state(&player_id).await;
+                    let _ = respond_to.send(response);
+                },
+                RoomCommand::AddSpectator { spectator_id, tx } => {
+                    self.handle_add_spectator(spectator_id, tx).await;
+                },
+                RoomCommand::MakeMove { player_id, x, y } => {
+                    self.handle_make_move(player_id, x, y).await;
+                },
+                RoomCommand::Resign { player_id } => {
+                    self.handle_resign(player_id).await;
+                },
+                RoomCommand::GetState { player_id: _ } => {
+                    self.broadcast_game_state().await;
+                },
+                RoomCommand::QueryTurn { player_id, respond_to } => {
+                    let response = self.handle_query_turn(player_id).await;
+                    let _ = respond_to.send(response);
+                },
+                RoomCommand::Stop => {
+                    info!("Room {} received stop command", self.state.read().await.id);
+                    self.cleanup().await;
+                    break;
+                },
+            }
+        }
+
+        info!("Room {} service stopped", self.state.read().await.id);
+    }
+
+    /// Handle a player joining the room.
+    ///
+    /// Matches the player to their color (black or white) and sets up
+    /// their WebSocket channel for receiving game updates.
+    async fn handle_add_player(&self, player_id: String, _elo: i32, tx: WsSessionTx) {
+        // 检查 tx 是否已设置，避免重复添加
+        let black_tx_set = self.black_tx.read().await.is_some();
+        let white_tx_set = self.white_tx.read().await.is_some();
+
+        // 根据 player_id 匹配角色并设置 tx
+        let state = self.state.read().await;
+        let player_black = state.black_player.clone().unwrap_or_default();
+        let player_white = state.white_player.clone().unwrap_or_default();
+        drop(state);
+
+        let is_black = player_id == player_black;
+        let is_white = player_id == player_white;
+
+        info!("[AddPlayer] Player: {}, is_black: {}, is_white: {}, black_tx_set: {}, white_tx_set: {}",
+              player_id, is_black, is_white, black_tx_set, white_tx_set);
+
+        if is_black && !black_tx_set {
+            *self.black_tx.write().await = Some(tx);
+            info!("[AddPlayer] Black player {} connected (tx set)", player_id);
+        } else if is_white && !white_tx_set {
+            *self.white_tx.write().await = Some(tx);
+            info!("[AddPlayer] White player {} connected (tx set)", player_id);
+        } else if is_black && black_tx_set {
+            info!("[AddPlayer] Black player {} already connected, skipping", player_id);
+        } else if is_white && white_tx_set {
+            info!("[AddPlayer] White player {} already connected, skipping", player_id);
+        } else {
+            warn!(
+                "[AddPlayer] Player {} not found in room (black: {}, white: {})",
+                player_id, player_black, player_white
+            );
+        }
+
+        let state = self.state.read().await;
+        info!(
+            "[AddPlayer] Room {}: black_tx: {}, white_tx: {}",
+            state.id,
+            self.black_tx.read().await.is_some(),
+            self.white_tx.read().await.is_some()
+        );
+        drop(state);
+
+        // Don't auto-broadcast - use handle_start_game instead
+    }
+
+    /// Handle game start - send game_start to both players and notify whose turn it is.
+    async fn handle_start_game(&self) {
+        let state = self.state.read().await;
+
+        let black_player = state.black_player.clone().unwrap_or_default();
+        let white_player = state.white_player.clone().unwrap_or_default();
+        let black_elo = state.black_elo;
+        let white_elo = state.white_elo;
+        let board = state.board.clone();
+        let room_id = state.id.clone();
+
+        let next_turn = if state.next_player == 1 { "black" } else { "white" };
+
+        let black_tx_available = self.black_tx.read().await.is_some();
+        let white_tx_available = self.white_tx.read().await.is_some();
+
+        info!(
+            "[StartGame] Room {}: black_tx: {}, white_tx: {}",
+            room_id, black_tx_available, white_tx_available
+        );
+
+        // Send game_start to black player
+        if let Some(black_tx) = &*self.black_tx.read().await {
+            let msg = ServerMessage::GameStart {
+                room_id: room_id.clone(),
+                board: board.clone(),
+                your_color: "black".to_string(),
+                opponent_id: white_player.clone(),
+                opponent_color: "white".to_string(),
+                next_turn: next_turn.to_string(),
+            };
+            let _ = black_tx.send(msg);
+            info!("[StartGame] Sent game_start to black player");
+        } else {
+            warn!("[StartGame] No black_tx available!");
+        }
+
+        // Send game_start to white player
+        if let Some(white_tx) = &*self.white_tx.read().await {
+            let msg = ServerMessage::GameStart {
+                room_id: room_id.clone(),
+                board: board.clone(),
+                your_color: "white".to_string(),
+                opponent_id: black_player.clone(),
+                opponent_color: "black".to_string(),
+                next_turn: next_turn.to_string(),
+            };
+            let _ = white_tx.send(msg);
+            info!("[StartGame] Sent game_start to white player");
+        } else {
+            warn!("[StartGame] No white_tx available!");
+        }
+
+        // Notify the player whose turn it is
+        if state.next_player == 1 {
+            self.notify_your_turn(&state, &black_player).await;
+        } else {
+            self.notify_your_turn(&state, &white_player).await;
+        }
+
+        info!(
+            "Game started in room {}: black={} (ELO {}), white={} (ELO {}), first turn={}",
+            room_id, black_player, black_elo, white_player, white_elo, next_turn
+        );
+    }
+
+    /// Notify a player that it's their turn.
+    async fn notify_your_turn(&self, state: &crate::room::RoomState, player_id: &str) {
+        let next_turn = if state.next_player == 1 { "black" } else { "white" };
+        let your_color =
+            if player_id == state.black_player.as_ref().unwrap_or(&String::new()).as_str() {
+                "black"
+            } else {
+                "white"
+            };
+
+        let msg = ServerMessage::YourTurn {
+            room_id: state.id.clone(),
+            move_number: state.move_number,
+            your_color: your_color.to_string(),
+            board: state.board.clone(),
+        };
+
+        if next_turn == "black" {
+            if let Some(tx) = &*self.black_tx.read().await {
+                let _ = tx.send(msg);
+                info!("Notified black player it's their turn");
+            }
+        } else {
+            if let Some(tx) = &*self.white_tx.read().await {
+                let _ = tx.send(msg);
+                info!("Notified white player it's their turn");
+            }
+        }
+    }
+
+    /// Handle get full game state request (for reconnect).
+    async fn handle_get_full_state(&self, player_id: &str) -> ServerMessage {
+        let state = self.state.read().await;
+
+        // Determine player's color
+        let (your_color, opponent_id, opponent_color) =
+            if Some(&player_id.to_string()) == state.black_player.as_ref() {
+                (
+                    "black".to_string(),
+                    state.white_player.clone().unwrap_or_default(),
+                    "white".to_string(),
+                )
+            } else if Some(&player_id.to_string()) == state.white_player.as_ref() {
+                (
+                    "white".to_string(),
+                    state.black_player.clone().unwrap_or_default(),
+                    "black".to_string(),
+                )
+            } else {
+                // Player not found in this room
+                return ServerMessage::Error {
+                    code: 403,
+                    message: "You are not in this room".to_string(),
+                    hint: None,
+                };
+            };
+
+        // Check if game is over
+        if state.game_over {
+            let winner_str = state.winner.clone().unwrap_or_else(|| "draw".to_string());
+            return ServerMessage::GameOver {
+                room_id: state.id.clone(),
+                winner: winner_str,
+                reason: "game_ended".to_string(),
+                final_board: state.board.clone(),
+                ad_bonus_available: false, // Not applicable in resume context
+                new_elo_black: 0,
+                new_elo_white: 0,
+            };
+        }
+
+        let next_turn = if state.next_player == 1 { "black" } else { "white" };
+
+        // Return game_start format for seamless resume
+        ServerMessage::GameStart {
+            room_id: state.id.clone(),
+            board: state.board.clone(),
+            your_color,
+            opponent_id,
+            opponent_color,
+            next_turn: next_turn.to_string(),
+        }
+    }
+
+    /// Handle a spectator joining to watch the game.
+    ///
+    /// Sends the current game state to the spectator and adds them
+    /// to the spectator list for future updates.
+    async fn handle_add_spectator(&self, spectator_id: String, tx: WsSessionTx) {
+        // 先发送当前状态给观战者
+        let state = self.state.read().await;
+        let state_msg = ServerMessage::GameState {
+            room_id: state.id.clone(),
+            board: state.board.clone(),
+            next_player: state.next_player,
+            last_move: state.last_move,
+            move_number: state.move_number,
+            player_black: state.black_player.clone().unwrap_or_default(),
+            player_white: state.white_player.clone().unwrap_or_default(),
+            black_elo: state.black_elo,
+            white_elo: state.white_elo,
+            game_over: state.game_over,
+            winner: state.winner.clone(),
+        };
+        drop(state);
+
+        let _ = tx.send(state_msg);
+
+        // 添加观战者
+        let mut spectators = self.spectators.write().await;
+        spectators.push((spectator_id.clone(), tx));
+        let spectator_count = spectators.len();
+        drop(spectators);
+
+        info!("Spectator {} joined room {}", spectator_id, self.state.read().await.id);
+
+        // 广播观战者加入消息
+        let notify_msg = ServerMessage::SpectatorJoined {
+            room_id: self.state.read().await.id.clone(),
+            spectator_id,
+            spectator_count,
+        };
+        self.broadcast_to_players_and_spectators(&notify_msg).await;
+    }
+
+    /// Handle a player making a move.
+    ///
+    /// Validates the move and updates the board if valid.
+    /// Sends appropriate error messages if the move is invalid.
+    async fn handle_make_move(&self, player_id: String, x: u8, y: u8) {
+        let state = self.state.read().await;
+        info!(
+            "handle_make_move: player_id={}, x={}, y={}, next_player={}",
+            player_id, x, y, state.next_player
+        );
+
+        // Determine which tx to use for sending error back
+        let is_black = state.black_player.as_ref().map(|s| s.as_str()) == Some(player_id.as_str());
+        let player_tx = if is_black {
+            self.black_tx.read().await.clone()
+        } else {
+            self.white_tx.read().await.clone()
+        };
+
+        if state.game_over {
+            let now = chrono::Utc::now().timestamp_millis();
+            warn!(
+                "[{}] Game {} is already over, rejecting move from {} (is_black={})",
+                now, state.id, player_id, is_black
+            );
+            if let Some(tx) = player_tx {
+                let _ = tx.send(ServerMessage::Error {
+                    code: 403,
+                    message: "Game is already over".to_string(),
+                    hint: Some("The game has ended".to_string()),
+                });
+                info!(
+                    "[{}] Sent 403 error via {} tx for player {}",
+                    now,
+                    if is_black { "black" } else { "white" },
+                    player_id
+                );
+            } else {
+                warn!(
+                    "No tx available for player {} after game over (is_black={})",
+                    player_id, is_black
+                );
+            }
+            return;
+        }
+
+        let expected_player =
+            if state.next_player == 1 { &state.black_player } else { &state.white_player };
+
+        if expected_player.as_ref().map(|s| s.as_str()) != Some(player_id.as_str()) {
+            warn!(
+                "Player {} attempted to move out of turn (expected: {:?})",
+                player_id, expected_player
+            );
+            if let Some(tx) = player_tx {
+                let _ = tx.send(ServerMessage::Error {
+                    code: 403,
+                    message: "Not your turn".to_string(),
+                    hint: Some("Wait for your opponent to move".to_string()),
+                });
+            }
+            return;
+        }
+
+        if x >= 15 || y >= 15 {
+            warn!("Player {} made invalid move at {}, {}", player_id, x, y);
+            if let Some(tx) = player_tx {
+                let _ = tx.send(ServerMessage::Error {
+                    code: 400,
+                    message: format!("Invalid move coordinates: ({}, {})", x, y),
+                    hint: Some("Coordinates must be between 0 and 14".to_string()),
+                });
+            }
+            return;
+        }
+
+        let idx = (y as usize) * 15 + (x as usize);
+        if state.board[idx] != 0 {
+            warn!("Player {} attempted to move to occupied position", player_id);
+            if let Some(tx) = player_tx {
+                let _ = tx.send(ServerMessage::Error {
+                    code: 400,
+                    message: "Position is occupied".to_string(),
+                    hint: Some("Choose an empty position".to_string()),
+                });
+            }
+            return;
+        }
+
+        // 释放读锁，获取写锁
+        drop(state);
+        let mut state = self.state.write().await;
+
+        let mover_color = if is_black { "black" } else { "white" };
+        let mover_id =
+            if is_black { state.black_player.clone() } else { state.white_player.clone() };
+
+        state.board[idx] = state.next_player;
+        state.move_numbers[idx] = state.move_number as u8 + 1;
+        state.move_number += 1;
+        state.last_move = Some((x, y));
+        state.next_player = if state.next_player == 1 { 2 } else { 1 };
+        let is_draw = state.move_number >= 225;
+        let winner = state.check_winner();
+
+        let mover_color_str = if is_black { "black" } else { "white" };
+        let mover_id_str = if is_black {
+            state.black_player.clone().unwrap_or_default()
+        } else {
+            state.white_player.clone().unwrap_or_default()
+        };
+
+        let board = state.board.clone();
+        let move_number = state.move_number;
+        let room_id = state.id.clone();
+        let next_turn = if state.next_player == 1 { "black" } else { "white" };
+
+        drop(state);
+
+        info!(
+            "[MakeMove] Player {} ({}) moved to ({}, {}), next_turn: {}",
+            mover_id_str, mover_color_str, x, y, next_turn
+        );
+
+        // ========== NEW PROTOCOL ==========
+        // Send opponent_moved to the opponent
+        let opponent_msg = ServerMessage::OpponentMoved {
+            room_id: room_id.clone(),
+            move_number,
+            x,
+            y,
+            board: board.clone(),
+            next_turn: next_turn.to_string(),
+            winner: None,
+        };
+
+        let white_tx_available = self.white_tx.read().await.is_some();
+        let black_tx_available = self.black_tx.read().await.is_some();
+
+        info!("[MakeMove] black_tx: {}, white_tx: {}", black_tx_available, white_tx_available);
+        if is_black {
+            // Black moved, send to white
+            if let Some(white_tx) = &*self.white_tx.read().await {
+                let _ = white_tx.send(opponent_msg.clone());
+                info!("[MakeMove] Sent opponent_moved to white");
+            } else {
+                warn!("[MakeMove] No white_tx to send opponent_moved!");
+            }
+        } else {
+            // White moved, send to black
+            if let Some(black_tx) = &*self.black_tx.read().await {
+                let _ = black_tx.send(opponent_msg.clone());
+                info!("[MakeMove] Sent opponent_moved to black");
+            } else {
+                warn!("[MakeMove] No black_tx to send opponent_moved!");
+            }
+        }
+
+        // Handle game over or notify next player
+        if let Some(w) = winner {
+            let mut state = self.state.write().await;
+            state.game_over = true;
+            let winner_id =
+                if w == 1 { state.black_player.clone() } else { state.white_player.clone() };
+            let winner_id = winner_id.unwrap_or_else(|| {
+                warn!("No winner player set when game ends");
+                String::new()
+            });
+            drop(state);
+            self.handle_game_over(winner_id, "five_in_a_row".to_string()).await;
+        } else if is_draw {
+            let mut state = self.state.write().await;
+            state.game_over = true;
+            drop(state);
+            self.handle_game_over(String::new(), "draw".to_string()).await;
+        } else {
+            // Notify the next player it's their turn using next_turn variable
+            if next_turn == "black" {
+                if let Some(black_tx) = &*self.black_tx.read().await {
+                    let your_turn_msg = ServerMessage::YourTurn {
+                        room_id: room_id.clone(),
+                        move_number,
+                        your_color: "black".to_string(),
+                        board: board.clone(),
+                    };
+                    let _ = black_tx.send(your_turn_msg);
+                }
+            } else {
+                if let Some(white_tx) = &*self.white_tx.read().await {
+                    let your_turn_msg = ServerMessage::YourTurn {
+                        room_id: room_id.clone(),
+                        move_number,
+                        your_color: "white".to_string(),
+                        board: board.clone(),
+                    };
+                    let _ = white_tx.send(your_turn_msg);
+                }
+            }
+        }
+
+        info!(
+            "Player {} ({}) made move {} at ({}, {})",
+            mover_id.unwrap_or_default(),
+            mover_color,
+            move_number,
+            x,
+            y
+        );
+    }
+
+    /// Handle a player resigning from the game.
+    ///
+    /// The other player is declared the winner.
+    async fn handle_resign(&self, player_id: String) {
+        let state = self.state.read().await;
+
+        if state.game_over {
+            return;
+        }
+
+        let winner = if Some(&player_id) == state.black_player.as_ref() {
+            state.white_player.clone()
+        } else if Some(&player_id) == state.white_player.as_ref() {
+            state.black_player.clone()
+        } else {
+            warn!("Player {} attempted to resign but is not in room", player_id);
+            return;
+        };
+
+        drop(state);
+        let mut state = self.state.write().await;
+        state.game_over = true;
+        let winner_id = winner.unwrap_or_else(|| {
+            warn!("No opponent found when player resigns");
+            String::new()
+        });
+        state.winner = Some(winner_id.clone());
+        drop(state);
+
+        self.handle_game_over(winner_id, "resignation".to_string()).await;
+    }
+
+    /// Query whose turn it is.
+    ///
+    /// Returns a TurnInfo message indicating the next player and
+    /// whether the requesting player can move.
+    async fn handle_query_turn(&self, player_id: String) -> ServerMessage {
+        let state = self.state.read().await;
+
+        let is_my_turn = match state.next_player {
+            1 => Some(&player_id) == state.black_player.as_ref(),
+            2 => Some(&player_id) == state.white_player.as_ref(),
+            _ => false,
+        };
+
+        ServerMessage::TurnInfo {
+            room_id: state.id.clone(),
+            next_player: if state.next_player == 1 { "black".into() } else { "white".into() },
+            can_move: is_my_turn && !state.game_over,
+        }
+    }
+
+    /// Handle game over - calculate ELO changes and persist results.
+    ///
+    /// Updates player statistics in the database, saves game records,
+    /// and broadcasts the game over message to all participants.
+    async fn handle_game_over(&self, winner: String, reason: String) {
+        let state = self.state.read().await;
+
+        let (white_elo_change, black_elo_change) = if winner.is_empty() {
+            (0, 0)
+        } else {
+            let winner_is_white = Some(&winner) == state.white_player.as_ref();
+            if winner_is_white {
+                let (w_change, l_change) = EloCalculator::calculate_new_ratings(
+                    state.white_elo as f64,
+                    state.black_elo as f64,
+                    1.0,
+                    0.0,
+                );
+                (w_change, l_change)
+            } else {
+                let (w_change, l_change) = EloCalculator::calculate_new_ratings(
+                    state.black_elo as f64,
+                    state.white_elo as f64,
+                    1.0,
+                    0.0,
+                );
+                (w_change, l_change)
+            }
+        };
+
+        let new_white_elo = state.white_elo + white_elo_change;
+        let new_black_elo = state.black_elo + black_elo_change;
+        let black_player = state.black_player.clone();
+        let white_player = state.white_player.clone();
+        let room_id = state.id.clone();
+        let winner_clone = winner.clone();
+        let outcome = if winner.is_empty() { "draw".to_string() } else { "win".to_string() };
+        let db = self.db.clone();
+        // 在 drop(state) 之前获取需要的数据
+        let rules_str = state._rules.as_str().to_string();
+        let move_count = state.move_number;
+        drop(state);
+
+        // 保存游戏结果到 Redis (同步等待完成，确保玩家可以立即领取广告奖励)
+        let outcome_for_redis = GameOutcome {
+            player_black: black_player.clone().unwrap_or_default(),
+            player_white: white_player.clone().unwrap_or_default(),
+            winner: if winner.is_empty() { None } else { Some(winner.clone()) },
+            outcome: outcome.clone(),
+            elo_change_black: black_elo_change,
+            elo_change_white: white_elo_change,
+            ad_bonus_claimed_by: vec![],
+        };
+
+        self.save_game_to_redis_sync(&outcome_for_redis, &room_id, &black_player, &white_player)
+            .await;
+
+        // 更新数据库
+        let db_clone = db.clone();
+        let room_id_for_record = room_id.clone();
+        let rules_str_for_record = rules_str;
+        let move_count_for_record = move_count;
+        let outcome_for_record = outcome;
+        let winner_clone_for_record = winner_clone;
+        let black_player_id = black_player.clone().unwrap_or_default();
+        let white_player_id = white_player.clone().unwrap_or_default();
+        tokio::spawn(async move {
+            if !winner_clone_for_record.is_empty() {
+                // 确保玩家ID有效才更新数据库
+                let black_id =
+                    if black_player_id.is_empty() { None } else { Some(black_player_id.as_str()) };
+                let white_id =
+                    if white_player_id.is_empty() { None } else { Some(white_player_id.as_str()) };
+
+                if let (Some(black_id), Some(white_id)) = (black_id, white_id) {
+                    let winner_is_white = Some(&winner_clone_for_record) == white_player.as_ref();
+                    if winner_is_white {
+                        let _ = db_clone
+                            .update_stats(white_id, crate::db::GameResult::Win, white_elo_change)
+                            .await;
+                        let _ = db_clone
+                            .update_stats(black_id, crate::db::GameResult::Loss, black_elo_change)
+                            .await;
+                    } else {
+                        let _ = db_clone
+                            .update_stats(black_id, crate::db::GameResult::Win, black_elo_change)
+                            .await;
+                        let _ = db_clone
+                            .update_stats(white_id, crate::db::GameResult::Loss, white_elo_change)
+                            .await;
+                    }
+                } else {
+                    warn!(
+                        "Cannot update stats: player IDs not set (black={}, white={})",
+                        black_player_id, white_player_id
+                    );
+                }
+            }
+            // 持久化游戏记录到数据库
+            let _ = db_clone
+                .save_game_record(
+                    &room_id_for_record,
+                    &black_player_id,
+                    &white_player_id,
+                    if winner_clone_for_record.is_empty() {
+                        None
+                    } else {
+                        Some(winner_clone_for_record.as_str())
+                    },
+                    &outcome_for_record,
+                    black_elo_change,
+                    white_elo_change,
+                    &rules_str_for_record,
+                    move_count_for_record as i32,
+                    &vec![],
+                )
+                .await;
+        });
+
+        // 广播游戏结束消息 (使用新协议)
+        let winner_str = if winner.is_empty() { "draw".to_string() } else { winner.clone() };
+
+        // Calculate ad bonus availability (both players can claim initially)
+        // This is checked at the Redis level when they actually request it
+        let ad_bonus_available = !winner.is_empty(); // Only available for non-draw games
+
+        let game_over_msg = ServerMessage::GameOver {
+            room_id: room_id.clone(),
+            winner: winner_str,
+            reason: reason.clone(),
+            final_board: self.state.read().await.board.clone(),
+            ad_bonus_available,
+            new_elo_black: new_black_elo as i32,
+            new_elo_white: new_white_elo as i32,
+        };
+
+        // Send to both players
+        if let Some(black_tx) = &*self.black_tx.read().await {
+            let _ = black_tx.send(game_over_msg.clone());
+        }
+        if let Some(white_tx) = &*self.white_tx.read().await {
+            let _ = white_tx.send(game_over_msg.clone());
+        }
+
+        info!(
+            "Game {} ended, winner: {}, cleanup in {}s",
+            room_id, winner, self.cleanup_delay_seconds
+        );
+
+        // 延迟清理房间（玩家有时间为广告奖励做准备）
+        // 注意：Redis 中的游戏结果不会被清理，玩家仍可领取广告奖励
+        let rooms = self.rooms.clone();
+        let room_id_for_cleanup = room_id.clone();
+        let cleanup_delay = self.cleanup_delay_seconds;
+        tokio::spawn(async move {
+            tokio::time::sleep(tokio::time::Duration::from_secs(cleanup_delay)).await;
+            rooms.remove(&room_id_for_cleanup);
+            info!(
+                "Room {} removed from registry (game data preserved in Redis for ad bonus)",
+                room_id_for_cleanup
+            );
+        });
+    }
+
+    /// Broadcast the current game state to all participants.
+    ///
+    /// Sends the GameState message to black player, white player, and all spectators.
+    async fn broadcast_game_state(&self) {
+        let state = self.state.read().await;
+        let msg = ServerMessage::GameState {
+            room_id: state.id.clone(),
+            board: state.board.clone(),
+            next_player: state.next_player,
+            last_move: state.last_move,
+            move_number: state.move_number,
+            player_black: state.black_player.clone().unwrap_or_default(),
+            player_white: state.white_player.clone().unwrap_or_default(),
+            black_elo: state.black_elo,
+            white_elo: state.white_elo,
+            game_over: state.game_over,
+            winner: state.winner.clone(),
+        };
+        let black_player = state.black_player.clone();
+        let white_player = state.white_player.clone();
+        drop(state);
+
+        debug!("Broadcasting game_state: black={:?}, white={:?}", black_player, white_player);
+
+        // 发送给黑方
+        if let Some(black_tx) = &*self.black_tx.read().await {
+            let _ = black_tx.send(msg.clone());
+        }
+
+        // 发送给白方
+        if let Some(white_tx) = &*self.white_tx.read().await {
+            let _ = white_tx.send(msg.clone());
+        }
+
+        // 发送给观战者
+        let spectators = self.spectators.read().await;
+        for (_, tx) in spectators.iter() {
+            let _ = tx.send(msg.clone());
+        }
+    }
+
+    /// Broadcast a message to all players and spectators.
+    ///
+    /// Logs the broadcast operation and handles send failures gracefully.
+    async fn broadcast_to_players_and_spectators(&self, msg: &ServerMessage) {
+        let msg_type = match msg {
+            ServerMessage::MoveOk { .. } => "MoveOk",
+            ServerMessage::GameOver { .. } => "GameOver",
+            ServerMessage::SpectatorJoined { .. } => "SpectatorJoined",
+            _ => "Other",
+        };
+
+        let state = self.state.read().await;
+        let black_player = state.black_player.clone();
+        let white_player = state.white_player.clone();
+        let black_tx_set = self.black_tx.read().await.is_some();
+        let white_tx_set = self.white_tx.read().await.is_some();
+        drop(state);
+
+        debug!(
+            "Broadcasting {} to players: black={:?}, white={:?}, black_tx_set={}, white_tx_set={}",
+            msg_type, black_player, white_player, black_tx_set, white_tx_set
+        );
+
+        // 发送给黑方
+        if let Some(black_tx) = &*self.black_tx.read().await {
+            if black_tx.send(msg.clone()).is_err() {
+                warn!("Failed to send message to black player");
+            } else {
+                debug!("Successfully sent {} to black player", msg_type);
+            }
+        } else {
+            debug!("No black player tx set, skipping");
+        }
+
+        // 发送给白方
+        if let Some(white_tx) = &*self.white_tx.read().await {
+            if white_tx.send(msg.clone()).is_err() {
+                warn!("Failed to send message to white player");
+            } else {
+                debug!("Successfully sent {} to white player", msg_type);
+            }
+        } else {
+            debug!("No white player tx set, skipping");
+        }
+
+        // 发送给观战者
+        let spectators = self.spectators.read().await;
+        for (_, tx) in spectators.iter() {
+            if tx.send(msg.clone()).is_err() {
+                warn!("Failed to send message to spectator");
+            }
+        }
+    }
+
+    /// Clean up the room by removing it from the registry.
+    ///
+    /// Called when the room service is stopped.
+    async fn cleanup(&self) {
+        let room_id = self.state.read().await.id.clone();
+        self.rooms.remove(&room_id);
+        info!("Room {} removed from registry, service stopped", room_id);
+    }
+
+    /// Save game outcome to Redis for ad bonus tracking.
+    ///
+    /// Stores the game result with a TTL for players to claim ad bonuses.
+    async fn save_game_to_redis_sync(
+        &self,
+        outcome: &GameOutcome,
+        room_id: &str,
+        black_player: &Option<String>,
+        white_player: &Option<String>,
+    ) {
+        let Some(ref redis_svc) = self.redis else {
+            return;
+        };
+
+        if let Err(e) = redis_svc.lock().await.save_game_outcome(room_id, outcome).await {
+            warn!("Failed to save game outcome: {}", e);
+        }
+
+        if let Some(ref player_id) = black_player {
+            if let Err(e) = redis_svc.lock().await.set_player_last_game(player_id, room_id).await {
+                warn!("Failed to set last game for black player {}: {}", player_id, e);
+            } else {
+                info!("Set last_game for black player: {}", player_id);
+            }
+        }
+
+        if let Some(ref player_id) = white_player {
+            if let Err(e) = redis_svc.lock().await.set_player_last_game(player_id, room_id).await {
+                warn!("Failed to set last game for white player {}: {}", player_id, e);
+            } else {
+                info!("Set last_game for white player: {}", player_id);
+            }
+        }
+    }
+
+    /// Saves game result to Redis asynchronously (fire-and-forget).
+    async fn save_game_to_redis(
+        &self,
+        outcome: GameOutcome,
+        room_id: &str,
+        black_player: &Option<String>,
+        white_player: &Option<String>,
+    ) {
+        let Some(ref redis_svc) = self.redis else {
+            return;
+        };
+
+        let redis_clone = redis_svc.clone();
+        let room_id = room_id.to_string();
+        let black = black_player.clone();
+        let white = white_player.clone();
+
+        tokio::spawn(async move {
+            if let Err(e) = redis_clone.lock().await.save_game_outcome(&room_id, &outcome).await {
+                warn!("Failed to save game outcome: {}", e);
+            }
+
+            if let Some(ref player_id) = black {
+                if let Err(e) =
+                    redis_clone.lock().await.set_player_last_game(player_id, &room_id).await
+                {
+                    warn!("Failed to set last game for black player {}: {}", player_id, e);
+                } else {
+                    info!("Set last_game for black player: {}", player_id);
+                }
+            }
+
+            if let Some(ref player_id) = white {
+                if let Err(e) =
+                    redis_clone.lock().await.set_player_last_game(player_id, &room_id).await
+                {
+                    warn!("Failed to set last game for white player {}: {}", player_id, e);
+                } else {
+                    info!("Set last_game for white player: {}", player_id);
+                }
+            }
+        });
+    }
+}
+
+/// Room handle - used to send commands to a room.
+///
+/// Clonable handle that can be shared across threads to send
+/// commands to a specific game room.
+#[derive(Clone, Debug)]
+pub struct RoomHandle {
+    /// Command sender channel
+    pub tx: mpsc::UnboundedSender<RoomCommand>,
+    /// Room identifier
+    pub room_id: String,
+}
+
+impl RoomHandle {
+    /// Create a new room handle.
+    pub fn new(tx: mpsc::UnboundedSender<RoomCommand>, room_id: String) -> Self {
+        Self { tx, room_id }
+    }
+
+    /// Send a command to the room.
+    pub fn send(&self, cmd: RoomCommand) -> Result<(), String> {
+        self.tx.send(cmd).map_err(|e| format!("Failed to send command: {}", e))
+    }
+}
+
+/// Type alias for the room registry.
+///
+/// Uses Arc for shared ownership and DashMap for concurrent access.
+pub type RoomRegistry = Arc<DashMap<String, RoomHandle>>;

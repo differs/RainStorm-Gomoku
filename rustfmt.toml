@@ -1,0 +1,68 @@
+# Rainstorm Rust Formatting Configuration
+# Generated according to CODE_STYLE.md
+
+# Basic Settings
+edition = "2021"
+max_width = 100
+ideal_width = 100
+tab_spaces = 4
+
+# Imports
+imports_granularity = "Crate"
+group_imports = "StdExternalCrate"
+reorder_imports = true
+
+# Ordering
+reorder_modules = true
+reorder_items = true
+
+# Spaces
+spaces_around_ranges = false
+spaces_within_angle_brackets = false
+spaces_within_bitwise_types = false
+spaces_within_type_binding = false
+
+# Comments
+comment_width = 100
+wrap_comments = true
+normalize_comments = true
+normalize_doc_attributes = true
+
+# Formatting
+enum_discrim_align_threshold = 0
+struct_field_align_threshold = 0
+struct_lit_single_line = true
+struct_lit_width = 64
+tuple_lit_width = 12
+type_literal_width = 64
+
+# Patterns
+force_multiline_blocks = true
+fn_single_line = false
+format_code_in_doc_comments = true
+
+# Control Flow
+match_block_trailing_comma = true
+match_spanning_braces = true
+
+# Expressions
+expr_indent_style = "Block"
+trailing_semicolon = true
+use_small_heuristics = "Max"
+
+# Where clauses
+indent_style = "Block"
+where_single_line = false
+where_layout = "Vertical"
+
+# Blank lines
+blank_lines_upper_bound = 2
+blank_lines_lower_bound = 0
+
+# Emit settings
+emit = "files"
+emit_verbose = false
+print = "files"
+
+# Generated files
+ignore = ["target/**/*", "**/target/**/*"]

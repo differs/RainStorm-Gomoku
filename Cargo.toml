@@ -1,0 +1,98 @@
+[package]
+name = "rainstorm"
+version = "0.3.0"
+edition = "2021"
+description = "Gomoku server - Pure Async Architecture"
+authors = ["Gomoku Classic"]
+rust-version = "1.70"
+
+# Library configuration - allows other crates to use rainstorm as a dependency
+[lib]
+name = "rainstorm"
+path = "src/lib.rs"
+
+# Binary configuration
+[[bin]]
+name = "rainstorm-server"
+path = "src/main.rs"
+test = false
+doc = false
+
+[dependencies]
+# Web Framework
+actix-web = { version = "4.0", features = ["openssl"] }
+actix-ws = "0.2"
+
+# Serialization
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "1.0"
+anyhow = "1.0"
+
+# Crypto
+rand = "0.8"
+rand_core = "0.6"
+ed25519-dalek = { version = "2.1", features = ["rand_core"] }
+hex = "0.4"
+
+# Async
+futures = "0.3"
+futures-util = "0.3"
+chrono = { version = "0.4", features = ["serde"] }
+tokio = { version = "1.0", features = ["sync", "time", "rt-multi-thread", "signal", "macros"] }
+tokio-tungstenite = "0.20"
+async-trait = "0.1"
+
+# Tracing
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "time", "local-time"] }
+tracing-appender = "0.2"
+
+# Concurrency
+dashmap = "6.1"
+tokio-util = "0.7"
+fxhash = "0.2"
+
+# UUID
+uuid = { version = "1.0", features = ["v4", "serde"] }
+
+# Config
+config = "0.14"
+
+# Database
+sqlx = { version = "0.8", features = ["postgres", "runtime-tokio", "chrono", "uuid"] }
+
+# Redis
+redis = { version = "1.0.3", features = ["tokio-comp"] }
+bincode = "1.3"
+
+# GeoIP
+maxminddb = "0.27"
+xdb-parse = "0.1"
+
+[dev-dependencies]
+rand = "0.8"
+tokio-tungstenite = "0.20"
+futures = "0.3"
+async-trait = "0.1"
+serde_json = "1.0"
+tokio = { version = "1.0", features = ["full"] }
+criterion = "0.5"
+tempfile = "3.0"
+http = "1.0"
+
+[features]
+default = []
+e2e-tests = []
+test-integration = []
+
+# Test configuration
+[[test]]
+name = "integration"
+path = "tests/integration_test.rs"
+
+# Benchmark configuration (requires nightly or separate crate)
+[[bench]]
+name = "benchmarks"
+harness = false
+path = "benches/benchmarks.rs"

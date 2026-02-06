@@ -1,0 +1,64 @@
+# Rainstorm Server Configuration (Test)
+server:
+  host: "0.0.0.0"
+  port: 8765
+
+crypto:
+  root_public_key: ""  # Will generate ephemeral key
+
+game:
+  disconnect_timeout_seconds: 120
+  move_timeout_seconds: 60
+  forfeit_elo_penalty_multiplier: 1.5
+  game_state_ttl_seconds: 120
+  ad_bonus_winner_multiplier: 2.0
+  ad_bonus_loser_multiplier: 0.5
+
+matchmaking:
+  max_wait_seconds: 30
+  max_elo_diff: 200
+  queue_check_interval_ms: 500
+
+redis:
+  host: "localhost"
+  port: 6379
+  password: ""
+  db: 0
+  game_state_ttl_seconds: 120
+  outcome_ttl_seconds: 259200
+  pool_size: 10
+
+database:
+  host: "localhost"
+  port: 5432
+  username: "gomoku"
+  password: "gomoku_password"
+  database: "gomoku_stats"
+  pool_size: 10
+  ssl_mode: "prefer"
+
+geoip:
+  database_path: ""
+  cache_ttl_seconds: 3600
+
+logging:
+  level: "info"
+  file: "/tmp/rainstorm.log"
+  colors: true
+  timestamp_format: "YYYY-MM-DD HH:mm:ss"
+
+room:
+  idle_timeout_seconds: 300
+  max_spectators: 50
+  cleanup_delay_seconds: 30
+
+rate_limit:
+  max_messages_per_second: 100
+  max_moves_per_minute: 60
+  ping_interval_seconds: 30
+  connection_timeout_seconds: 300
+
+metrics:
+  enabled: false
+  path: "/metrics"
+  interval_seconds: 10

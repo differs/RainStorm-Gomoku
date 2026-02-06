@@ -1,0 +1,97 @@
+package com.gomoku.client.di
+
+import android.content.Context
+import com.gomoku.client.ai.GomokuAI
+import com.gomoku.client.crypto.ConnectionManager
+import com.gomoku.client.crypto.CryptoService
+import com.gomoku.client.crypto.SecureKeyStorage
+import com.gomoku.client.data.preferences.PreferencesManager
+import com.gomoku.client.data.repository.GameRepository
+import com.gomoku.client.data.websocket.GomokuWebSocketClient
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import okhttp3.OkHttpClient
+import java.util.concurrent.TimeUnit
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object NetworkModule {
+
+    @Provides
+    @Singleton
+    fun provideOkHttpClient(): OkHttpClient {
+        return OkHttpClient.Builder()
+            .pingInterval(30, TimeUnit.SECONDS)
+            .connectTimeout(10, TimeUnit.SECONDS)
+            .readTimeout(30, TimeUnit.SECONDS)
+            .writeTimeout(30, TimeUnit.SECONDS)
+            .build()
+    }
+
+    @Provides
+    @Singleton
+    fun provideWebSocketClient(okHttpClient: OkHttpClient): GomokuWebSocketClient {
+        return GomokuWebSocketClient(okHttpClient)
+    }
+
+    @Provides
+    @Singleton
+    fun provideGameRepository(webSocketClient: GomokuWebSocketClient): GameRepository {
+        return GameRepository(webSocketClient)
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object CryptoModule {
+
+    @Provides
+    @Singleton
+    fun provideSecureKeyStorage(@ApplicationContext context: Context): SecureKeyStorage {
+        return SecureKeyStorage(context)
+    }
+
+    @Provides
+    @Singleton
+    fun provideCryptoService(
+        @ApplicationContext context: Context,
+        secureKeyStorage: SecureKeyStorage
+    ): CryptoService {
+        return CryptoService(context, secureKeyStorage)
+    }
+
+    @Provides
+    @Singleton
+    fun provideConnectionManager(
+        repository: GameRepository,
+        cryptoService: CryptoService
+    ): ConnectionManager {
+        return ConnectionManager(repository, cryptoService)
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object AIModule {
+
+    @Provides
+    @Singleton
+    fun provideGomokuAI(): GomokuAI {
+        return GomokuAI()
+    }
+}
+
+@Module
+@InstallIn(SingletonComponent::class)
+object PreferencesModule {
+
+    @Provides
+    @Singleton
+    fun providePreferencesManager(@ApplicationContext context: Context): PreferencesManager {
+        return PreferencesManager(context)
+    }
+}

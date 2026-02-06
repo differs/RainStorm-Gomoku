@@ -1,0 +1,121 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Nebula background hint -->
+    <path
+        android:fillColor="#4A2070"
+        android:fillAlpha="0.05"
+        android:pathData="M54,54m-35,0a35,35 0,1 1,70 0a35,35 0,1 1,-70 0"/>
+    <!-- Golden silk棋盘 - outer circle -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.8"
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-26,0a26,26 0,1 1,52 0a26,26 0,1 1,-52 0"/>
+    <!-- Golden silk棋盘 - inner circle -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.5"
+        android:fillColor="#00000000"
+        android:pathData="M54,54m-18,0a18,18 0,1 1,36 0a18,18 0,1 1,-36 0"/>
+    <!-- Golden silk - cross lines (经纬线) -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.4"
+        android:strokeAlpha="0.6"
+        android:pathData="M54,28L54,80"/>
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.4"
+        android:strokeAlpha="0.6"
+        android:pathData="M28,54L80,54"/>
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.4"
+        android:strokeAlpha="0.5"
+        android:pathData="M36,36L72,72"/>
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.4"
+        android:strokeAlpha="0.5"
+        android:pathData="M72,36L36,72"/>
+    <!-- Golden silk - diagonal from center -->
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.4"
+        android:strokeAlpha="0.4"
+        android:pathData="M54,32L54,76"/>
+    <path
+        android:strokeColor="#D4AF37"
+        android:strokeWidth="0.4"
+        android:strokeAlpha="0.4"
+        android:pathData="M32,54L76,54"/>
+    <!-- Subtle stars -->
+    <path
+        android:fillColor="#FFE066"
+        android:fillAlpha="0.15"
+        android:pathData="M20,18m-0.6,0a0.6,0.6 0,1 1,1.2 0a0.6,0.6 0,1 1,-1.2 0"/>
+    <path
+        android:fillColor="#FFF8DC"
+        android:fillAlpha="0.12"
+        android:pathData="M85,22m-0.6,0a0.6,0.6 0,1 1,1.2 0a0.6,0.6 0,1 1,-1.2 0"/>
+    <path
+        android:fillColor="#FFD700"
+        android:fillAlpha="0.15"
+        android:pathData="M90,75m-0.6,0a0.6,0.6 0,1 1,1.2 0a0.6,0.6 0,1 1,-1.2 0"/>
+    <path
+        android:fillColor="#FFE066"
+        android:fillAlpha="0.12"
+        android:pathData="M18,82m-0.6,0a0.6,0.6 0,1 1,1.2 0a0.6,0.6 0,1 1,-1.2 0"/>
+    <!-- 6 stones on circle - radius 26 from center (54,54) -->
+    <!-- Angle 0° (Top): 54, 28 -->
+    <path
+        android:fillColor="#2A2A3A"
+        android:pathData="M54,28m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0"/>
+    <path
+        android:fillColor="#F5F5FA"
+        android:pathData="M54,27m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0"/>
+    <!-- Angle 60°: x=54+22.5=76.5≈76, y=54-13=41 -->
+    <path
+        android:fillColor="#2A2A3A"
+        android:pathData="M76,41m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0"/>
+    <path
+        android:fillColor="#1E1E28"
+        android:pathData="M76,40m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0"/>
+    <!-- Angle 120°: x=76, y=54+13=67 -->
+    <path
+        android:fillColor="#2A2A3A"
+        android:pathData="M76,67m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0"/>
+    <path
+        android:fillColor="#F5F5FA"
+        android:pathData="M76,66m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0"/>
+    <!-- Angle 180°: 54, 80 -->
+    <path
+        android:fillColor="#2A2A3A"
+        android:pathData="M54,80m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0"/>
+    <path
+        android:fillColor="#1E1E28"
+        android:pathData="M54,79m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0"/>
+    <!-- Angle 240°: x=54-22.5=31.5≈32, y=67 -->
+    <path
+        android:fillColor="#2A2A3A"
+        android:pathData="M32,67m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0"/>
+    <path
+        android:fillColor="#F5F5FA"
+        android:pathData="M32,66m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0"/>
+    <!-- Angle 300°: x=32, y=41 -->
+    <path
+        android:fillColor="#2A2A3A"
+        android:pathData="M32,41m-9,0a9,9 0,1 1,18 0a9,9 0,1 1,-18 0"/>
+    <path
+        android:fillColor="#1E1E28"
+        android:pathData="M32,40m-8,0a8,8 0,1 1,16 0a8,8 0,1 1,-16 0"/>
+    <!-- Center glow -->
+    <path
+        android:fillColor="#FFE066"
+        android:fillAlpha="0.6"
+        android:pathData="M54,54m-2.5,0a2.5,2.5 0,1 1,5 0a2.5,2.5 0,1 1,-5 0"/>
+</vector>

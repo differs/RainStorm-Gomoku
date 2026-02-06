@@ -1,0 +1,319 @@
+package com.gomoku.client.presentation.ui.screens.game
+
+import android.app.Activity
+import android.util.Log
+import androidx.compose.foundation.layout.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.VideoLibrary
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import com.gomoku.client.ads.AdManager
+import com.gomoku.client.ads.BannerAdView
+import com.gomoku.client.domain.model.GameMode
+import com.gomoku.client.domain.model.GameOutcome
+import com.gomoku.client.domain.model.LocalGameResult
+import com.gomoku.client.domain.model.Stone
+import com.gomoku.client.presentation.ui.theme.Error
+import com.gomoku.client.presentation.ui.theme.Success
+import com.gomoku.client.presentation.ui.theme.Warning
+import com.gomoku.client.presentation.viewmodel.GameViewModel
+
+private const val TAG = "GameOverScreen"
+
+@Composable
+fun GameOverScreen(
+    viewModel: GameViewModel,
+    onPlayAgain: () -> Unit,
+    onBackToMenu: () -> Unit
+) {
+    val game = viewModel.currentGame.collectAsState().value
+    val localGameState = viewModel.localGameState.collectAsState().value
+    val gameMode = viewModel.currentGameMode.collectAsState().value
+    val player = viewModel.player.collectAsState().value
+    val context = LocalContext.current
+    val activity = context as Activity
+
+    var showAdDialog by remember { mutableStateOf(false) }
+    var adAction by remember { mutableStateOf(AdAction.NONE) }
+
+    val gameResult = when (gameMode) {
+        GameMode.ONLINE -> {
+            val outcome = game?.outcome
+            val title = when (outcome) {
+                GameOutcome.WIN -> "You Win!" to Success
+                GameOutcome.LOSE -> "You Lose" to Error
+                GameOutcome.DRAW -> "Draw" to Warning
+                GameOutcome.RESIGN -> "You Resigned" to Error
+                GameOutcome.TIMEOUT -> "Time's Up!" to Error
+                GameOutcome.FORFEIT -> "Game Forfeited" to Warning
+                null -> "Game Over" to MaterialTheme.colorScheme.onSurface
+            }
+
+            val infoMap = game?.let { g ->
+                listOf(
+                    "Moves" to g.moveNumber.toString(),
+                    "Variant" to g.rules.variant.name,
+                    "Your Color" to g.myColor.name
+                )
+            } ?: emptyList()
+
+            val (eloText, canShowAd, currentMultiplier) = game?.let { g ->
+                val currentElo = player?.elo ?: 0
+                g.finalEloChanges?.let { (whiteChange, blackChange) ->
+                    val change = if (g.myColor == Stone.BLACK) blackChange else whiteChange
+                    // If ad bonus already applied, the ELO is already updated (currentElo is final)
+                    // Otherwise, calculate what the ELO would be with bonus
+                    val (displayChange, newElo, canShow) = if (g.adBonusUsed) {
+                        // ELO already updated, show the actual change applied (bonus change)
+                        Triple(change, currentElo, false)
+                    } else {
+                        // ELO not yet updated with bonus, show what it would be
+                        val bonusChange = (change * g.adBonusMultiplier).toInt()
+                        val sign = if (bonusChange >= 0) "+" else ""
+                        val calculatedNewElo = currentElo + bonusChange
+                        Triple(bonusChange, calculatedNewElo, change != 0 && g.outcome != GameOutcome.DRAW)
+                    }
+                    val sign = if (displayChange >= 0) "+" else ""
+                    val text = "$sign$displayChange $currentElo → $newElo"
+                    Triple(text, canShow, g.adBonusMultiplier)
+                } ?: Triple(null, false, 1.0)
+            } ?: Triple(null, false, 1.0)
+
+            OnlineGameResult(title.first, title.second, infoMap, eloText, canShowAd, currentMultiplier)
+        }
+        GameMode.LOCAL_PVP, GameMode.LOCAL_AI -> {
+            val localResult = localGameState.gameResult
+            val title = when (localResult) {
+                LocalGameResult.BLACK_WIN -> "Black Wins!" to Success
+                LocalGameResult.WHITE_WIN -> "White Wins!" to Success
+                LocalGameResult.DRAW -> "Draw!" to Warning
+                null -> "Game Over" to MaterialTheme.colorScheme.onSurface
+            }
+            val infoMap = listOf(
+                "Moves" to localGameState.moveHistory.size.toString(),
+                "Variant" to "Freestyle",
+                "Board Size" to "15x15"
+            )
+            LocalGameResult(title.first, title.second, infoMap)
+        }
+    }
+
+    if (showAdDialog) {
+        AlertDialog(
+            onDismissRequest = { showAdDialog = false },
+            title = { Text("Watch Ad") },
+            text = {
+                Text(
+                    when (adAction) {
+                        AdAction.DOUBLE_POINTS -> "Watch an ad to double your ELO points for this game!"
+                        AdAction.HALF_PENALTY -> "Watch an ad to reduce your ELO penalty by half!"
+                        else -> "Watch an ad for bonus!"
+                    }
+                )
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showAdDialog = false
+                        Log.d(TAG, "User clicked Watch Ad, action=$adAction")
+                        AdManager.showRewardedAd(
+                            activity = activity,
+                            onAdDismissed = { earned ->
+                                Log.d(TAG, "Ad dismissed, earned=$earned")
+                                if (earned) {
+                                    Log.d(TAG, "Calling applyAdBonus()")
+                                    viewModel.applyAdBonus()
+                                } else {
+                                    Log.w(TAG, "Ad not earned or dismissed early")
+                                }
+                            },
+                            onAdFailed = {
+                                Log.e(TAG, "Ad failed to show")
+                            }
+                        )
+                    }
+                ) {
+                    Text("Watch")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAdDialog = false }) {
+                    Text("Cancel")
+                }
+            }
+        )
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Game Over") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                )
+            )
+        },
+        bottomBar = {
+            BannerAdView(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(50.dp)
+            )
+        }
+    ) { paddingValues ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(paddingValues)
+                .padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = gameResult.title,
+                style = MaterialTheme.typography.displaySmall,
+                color = gameResult.color,
+                textAlign = TextAlign.Center
+            )
+
+            if (gameResult is OnlineGameResult && gameResult.eloText != null) {
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    text = "ELO: ${gameResult.eloText}",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = if (gameResult.eloText.startsWith("+")) Success else Error
+                )
+            }
+
+            if (gameResult is OnlineGameResult && gameResult.canShowAd) {
+                Spacer(modifier = Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = {
+                        val gameData = game
+                        if (gameData?.outcome == GameOutcome.WIN) {
+                            adAction = AdAction.DOUBLE_POINTS
+                        } else if (gameData?.outcome == GameOutcome.LOSE) {
+                            adAction = AdAction.HALF_PENALTY
+                        }
+                        showAdDialog = true
+                    }
+                ) {
+                    Icon(
+                        Icons.Default.VideoLibrary,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    val multiplierText = when {
+                        gameResult.currentMultiplier > 1.0 -> " (${gameResult.currentMultiplier.toInt()}x)"
+                        else -> ""
+                    }
+                    Text("🎬 Watch Ad$multiplierText")
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
+
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceVariant
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = "Game Statistics",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+
+                    Divider()
+
+                    gameResult.info.forEach { (label, value) ->
+                        StatRow(label, value)
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(32.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onBackToMenu,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Home, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Menu")
+                }
+
+                Button(
+                    onClick = onPlayAgain,
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Play Again")
+                }
+            }
+        }
+    }
+}
+
+private enum class AdAction {
+    NONE, DOUBLE_POINTS, HALF_PENALTY
+}
+
+private sealed class GameResult(
+    val title: String,
+    val color: androidx.compose.ui.graphics.Color,
+    val info: List<Pair<String, String>>
+)
+
+private class OnlineGameResult(
+    title: String,
+    color: androidx.compose.ui.graphics.Color,
+    info: List<Pair<String, String>>,
+    val eloText: String?,
+    val canShowAd: Boolean,
+    val currentMultiplier: Double
+) : GameResult(title, color, info)
+
+private class LocalGameResult(
+    title: String,
+    color: androidx.compose.ui.graphics.Color,
+    info: List<Pair<String, String>>
+) : GameResult(title, color, info)
+
+@Composable
+private fun StatRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = value,
+            style = MaterialTheme.typography.bodyMedium
+        )
+    }
+}

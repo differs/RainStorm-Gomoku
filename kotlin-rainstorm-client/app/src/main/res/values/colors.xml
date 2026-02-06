@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="primary">#1E3A5F</color>
+    <color name="primary_dark">#0D2137</color>
+    <color name="primary_light">#3D5A80</color>
+    <color name="secondary">#EE6C4D</color>
+    <color name="secondary_dark">#C74B30</color>
+    <color name="background">#F5F5F5</color>
+    <color name="surface">#FFFFFF</color>
+    <color name="error">#D32F2F</color>
+    <color name="success">#388E3C</color>
+    <color name="warning">#F57C00</color>
+    <color name="on_primary">#FFFFFF</color>
+    <color name="on_secondary">#FFFFFF</color>
+    <color name="on_background">#1E1E1E</color>
+    <color name="on_surface">#1E1E1E</color>
+    <color name="on_error">#FFFFFF</color>
+    <color name="board_background">#E8D5B7</color>
+    <color name="board_line">#8B7355</color>
+    <color name="stone_black">#1E1E1E</color>
+    <color name="stone_white">#F5F5F5</color>
+    <color name="last_move_highlight">#4CAF50</color>
+    <color name="winning_line">#FFD700</color>
+    <color name="space_night">#4A5568</color>
+    <color name="space_deep_blue">#718096</color>
+    <color name="star_glow">#E8D5B7</color>
+    <color name="icon_background">@drawable/ic_launcher_background</color>
+</resources>

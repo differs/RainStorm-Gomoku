@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Deep space base -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="80%p"
+                android:centerX="0.3"
+                android:centerY="0.3"
+                android:startColor="#0A1628"
+                android:centerColor="#1A3A5F"
+                android:endColor="#2E5A8F" />
+        </shape>
+    </item>
+    <!-- Nebula glow - purple -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="60%p"
+                android:centerX="0.7"
+                android:centerY="0.8"
+                android:startColor="#4A2070"
+                android:centerColor="#3A1860"
+                android:endColor="#00000000" />
+        </shape>
+    </item>
+    <!-- Nebula glow - blue -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="50%p"
+                android:centerX="0.5"
+                android:centerY="0.5"
+                android:startColor="#1E4A7F"
+                android:centerColor="#103050"
+                android:endColor="#00000000" />
+        </shape>
+    </item>
+    <!-- Nebula glow - gold hint -->
+    <item>
+        <shape android:shape="rectangle">
+            <gradient
+                android:type="radial"
+                android:gradientRadius="40%p"
+                android:centerX="0.2"
+                android:centerY="0.8"
+                android:startColor="#8B6914"
+                android:centerColor="#5A4510"
+                android:endColor="#00000000" />
+        </shape>
+    </item>
+</layer-list>
