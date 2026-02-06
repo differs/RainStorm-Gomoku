@@ -339,6 +339,46 @@ pub enum ServerMessage {
         /// Total spectator count
         spectator_count: usize,
     },
+    /// Game state for spectator (full game info when joining)
+    #[serde(rename = "spectator_game_start")]
+    SpectatorGameStart {
+        /// Room ID
+        room_id: String,
+        /// Board state
+        board: Vec<u8>,
+        /// Black player ID
+        player_black: String,
+        /// White player ID
+        player_white: String,
+        /// Black player ELO
+        elo_black: i32,
+        /// White player ELO
+        elo_white: i32,
+        /// Next player to move ("black" or "white")
+        next_turn: String,
+        /// Current move number
+        move_number: u32,
+        /// Whether game is over
+        game_over: bool,
+        /// Winner if game over
+        winner: Option<String>,
+    },
+    /// Game over notification for spectators
+    #[serde(rename = "spectator_game_over")]
+    SpectatorGameOver {
+        /// Room ID
+        room_id: String,
+        /// Winner ("black", "white", or empty for draw)
+        winner: String,
+        /// Reason for game end
+        reason: String,
+        /// Final board state
+        final_board: Vec<u8>,
+        /// Black player final ELO
+        new_elo_black: i32,
+        /// White player final ELO
+        new_elo_white: i32,
+    },
     /// Turn information response
     #[serde(rename = "turn_info")]
     TurnInfo {

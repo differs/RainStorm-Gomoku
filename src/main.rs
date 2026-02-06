@@ -53,6 +53,7 @@ async fn handle_ws_session(
     let mut player_id: Option<String> = None;
     let mut public_key: Option<String> = None;
     let mut current_room: Option<String> = None;
+    let mut watching_room: Option<String> = None;
     let mut hb = std::time::Instant::now();
 
     info!("WebSocket session {} started from {}", session_id, ip);
@@ -162,6 +163,18 @@ async fn handle_ws_session(
             player_id: pid.clone(),
             rules: Ruleset::freestyle(),
         });
+
+        if let Some(player_data) = state.get_player_hot(pid) {
+            let spectator_room = player_data.spectator_room.clone();
+            if let Some(room_id) = spectator_room {
+                if let Some(room_handle) = state.rooms.get(&room_id) {
+                    let _ = room_handle
+                        .send(RoomCommand::RemoveSpectator { spectator_id: pid.clone() });
+                    info!("Removed spectator {} from room {}", pid, room_id);
+                }
+            }
+        }
+
         let _ = state
             .matchmaking_handle
             .send(MatchmakingCommand::SetPlayerOffline { player_id: pid.clone() });
@@ -211,6 +224,7 @@ async fn handle_client_message(
                     public_key: pk.clone(),
                     country: Some(country_code.clone()),
                     current_room: None,
+                    spectator_room: None,
                     ws_tx: tx.clone(),
                 },
             );
@@ -569,6 +583,11 @@ async fn handle_client_message(
             if let Some(room_handle) = state.rooms.get(room_id) {
                 let _ = room_handle
                     .send(RoomCommand::AddSpectator { spectator_id: pid.clone(), tx: tx.clone() });
+
+                if let Some(mut player_data) = state.get_player_hot_mut(pid) {
+                    player_data.spectator_room = Some(room_id.clone());
+                }
+
                 info!("Player {} started watching room {}", pid, room_id);
                 Ok(None)
             } else {

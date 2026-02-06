@@ -30,6 +30,11 @@ pub enum RoomCommand {
         /// WebSocket channel for sending messages
         tx: WsSessionTx,
     },
+    /// Remove a spectator from the room (disconnect)
+    RemoveSpectator {
+        /// Spectator's player ID
+        spectator_id: String,
+    },
     /// Start the game (send game_start to both players)
     StartGame,
     /// Get full game state for reconnect (returns game_start format)
@@ -272,6 +277,9 @@ impl RoomService {
                 RoomCommand::AddSpectator { spectator_id, tx } => {
                     self.handle_add_spectator(spectator_id, tx).await;
                 },
+                RoomCommand::RemoveSpectator { spectator_id } => {
+                    self.handle_remove_spectator(&spectator_id).await;
+                },
                 RoomCommand::MakeMove { player_id, x, y } => {
                     self.handle_make_move(player_id, x, y).await;
                 },
@@ -507,24 +515,27 @@ impl RoomService {
     /// Sends the current game state to the spectator and adds them
     /// to the spectator list for future updates.
     async fn handle_add_spectator(&self, spectator_id: String, tx: WsSessionTx) {
-        // 先发送当前状态给观战者
         let state = self.state.read().await;
-        let state_msg = ServerMessage::GameState {
+
+        let game_start_msg = ServerMessage::SpectatorGameStart {
             room_id: state.id.clone(),
             board: state.board.clone(),
-            next_player: state.next_player,
-            last_move: state.last_move,
-            move_number: state.move_number,
             player_black: state.black_player.clone().unwrap_or_default(),
             player_white: state.white_player.clone().unwrap_or_default(),
-            black_elo: state.black_elo,
-            white_elo: state.white_elo,
+            elo_black: state.black_elo,
+            elo_white: state.white_elo,
+            next_turn: if state.next_player == 1 {
+                "black".to_string()
+            } else {
+                "white".to_string()
+            },
+            move_number: state.move_number,
             game_over: state.game_over,
             winner: state.winner.clone(),
         };
         drop(state);
 
-        let _ = tx.send(state_msg);
+        let _ = tx.send(game_start_msg);
 
         // 添加观战者
         let mut spectators = self.spectators.write().await;
@@ -541,6 +552,26 @@ impl RoomService {
             spectator_count,
         };
         self.broadcast_to_players_and_spectators(&notify_msg).await;
+    }
+
+    /// Handle a spectator disconnecting from the room.
+    async fn handle_remove_spectator(&self, spectator_id: &str) {
+        let mut spectators = self.spectators.write().await;
+        let original_count = spectators.len();
+        spectators.retain(|(id, _)| id != spectator_id);
+        let new_count = spectators.len();
+        drop(spectators);
+
+        if new_count < original_count {
+            info!("Spectator {} left room {}", spectator_id, self.state.read().await.id);
+
+            let notify_msg = ServerMessage::SpectatorJoined {
+                room_id: self.state.read().await.id.clone(),
+                spectator_id: spectator_id.to_string(),
+                spectator_count: new_count,
+            };
+            self.broadcast_to_players_and_spectators(&notify_msg).await;
+        }
     }
 
     /// Handle a player making a move.
@@ -950,6 +981,14 @@ impl RoomService {
             let _ = white_tx.send(game_over_msg.clone());
         }
 
+        self.broadcast_spectator_game_over(
+            &winner_str,
+            &reason,
+            new_black_elo as i32,
+            new_white_elo as i32,
+        )
+        .await;
+
         info!(
             "Game {} ended, winner: {}, cleanup in {}s",
             room_id, winner, self.cleanup_delay_seconds
@@ -1028,6 +1067,7 @@ impl RoomService {
             ServerMessage::MoveOk { .. } => "MoveOk",
             ServerMessage::GameOver { .. } => "GameOver",
             ServerMessage::SpectatorJoined { .. } => "SpectatorJoined",
+            ServerMessage::SpectatorGameOver { .. } => "SpectatorGameOver",
             _ => "Other",
         };
 
@@ -1070,6 +1110,31 @@ impl RoomService {
         for (_, tx) in spectators.iter() {
             if tx.send(msg.clone()).is_err() {
                 warn!("Failed to send message to spectator");
+            }
+        }
+    }
+
+    /// Broadcast game over message to spectators only.
+    async fn broadcast_spectator_game_over(
+        &self,
+        winner: &str,
+        reason: &str,
+        new_elo_black: i32,
+        new_elo_white: i32,
+    ) {
+        let msg = ServerMessage::SpectatorGameOver {
+            room_id: self.state.read().await.id.clone(),
+            winner: winner.to_string(),
+            reason: reason.to_string(),
+            final_board: self.state.read().await.board.clone(),
+            new_elo_black,
+            new_elo_white,
+        };
+
+        let spectators = self.spectators.read().await;
+        for (_, tx) in spectators.iter() {
+            if tx.send(msg.clone()).is_err() {
+                warn!("Failed to send SpectatorGameOver to spectator");
             }
         }
     }

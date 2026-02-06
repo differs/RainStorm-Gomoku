@@ -59,6 +59,8 @@ pub struct PlayerHotData {
     pub country: Option<String>,
     /// Current room ID if in a game
     pub current_room: Option<String>,
+    /// Room ID if watching as spectator
+    pub spectator_room: Option<String>,
     /// WebSocket sender channel for this player
     pub ws_tx: WsSessionTx,
 }
