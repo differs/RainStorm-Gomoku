@@ -230,6 +230,12 @@ async fn handle_client_message(
                 },
             );
 
+            info!(
+                "[Handshake] Player {} added to hot cache, contains_player={}",
+                pid,
+                state.contains_player(&pid)
+            );
+
             *player_id = Some(pid.clone());
             *public_key = Some(pk.clone());
 
@@ -366,27 +372,42 @@ async fn handle_client_message(
             let room_handle = RoomHandle::new(room_tx, room_id.clone());
             state.rooms.insert(room_id.clone(), room_handle.clone());
 
-            // Spawn the room service
+            // Spawn the room service first
             tokio::spawn(room_service.run());
 
-            // Owner joins room as black
-            let _ = room_handle.send(RoomCommand::AddPlayer {
+            // Small delay to ensure room service starts processing
+            tokio::time::sleep(tokio::time::Duration::from_millis(50)).await;
+
+            // Owner joins room as black using TryAddPlayer
+            let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+
+            let _ = room_handle.send(RoomCommand::TryAddPlayer {
                 player_id: pid.clone(),
                 public_key: player_info.public_key.clone(),
                 elo: player_info.elo,
                 tx: tx.clone(),
+                respond_to: respond_tx,
             });
 
-            *current_room = Some(room_id.clone());
-
-            if let Some(mut player) = state.get_player_hot_mut(pid) {
-                player.current_room = Some(room_id.clone());
+            // Wait for result
+            match respond_rx.await {
+                Ok(Ok(())) => {
+                    *current_room = Some(room_id.clone());
+                    if let Some(mut player) = state.get_player_hot_mut(pid) {
+                        player.current_room = Some(room_id.clone());
+                    }
+                    info!("Room {} created by player {} (black)", room_id, pid);
+                    Ok(Some(ServerMessage::RoomCreated { room_id }))
+                },
+                Ok(Err(e)) => {
+                    error!("Failed to add creator to room: {}", e);
+                    Err(format!("Failed to create room: {}", e))
+                },
+                Err(e) => {
+                    error!("Room command channel closed: {}", e);
+                    Err("Room creation failed".to_string())
+                },
             }
-
-            info!("Room {} created by player {} (black)", room_id, pid);
-
-            // Note: Game starts when opponent joins and sends StartGame
-            Ok(Some(ServerMessage::RoomCreated { room_id }))
         },
 
         ClientMessage::JoinRoom { room_id } => {
@@ -394,33 +415,82 @@ async fn handle_client_message(
             let player_info = state.get_player_hot(pid).ok_or("Player not found")?;
 
             if let Some(room_handle) = state.rooms.get(room_id) {
-                // Add player to room
-                let _ = room_handle.send(RoomCommand::AddPlayer {
+                // Try to add player to room
+                let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+
+                let _ = room_handle.send(RoomCommand::TryAddPlayer {
                     player_id: pid.clone(),
                     public_key: player_info.public_key.clone(),
                     elo: player_info.elo,
                     tx: tx.clone(),
+                    respond_to: respond_tx,
                 });
 
-                // Update current room
-                *current_room = Some(room_id.clone());
+                // Wait for result
+                match respond_rx.await {
+                    Ok(Ok(())) => {
+                        // Player successfully added, proceed with game start
+                        *current_room = Some(room_id.clone());
+                        if let Some(mut player) = state.get_player_hot_mut(pid) {
+                            player.current_room = Some(room_id.clone());
+                        }
+                        info!("Player {} joined room {}", pid, room_id);
 
-                if let Some(mut player) = state.get_player_hot_mut(pid) {
-                    player.current_room = Some(room_id.clone());
+                        // Send StartGame command
+                        let _ = room_handle.send(RoomCommand::StartGame);
+
+                        // Determine player's color and opponent info based on room state
+                        let (respond_tx2, respond_rx2) = tokio::sync::oneshot::channel();
+                        let _ = room_handle
+                            .send(RoomCommand::QueryRoomDetail { respond_to: respond_tx2 });
+
+                        let (color, opponent_id, opponent_elo) =
+                            if let Ok(Some(detail)) = respond_rx2.await {
+                                let color = if pid == &detail.player_black {
+                                    "black".to_string()
+                                } else if pid == &detail.player_white {
+                                    "white".to_string()
+                                } else {
+                                    "unknown".to_string()
+                                };
+                                let opponent_id = if color == "black" {
+                                    detail.player_white.clone()
+                                } else if color == "white" {
+                                    detail.player_black.clone()
+                                } else {
+                                    "unknown".to_string()
+                                };
+                                let opponent_elo = if color == "black" {
+                                    detail.elo_white
+                                } else if color == "white" {
+                                    detail.elo_black
+                                } else {
+                                    0
+                                };
+                                (color, opponent_id, opponent_elo)
+                            } else {
+                                ("unknown".to_string(), "unknown".to_string(), 0)
+                            };
+
+                        Ok(Some(ServerMessage::RoomJoined {
+                            room_id: room_id.clone(),
+                            opponent_id,
+                            opponent_elo,
+                            opponent_country: "XX".to_string(),
+                            color,
+                        }))
+                    },
+                    Ok(Err(msg)) => Ok(Some(ServerMessage::Error {
+                        code: 403,
+                        message: msg,
+                        hint: Some("Cannot join room".to_string()),
+                    })),
+                    Err(_) => Ok(Some(ServerMessage::Error {
+                        code: 500,
+                        message: "Failed to join room".to_string(),
+                        hint: None,
+                    })),
                 }
-
-                info!("Player {} joined room {}", pid, room_id);
-
-                // Send StartGame command to begin the match
-                let _ = room_handle.send(RoomCommand::StartGame);
-
-                Ok(Some(ServerMessage::RoomJoined {
-                    room_id: room_id.clone(),
-                    opponent_id: "opponent".to_string(),
-                    opponent_elo: 1000,
-                    opponent_country: "XX".to_string(),
-                    color: "white".to_string(),
-                }))
             } else {
                 Ok(Some(ServerMessage::Error {
                     code: 404,
@@ -432,6 +502,9 @@ async fn handle_client_message(
 
         ClientMessage::QuickMatch { variant } => {
             let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            info!("[QuickMatch] player_id={}, contains_player={}", pid, state.contains_player(pid));
+
             let player_info = state.get_player_hot(pid).ok_or("Player not found")?;
 
             let rules = Ruleset::from_variant(variant);

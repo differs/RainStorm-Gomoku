@@ -12,7 +12,20 @@ use tracing::{debug, info, warn};
 /// Commands for controlling a game room
 #[derive(Debug)]
 pub enum RoomCommand {
-    /// Add a player to the room
+    /// Try to add a player to the room (returns result via channel)
+    TryAddPlayer {
+        /// Player's unique identifier
+        player_id: String,
+        /// Player's public key
+        public_key: String,
+        /// Player's ELO rating
+        elo: i32,
+        /// WebSocket channel for sending messages
+        tx: WsSessionTx,
+        /// Channel to send result back
+        respond_to: tokio::sync::oneshot::Sender<Result<(), String>>,
+    },
+    /// Add a player to the room (fire and forget)
     AddPlayer {
         /// Player's unique identifier
         player_id: String,
@@ -265,9 +278,12 @@ impl RoomService {
 
         let mut state = RoomState::new(config.room_id, config.rules);
         state.black_player = Some(config.player1_id);
-        state.white_player = Some(config.player2_id);
+        if !config.player2_id.is_empty() {
+            state.white_player = Some(config.player2_id);
+            state.white_public_key = Some(config.player2_public_key);
+            state.white_elo = config.player2_elo;
+        }
         state.black_public_key = Some(config.player1_public_key);
-        state.white_public_key = Some(config.player2_public_key);
         state.black_elo = config.player1_elo;
         state.white_elo = config.player2_elo;
 
@@ -297,6 +313,10 @@ impl RoomService {
         // Command processing loop
         while let Some(cmd) = self.command_rx.recv().await {
             match cmd {
+                RoomCommand::TryAddPlayer { player_id, public_key, elo, tx, respond_to } => {
+                    let result = self.handle_try_add_player(player_id, public_key, elo, tx).await;
+                    let _ = respond_to.send(result);
+                },
                 RoomCommand::AddPlayer { player_id, public_key: _, elo, tx } => {
                     self.handle_add_player(player_id, elo, tx).await;
 
@@ -358,10 +378,22 @@ impl RoomService {
     ///
     /// Matches the player to their color (black or white) and sets up
     /// their WebSocket channel for receiving game updates.
-    async fn handle_add_player(&self, player_id: String, _elo: i32, tx: WsSessionTx) {
-        // 检查 tx 是否已设置，避免重复添加
+    /// Returns true if player was added successfully, false if room is full.
+    async fn handle_add_player(&self, player_id: String, _elo: i32, tx: WsSessionTx) -> bool {
+        // 检查房间是否已满（2个玩家）
         let black_tx_set = self.black_tx.read().await.is_some();
         let white_tx_set = self.white_tx.read().await.is_some();
+
+        if black_tx_set && white_tx_set {
+            warn!("[AddPlayer] Room is full, rejecting player {}", player_id);
+            // 发送错误消息给尝试加入的玩家
+            let _ = tx.send(ServerMessage::Error {
+                code: 403,
+                message: "Room is full (maximum 2 players)".to_string(),
+                hint: Some("This room already has 2 players".to_string()),
+            });
+            return false;
+        }
 
         // 根据 player_id 匹配角色并设置 tx
         let state = self.state.read().await;
@@ -378,30 +410,107 @@ impl RoomService {
         if is_black && !black_tx_set {
             *self.black_tx.write().await = Some(tx);
             info!("[AddPlayer] Black player {} connected (tx set)", player_id);
+            true
         } else if is_white && !white_tx_set {
             *self.white_tx.write().await = Some(tx);
             info!("[AddPlayer] White player {} connected (tx set)", player_id);
+            true
         } else if is_black && black_tx_set {
             info!("[AddPlayer] Black player {} already connected, skipping", player_id);
+            true
         } else if is_white && white_tx_set {
             info!("[AddPlayer] White player {} already connected, skipping", player_id);
+            true
         } else {
             warn!(
                 "[AddPlayer] Player {} not found in room (black: {}, white: {})",
                 player_id, player_black, player_white
             );
+            // 发送错误消息给未找到的玩家
+            let _ = tx.send(ServerMessage::Error {
+                code: 403,
+                message: "You are not a player in this room".to_string(),
+                hint: Some("You can only join as a spectator using watch_room".to_string()),
+            });
+            false
+        }
+    }
+
+    /// Try to add a player to the room and return the result.
+    /// Returns Ok(()) if successful, Err(message) if failed.
+    async fn handle_try_add_player(
+        &self,
+        player_id: String,
+        public_key: String,
+        _elo: i32,
+        tx: WsSessionTx,
+    ) -> Result<(), String> {
+        // 检查房间是否已满（2个玩家）
+        let black_tx_set = self.black_tx.read().await.is_some();
+        let white_tx_set = self.white_tx.read().await.is_some();
+
+        if black_tx_set && white_tx_set {
+            warn!("[TryAddPlayer] Room is full, rejecting player {}", player_id);
+            // 发送错误消息给尝试加入的玩家
+            let _ = tx.send(ServerMessage::Error {
+                code: 403,
+                message: "Room is full (maximum 2 players)".to_string(),
+                hint: Some("This room already has 2 players".to_string()),
+            });
+            return Err("Room is full".to_string());
         }
 
-        let state = self.state.read().await;
-        info!(
-            "[AddPlayer] Room {}: black_tx: {}, white_tx: {}",
-            state.id,
-            self.black_tx.read().await.is_some(),
-            self.white_tx.read().await.is_some()
-        );
-        drop(state);
+        // 获取当前房间状态
+        let mut state = self.state.write().await;
+        let current_black = state.black_player.clone();
+        let current_white = state.white_player.clone();
 
-        // Don't auto-broadcast - use handle_start_game instead
+        // 检查玩家是否已经是房间的参与者
+        let is_black = current_black.as_ref() == Some(&player_id);
+        let is_white = current_white.as_ref() == Some(&player_id);
+
+        // 如果玩家是房间的创建者（black），直接连接
+        if is_black {
+            *self.black_tx.write().await = Some(tx);
+            info!("[TryAddPlayer] Black player {} connected", player_id);
+
+            // 更新 public_key（可能已变化）
+            state.black_public_key = Some(public_key);
+            return Ok(());
+        }
+
+        // 如果玩家是预定的白方，直接连接
+        if is_white {
+            *self.white_tx.write().await = Some(tx);
+            info!("[TryAddPlayer] White player {} connected", player_id);
+
+            // 更新 public_key
+            state.white_public_key = Some(public_key);
+            return Ok(());
+        }
+
+        // 玩家不在房间中，但房间有位置 - 自动分配白色角色给加入者
+        // 这是 create_room -> join_room 流程的处理方式
+        if current_black.is_some() && current_white.is_none() {
+            // 将玩家设置为白方
+            state.white_player = Some(player_id.clone());
+            state.white_public_key = Some(public_key);
+            *self.white_tx.write().await = Some(tx);
+            info!("[TryAddPlayer] Player {} assigned as WHITE (joined via JoinRoom)", player_id);
+            return Ok(());
+        }
+
+        // 如果有位置但不是上述情况，返回错误
+        warn!(
+            "[TryAddPlayer] Player {} cannot join room: black={:?}, white={:?}",
+            player_id, current_black, current_white
+        );
+        let _ = tx.send(ServerMessage::Error {
+            code: 403,
+            message: "Cannot join this room".to_string(),
+            hint: Some("You are not invited to this room".to_string()),
+        });
+        Err("Cannot join room".to_string())
     }
 
     /// Handle game start - send game_start to both players and notify whose turn it is.
