@@ -58,6 +58,7 @@ class MakeMoveUseCase @Inject constructor(
 ) {
     operator fun invoke(point: Point): Boolean {
         val game = repository.currentGame.value ?: return false
+        if (game.isGameOver) return false
         if (!game.isMyTurn) return false
         if (!game.board.isValidMove(point)) return false
 

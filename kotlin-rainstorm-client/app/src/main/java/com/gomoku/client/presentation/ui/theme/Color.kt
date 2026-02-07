@@ -71,56 +71,56 @@ val OnError = Color(0xFFFFFFFF)
 // ============ 经典棋盘 - 玻璃质感 ============
 val ClassicBoardBg = Color(0xFFF0F4F8)
 val ClassicBoardLine = Color(0xFFB8C5D6)
-val ClassicStoneBlack = Color(0xFF2D3748)
-val ClassicStoneWhite = Color(0xFFF7FAFC)
+val ClassicStoneBlack = Color(0xFF1E1E1E)
+val ClassicStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 霓虹棋盘 (暗黑) ============
 val NeonBoardBg = Color(0xFF0A0A1A)
 val NeonBoardLine = Color(0xFF00E5FF)
-val NeonStoneBlack = Color(0xFF00E5FF)
-val NeonStoneWhite = Color(0xFFFF00FF)
+val NeonStoneBlack = Color(0xFF1E1E1E)
+val NeonStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 热带棋盘 ============
 val TropicalBoardBg = Color(0xFFFFF9C4)
 val TropicalBoardLine = Color(0xFFFF6B35)
-val TropicalStoneBlack = Color(0xFFFF6B35)
-val TropicalStoneWhite = Color(0xFF00C853)
+val TropicalStoneBlack = Color(0xFF1E1E1E)
+val TropicalStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 星空棋盘 (暗黑) ============
 val SpaceBoardBg = Color(0xFF0D0D1A)
 val SpaceBoardLine = Color(0xFF7C4DFF)
-val SpaceStoneBlack = Color(0xFF7C4DFF)
-val SpaceStoneWhite = Color(0xFFFF4081)
+val SpaceStoneBlack = Color(0xFF1E1E1E)
+val SpaceStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 糖果棋盘 ============
 val CandyBoardBg = Color(0xFFFFF0F5)
 val CandyBoardLine = Color(0xFFFF4081)
-val CandyStoneBlack = Color(0xFFFF4081)
-val CandyStoneWhite = Color(0xFF00E5FF)
+val CandyStoneBlack = Color(0xFF1E1E1E)
+val CandyStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 森林棋盘 ============
 val ForestBoardBg = Color(0xFFE8F5E9)
 val ForestBoardLine = Color(0xFF4CAF50)
-val ForestStoneBlack = Color(0xFF4CAF50)
-val ForestStoneWhite = Color(0xFFFF9800)
+val ForestStoneBlack = Color(0xFF1E1E1E)
+val ForestStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 渐变棋盘 ============
 val SunsetBoardBg = Color(0xFFFFE5D9)
 val SunsetBoardLine = Color(0xFFFF6B6B)
-val SunsetStoneBlack = Color(0xFFFF6B6B)
-val SunsetStoneWhite = Color(0xFF4ECDC4)
+val SunsetStoneBlack = Color(0xFF1E1E1E)
+val SunsetStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 海洋棋盘 ============
 val OceanBoardBg = Color(0xFFE0F7FA)
 val OceanBoardLine = Color(0xFF00BCD4)
-val OceanStoneBlack = Color(0xFF006064)
-val OceanStoneWhite = Color(0xFF00BCD4)
+val OceanStoneBlack = Color(0xFF1E1E1E)
+val OceanStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 樱花棋盘 ============
 val SakuraBoardBg = Color(0xFFFFF0F5)
 val SakuraBoardLine = Color(0xFFFFB7C5)
-val SakuraStoneBlack = Color(0xFFFF69B4)
-val SakuraStoneWhite = Color(0xFFFFC0CB)
+val SakuraStoneBlack = Color(0xFF1E1E1E)
+val SakuraStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 猫猫主题 ============
 val CatPrimary = Color(0xFFFFAB91)
@@ -131,8 +131,8 @@ val CatBackground = Color(0xFFFFF8E1)
 val CatSurface = Color(0xFFFFFFFF)
 val CatBoardBg = Color(0xFFFFE0B2)
 val CatBoardLine = Color(0xFFFF8A65)
-val CatStoneBlack = Color(0xFF5D4037)
-val CatStoneWhite = Color(0xFFFFAB91)
+val CatStoneBlack = Color(0xFF1E1E1E)
+val CatStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 狗狗主题 ============
 val DogPrimary = Color(0xFF64B5F6)
@@ -143,8 +143,8 @@ val DogBackground = Color(0xFFE3F2FD)
 val DogSurface = Color(0xFFFFFFFF)
 val DogBoardBg = Color(0xFFBBDEFB)
 val DogBoardLine = Color(0xFF64B5F6)
-val DogStoneBlack = Color(0xFF1565C0)
-val DogStoneWhite = Color(0xFF64B5F6)
+val DogStoneBlack = Color(0xFF1E1E1E)
+val DogStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 双鱼主题 (太极/八卦 - 海洋配色) ============
 val PiscesPrimary = Color(0xFF00838F)
@@ -155,8 +155,8 @@ val PiscesBackground = Color(0xFFE0F7FA)
 val PiscesSurface = Color(0xFFFFFFFF)
 val PiscesBoardBg = Color(0xFFB2EBF2)
 val PiscesBoardLine = Color(0xFF00838F)
-val PiscesStoneBlack = Color(0xFF0D3D3D)
-val PiscesStoneWhite = Color(0xFFE8F4F4)
+val PiscesStoneBlack = Color(0xFF1E1E1E)
+val PiscesStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 玻璃主题 (通透冰蓝) ============
 val GlassPrimary = Color(0xFF00BCD4)
@@ -168,13 +168,13 @@ val GlassSurface = Color(0xF0FFFFFF)
 val GlassSurfaceVariant = Color(0x80B2EBF2)
 val GlassBoardBg = Color(0xFFB2EBF2)
 val GlassBoardLine = Color(0xFF00ACC1)
-val GlassStoneBlack = Color(0xFF006064)
-val GlassStoneWhite = Color(0xFFB2EBF2)
+val GlassStoneBlack = Color(0xFF1E1E1E)
+val GlassStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 黑白棋盘 (经典) ============
 val MonoBoardBg = Color(0xFF2D2D2D)
 val MonoBoardLine = Color(0xFF4D4D4D)
-val MonoStoneBlack = Color(0xFF1A1A1A)
+val MonoStoneBlack = Color(0xFF1E1E1E)
 val MonoStoneWhite = Color(0xFFF5F5F5)
 
 // ============ 基础棋子颜色 (兼容旧代码) ============

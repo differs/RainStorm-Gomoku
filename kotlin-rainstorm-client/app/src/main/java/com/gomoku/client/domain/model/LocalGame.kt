@@ -9,7 +9,8 @@ data class LocalGameState(
     val selectedColor: Stone? = null,
     val aiDifficulty: AIDifficulty? = null,
     val bonusMode: Boolean = false,
-    val bonusUsed: Boolean = false
+    val bonusUsed: Boolean = false,
+    val winningLine: List<Point>? = null
 ) {
     val isBlackTurn: Boolean get() = currentPlayer == Stone.BLACK
     val isWhiteTurn: Boolean get() = currentPlayer == Stone.WHITE
@@ -25,7 +26,7 @@ data class LocalGameState(
         val newBoard = board.placeStone(point, currentPlayer)
         val newHistory = moveHistory + MoveRecord(point, currentPlayer, moveHistory.size + 1)
 
-        val winResult = checkWin(newBoard, point, currentPlayer)
+        val (winResult, winLine) = checkWin(newBoard, point, currentPlayer)
         val drawResult = if (newBoard.isFull()) LocalGameResult.DRAW else null
 
         val result = when {
@@ -39,7 +40,8 @@ data class LocalGameState(
             currentPlayer = currentPlayer.opponent(),
             moveHistory = newHistory,
             gameResult = result,
-            isGameOver = result != null
+            isGameOver = result != null,
+            winningLine = if (result != null) winLine else null
         )
     }
 
@@ -48,7 +50,7 @@ data class LocalGameState(
         return copy(currentPlayer = currentPlayer.opponent())
     }
 
-    private fun checkWin(board: Board, lastMove: Point, player: Stone): LocalGameResult? {
+    private fun checkWin(board: Board, lastMove: Point, player: Stone): Pair<LocalGameResult?, List<Point>?> {
         val directions = listOf(
             Pair(0, 1),
             Pair(1, 0),
@@ -58,12 +60,14 @@ data class LocalGameState(
 
         for ((dr, dc) in directions) {
             var count = 1
+            val line = mutableListOf(lastMove)
 
             var r = lastMove.y + dr
             var c = lastMove.x + dc
             while (r in 0 until board.size && c in 0 until board.size &&
                    board.getStone(Point(c, r)) == player) {
                 count++
+                line.add(Point(c, r))
                 r += dr
                 c += dc
             }
@@ -73,24 +77,26 @@ data class LocalGameState(
             while (r in 0 until board.size && c in 0 until board.size &&
                    board.getStone(Point(c, r)) == player) {
                 count++
+                line.add(Point(c, r))
                 r -= dr
                 c -= dc
             }
 
             if (count >= 5) {
-                return when (player) {
+                val result = when (player) {
                     Stone.BLACK -> LocalGameResult.BLACK_WIN
                     Stone.WHITE -> LocalGameResult.WHITE_WIN
                     else -> null
                 }
+                return Pair(result, line.sortedBy { it.y * board.size + it.x })
             }
         }
 
-        return null
+        return Pair(null, null)
     }
 
     private fun Board.isFull(): Boolean {
-        return cells.all { row -> row.all { it != null } }
+        return cells.all { row -> row.all { it != Stone.EMPTY } }
     }
 
     private fun Stone.opponent(): Stone {

@@ -6,6 +6,7 @@ import com.gomoku.client.crypto.ConnectionManager
 import com.gomoku.client.crypto.CryptoService
 import com.gomoku.client.crypto.SecureKeyStorage
 import com.gomoku.client.data.preferences.PreferencesManager
+import com.gomoku.client.data.repository.GameHistoryRepository
 import com.gomoku.client.data.repository.GameRepository
 import com.gomoku.client.data.websocket.GomokuWebSocketClient
 import dagger.Module
@@ -40,8 +41,17 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideGameRepository(webSocketClient: GomokuWebSocketClient): GameRepository {
-        return GameRepository(webSocketClient)
+    fun provideGameRepository(
+        webSocketClient: GomokuWebSocketClient,
+        historyRepository: GameHistoryRepository
+    ): GameRepository {
+        return GameRepository(webSocketClient, historyRepository)
+    }
+
+    @Provides
+    @Singleton
+    fun provideGameHistoryRepository(@ApplicationContext context: Context): GameHistoryRepository {
+        return GameHistoryRepository(context)
     }
 }
 

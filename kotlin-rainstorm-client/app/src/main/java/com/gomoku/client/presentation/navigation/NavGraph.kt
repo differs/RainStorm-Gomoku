@@ -1,5 +1,6 @@
 package com.gomoku.client.presentation.navigation
 
+import android.util.Log
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -8,6 +9,8 @@ import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.presentation.ui.screens.game.GameScreen
 import com.gomoku.client.presentation.ui.screens.game.GameOverScreen
 import com.gomoku.client.presentation.ui.screens.game.LocalGameScreen
+import com.gomoku.client.presentation.ui.screens.history.HistoryDetailScreen
+import com.gomoku.client.presentation.ui.screens.history.HistoryScreen
 import com.gomoku.client.presentation.ui.screens.home.AccountSettingsScreen
 import com.gomoku.client.presentation.ui.screens.home.PrivacyScreen
 import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
@@ -58,8 +61,46 @@ fun NavGraph(
                 },
                 onAccountSettings = {
                     navController.navigate(Screen.AccountSettings.route)
+                },
+                onViewHistory = {
+                    navController.navigate(Screen.History.route)
                 }
             )
+        }
+
+        composable(Screen.History.route) {
+            Log.d("NavGraph", "HistoryScreen opened")
+            HistoryScreen(
+                viewModel = viewModel,
+                onBack = {
+                    Log.d("NavGraph", "HistoryScreen onBack clicked")
+                    navController.popBackStack()
+                },
+                onGameDetail = { historyItem ->
+                    Log.d("NavGraph", "onGameDetail clicked: id=${historyItem.id}")
+                    Log.d("NavGraph", "Navigating to: ${Screen.HistoryDetail.createRoute(historyItem.id)}")
+                    navController.navigate(Screen.HistoryDetail.createRoute(historyItem.id))
+                }
+            )
+        }
+
+        composable(Screen.HistoryDetail.route) { backStackEntry ->
+            val historyId = backStackEntry.arguments?.getString("historyItemId") ?: ""
+            Log.d("NavGraph", "HistoryDetailScreen opened with id=$historyId")
+            Log.d("NavGraph", "Current history list size: ${viewModel.gameHistory.value.size}")
+            val historyItem = viewModel.gameHistory.value.find { it.id == historyId }
+            if (historyItem != null) {
+                Log.d("NavGraph", "Found historyItem: id=${historyItem.id}, boardState.size=${historyItem.boardState.size}")
+                HistoryDetailScreen(
+                    historyItem = historyItem,
+                    onBack = {
+                        Log.d("NavGraph", "HistoryDetailScreen onBack clicked")
+                        navController.popBackStack()
+                    }
+                )
+            } else {
+                Log.e("NavGraph", "HistoryItem not found for id=$historyId")
+            }
         }
 
         composable(Screen.AccountSettings.route) {

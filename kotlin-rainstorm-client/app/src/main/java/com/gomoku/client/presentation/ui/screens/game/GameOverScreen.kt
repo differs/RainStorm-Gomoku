@@ -17,8 +17,12 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.ads.AdManager
 import com.gomoku.client.ads.BannerAdView
+import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.domain.model.GameOutcome
+import com.gomoku.client.domain.model.GameRoom
+import com.gomoku.client.domain.model.GameRules
+import com.gomoku.client.domain.model.GameVariant
 import com.gomoku.client.domain.model.LocalGameResult
 import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.ui.theme.Error
@@ -40,9 +44,55 @@ fun GameOverScreen(
     val player = viewModel.player.collectAsState().value
     val context = LocalContext.current
     val activity = context as Activity
+    val aiDifficulty = viewModel.aiDifficulty.collectAsState().value
 
     var showAdDialog by remember { mutableStateOf(false) }
     var adAction by remember { mutableStateOf(AdAction.NONE) }
+    var hasSavedHistory by remember { mutableStateOf(false) }
+
+    Log.d(TAG, "GameOverScreen: gameMode=$gameMode, localGameState.isGameOver=${localGameState.isGameOver}, hasSavedHistory=$hasSavedHistory")
+
+    if (localGameState.isGameOver && !hasSavedHistory && (gameMode == GameMode.LOCAL_PVP || gameMode == GameMode.LOCAL_AI)) {
+        Log.d(TAG, "Saving local game history: mode=$gameMode, result=${localGameState.gameResult}, moves=${localGameState.moveHistory.size}")
+        hasSavedHistory = true
+
+        val outcome = when (localGameState.gameResult) {
+            LocalGameResult.BLACK_WIN -> {
+                if (localGameState.selectedColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
+            }
+            LocalGameResult.WHITE_WIN -> {
+                if (localGameState.selectedColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
+            }
+            LocalGameResult.DRAW -> GameOutcome.DRAW
+            null -> GameOutcome.LOSE
+        }
+        val myColor = localGameState.selectedColor ?: Stone.BLACK
+
+        val historyGameRoom = GameRoom(
+            id = "local_${System.currentTimeMillis()}",
+            playerBlack = if (myColor == Stone.BLACK) "me" else "opponent",
+            playerWhite = if (myColor == Stone.WHITE) "me" else "opponent",
+            board = localGameState.board,
+            nextPlayer = Stone.EMPTY,
+            moveNumber = localGameState.moveHistory.size,
+            lastMove = localGameState.moveHistory.lastOrNull()?.point,
+            rules = GameRules(boardSize = 15, variant = GameVariant.FREESTYLE),
+            myColor = myColor,
+            opponentId = if (gameMode == GameMode.LOCAL_AI) "AI" else "player2",
+            opponentElo = when (aiDifficulty) {
+                AIDifficulty.EASY -> 800
+                AIDifficulty.MEDIUM -> 1200
+                AIDifficulty.HARD -> 1800
+                null -> 1000
+            },
+            opponentRankName = if (gameMode == GameMode.LOCAL_AI) "AI (${aiDifficulty?.name ?: "MEDIUM"})" else "Player 2",
+            opponentCountry = null,
+            moveNumbers = localGameState.moveNumbers,
+            lastMovesHistory = localGameState.lastMovesHistory
+        )
+        viewModel.saveGameToHistory(historyGameRoom, outcome, null)
+        Log.d(TAG, "Local game history saved")
+    }
 
     val gameResult = when (gameMode) {
         GameMode.ONLINE -> {

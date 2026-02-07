@@ -65,42 +65,67 @@ class ConnectionManager(
         _connectionEvents.emit(ConnectionEvent.WaitingForHandshake)
 
         repository.sendHandshake(publicKey, timestamp)
+        Log.d(TAG, "Handshake sent, publicKey=${publicKey.take(16)}...")
 
         var result: Result<Unit>? = null
+        val scope = CoroutineScope(Dispatchers.IO)
 
-        // Set up timeout
+        // Wait for handshake response in a coroutine FIRST
+        val handshakeDeferred = scope.async {
+            Log.d(TAG, "Starting async handshake wait...")
+            try {
+                repository.waitForHandshakeResponse()
+                    .first { response ->
+                        Log.d(TAG, "=== ASYNC received HandshakeOk: playerId=${response.yourId.take(16)}..., elo=${response.yourElo} ===")
+                        result = Result.success(Unit)
+                        _connectionEvents.emit(ConnectionEvent.HandshakeComplete)
+                        Log.d(TAG, "=== HandshakeComplete event emitted ===")
+                        true
+                    }
+            } catch (e: Exception) {
+                Log.e(TAG, "=== waitForHandshakeResponse ASYNC error: ${e.message} ===")
+                result = Result.failure(e)
+                _connectionEvents.emit(ConnectionEvent.Error(e.message ?: "Handshake failed"))
+            }
+        }
+
+        // Set up timeout (runs on Main)
         withContext(Dispatchers.Main) {
             timeoutJob = CoroutineScope(Dispatchers.Main).launch {
                 delay(HANDSHAKE_TIMEOUT_MS)
                 if (result == null) {
-                    Log.e(TAG, "Handshake timeout")
-                    _connectionEvents.emit(ConnectionEvent.Error("Handshake timeout"))
+                    Log.e(TAG, "Handshake TIMEOUT! cancelling...")
+                    handshakeDeferred.cancel()
                     result = Result.failure(java.util.concurrent.TimeoutException("Handshake timeout"))
+                    _connectionEvents.emit(ConnectionEvent.Error("Handshake timeout"))
+                } else {
+                    Log.d(TAG, "Handshake completed before timeout")
                 }
             }
         }
 
-        try {
-            Log.d(TAG, "Waiting for handshake response...")
-            repository.waitForHandshakeResponse()
-                .first { response ->
-                    Log.d(TAG, "Received handshake response: playerId=${response.yourId.take(32)}...")
-                    Log.d(TAG, "  yourElo: ${response.yourElo}")
-
-                    // Rainstorm server returns simple handshake_ok with player info
-                    _connectionEvents.emit(ConnectionEvent.HandshakeComplete)
-                    result = Result.success(Unit)
-                    true
+        // Wait for async result (this is the blocking part)
+        kotlinx.coroutines.runBlocking {
+            Log.d(TAG, "runBlocking: waiting for handshakeDeferred...")
+            try {
+                handshakeDeferred.await()
+                Log.d(TAG, "runBlocking: handshakeDeferred completed, result=$result")
+            } catch (e: Exception) {
+                Log.e(TAG, "runBlocking: handshakeDeferred failed: ${e.message}")
+                if (result == null) {
+                    result = Result.failure(e)
+                    _connectionEvents.emit(ConnectionEvent.Error(e.message ?: "Handshake failed"))
                 }
-        } catch (e: Exception) {
-            Log.e(TAG, "Handshake error: ${e.message}", e)
-            result = Result.failure(e)
+            }
         }
 
+        scope.cancel()
         cancelTimeout()
         isConnecting = false
 
-        return result ?: Result.failure(IllegalStateException("Handshake cancelled"))
+        val finalResult = result ?: Result.failure(IllegalStateException("Handshake cancelled"))
+        Log.d(TAG, "connect() returning: $finalResult")
+        return finalResult
     }
 
     private fun cancelTimeout() {

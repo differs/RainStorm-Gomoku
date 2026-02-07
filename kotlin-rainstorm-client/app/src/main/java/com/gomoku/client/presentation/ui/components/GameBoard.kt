@@ -33,6 +33,7 @@ fun GameBoard(
     onCellClick: (Point) -> Unit,
     modifier: Modifier = Modifier,
     requireConfirmation: Boolean = true,
+    winningLine: List<Point>? = null,
     theme: com.gomoku.client.presentation.ui.theme.AppTheme = com.gomoku.client.presentation.ui.theme.AppTheme.CLASSIC
 ) {
     var previewPoint by remember { mutableStateOf<Point?>(null) }
@@ -99,11 +100,56 @@ fun GameBoard(
                 drawStarPoints(board.size, floatCellSize, theme)
                 drawStones(board, lastMoves, moveNumbers, floatCellSize, textMeasurer, blackStone, whiteStone, theme)
 
+                winningLine?.let { line ->
+                    Log.d("GameBoard", "WinningLine received: size=${line.size}, points=$line")
+                    if (line.size >= 2) {
+                        drawWinningLine(line, floatCellSize, board)
+                    }
+                }
+
                 previewPoint?.let { point ->
-                    drawPreviewRing(point, floatCellSize, theme)
+                    drawPreviewRing(point, floatCellSize, theme, isBlack = myColor == Stone.BLACK)
                 }
             }
         }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawWinningLine(
+    line: List<Point>,
+    cellSize: Float,
+    board: Board
+) {
+    Log.d("GameBoard", "drawWinningLine called with ${line.size} points")
+    if (line.size < 2) return
+
+    val lineColor = if (board.cells.getOrNull(line.first().y)?.getOrNull(line.first().x) == Stone.BLACK) {
+        Color.White
+    } else {
+        Color.Black
+    }
+
+    val startX = cellSize / 2 + line.first().x * cellSize
+    val startY = cellSize / 2 + line.first().y * cellSize
+    val endX = cellSize / 2 + line.last().x * cellSize
+    val endY = cellSize / 2 + line.last().y * cellSize
+
+    drawLine(
+        color = lineColor,
+        start = Offset(startX, startY),
+        end = Offset(endX, endY),
+        strokeWidth = 6f
+    )
+
+    line.forEach { point ->
+        val centerX = cellSize / 2 + point.x * cellSize
+        val centerY = cellSize / 2 + point.y * cellSize
+        drawCircle(
+            color = lineColor,
+            radius = cellSize / 2 - 1f,
+            center = Offset(centerX, centerY),
+            style = Stroke(width = 4f)
+        )
     }
 }
 
@@ -119,15 +165,20 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
 ) {
     board.cells.forEachIndexed { rowIndex, row ->
         row.forEachIndexed { colIndex, stone ->
+            val point = Point(colIndex, rowIndex)
+            Log.d("GameBoard", "Checking point=($colIndex, $rowIndex), stone=$stone")
+
             if (stone != null && stone != Stone.EMPTY) {
                 val centerX = cellSize / 2 + colIndex * cellSize
                 val centerY = cellSize / 2 + rowIndex * cellSize
-                val point = Point(colIndex, rowIndex)
 
                 val stoneColor = when (stone) {
                     Stone.BLACK -> blackStoneColor
                     Stone.WHITE -> whiteStoneColor
-                    else -> return@forEachIndexed
+                    else -> {
+                        Log.w("GameBoard", "Unknown stone type: $stone")
+                        return@forEachIndexed
+                    }
                 }
 
                 when (theme) {
@@ -193,17 +244,22 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
                         )
                     )
                 }
-
-                val lastTwoMoves = lastMoves.takeLast(2)
-                if (lastTwoMoves.contains(point)) {
-                    drawCircle(
-                        color = PurpleGlow,
-                        radius = cellSize / 2 - 1f,
-                        center = Offset(centerX, centerY),
-                        style = Stroke(width = (cellSize / 2 - 1f) / 6)
-                    )
-                }
             }
+        }
+    }
+
+    lastMoves.takeLast(2).forEach { point ->
+        if (point.x in 0 until board.size && point.y in 0 until board.size &&
+            board.cells[point.y][point.x] != Stone.EMPTY) {
+            val centerX = cellSize / 2 + point.x * cellSize
+            val centerY = cellSize / 2 + point.y * cellSize
+            Log.d("GameBoard", "Drawing glow at point=(${point.x}, ${point.y})")
+            drawCircle(
+                color = PurpleGlow,
+                radius = cellSize / 2 - 1f,
+                center = Offset(centerX, centerY),
+                style = Stroke(width = (cellSize / 2 - 1f) / 6)
+            )
         }
     }
 }
@@ -368,7 +424,8 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStarPoints(size
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPreviewRing(
     point: Point,
     cellSize: Float,
-    theme: com.gomoku.client.presentation.ui.theme.AppTheme
+    theme: com.gomoku.client.presentation.ui.theme.AppTheme,
+    isBlack: Boolean
 ) {
     val centerX = cellSize / 2 + point.x * cellSize
     val centerY = cellSize / 2 + point.y * cellSize
@@ -382,7 +439,13 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPreviewRing(
         com.gomoku.client.presentation.ui.theme.AppTheme.FOREST -> ForestPrimary
         else -> PurpleGlow
     }
-    drawCircle(color = glowColor, radius = radius, center = Offset(centerX, centerY), style = Stroke(width = 4f))
+
+    if (isBlack) {
+        drawCircle(color = glowColor, radius = radius, center = Offset(centerX, centerY))
+        drawCircle(color = Color.Black, radius = radius * 0.3f, center = Offset(centerX, centerY))
+    } else {
+        drawCircle(color = glowColor, radius = radius, center = Offset(centerX, centerY), style = Stroke(width = 4f))
+    }
 }
 
 @Composable

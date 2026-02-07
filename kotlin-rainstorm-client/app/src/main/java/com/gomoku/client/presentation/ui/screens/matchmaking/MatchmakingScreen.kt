@@ -37,6 +37,7 @@ fun MatchmakingScreen(
     val connectionStatus by viewModel.connectionStatus.collectAsState()
     val player by viewModel.player.collectAsState()
     val gameStatus by viewModel.gameStatus.collectAsState()
+    val currentGame by viewModel.currentGame.collectAsState()
     var selectedVariant by remember { mutableStateOf(GameVariant.FREESTYLE) }
     var showPendingGamesDialog by remember { mutableStateOf(false) }
     var pendingGamesList by remember { mutableStateOf<List<PendingGameInfo>>(emptyList()) }
@@ -58,18 +59,12 @@ fun MatchmakingScreen(
         }
     }
 
-    LaunchedEffect(matchmakingState.status) {
-        Log.d(TAG, "matchmakingState.status changed to: ${matchmakingState.status}")
-        if (matchmakingState.status == com.gomoku.client.domain.model.MatchmakingStatus.FOUND) {
+    LaunchedEffect(matchmakingState.status, gameStatus, currentGame) {
+        Log.d(TAG, "Status check: matchmakingState.status=${matchmakingState.status}, gameStatus=$gameStatus, gameNull=${currentGame == null}")
+        if (matchmakingState.status == com.gomoku.client.domain.model.MatchmakingStatus.FOUND &&
+            gameStatus == com.gomoku.client.domain.model.GameStatus.IN_PROGRESS &&
+            currentGame != null) {
             Log.d(TAG, "Match found! Navigating to game screen...")
-            onGameStart()
-        }
-    }
-
-    LaunchedEffect(gameStatus) {
-        Log.d(TAG, "GameStatus changed to: $gameStatus")
-        if (gameStatus == com.gomoku.client.domain.model.GameStatus.IN_PROGRESS) {
-            Log.d(TAG, "Game recovered, navigating to game screen")
             onGameStart()
         }
     }

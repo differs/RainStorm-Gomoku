@@ -18,6 +18,7 @@ import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.components.TurnIndicator
 import com.gomoku.client.presentation.ui.theme.AppTheme
+import kotlinx.coroutines.delay
 import com.gomoku.client.presentation.viewmodel.GameViewModel
 
 @Composable
@@ -37,6 +38,8 @@ fun GameScreen(
     LaunchedEffect(gameStatus) {
         android.util.Log.d("GameScreen", "gameStatus changed to: $gameStatus")
         if (gameStatus == GameStatus.GAME_OVER) {
+            android.util.Log.d("GameScreen", "Game over! Showing final board for 3 seconds before navigating...")
+            delay(3000)
             android.util.Log.d("GameScreen", "Triggering onGameOver()")
             onGameOver()
         }
@@ -129,6 +132,9 @@ fun GameScreen(
                         viewModel.makeMove(point)
                     },
                     requireConfirmation = true,
+                    winningLine = game.winningLine.also {
+                        android.util.Log.d("GameScreen", "Passing winningLine to GameBoard: ${game.winningLine}")
+                    },
                     theme = currentTheme,
                     modifier = Modifier
                         .fillMaxWidth()

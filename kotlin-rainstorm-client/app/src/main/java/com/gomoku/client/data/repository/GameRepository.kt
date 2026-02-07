@@ -20,7 +20,8 @@ private const val TAG = "GameRepository"
 
 @Singleton
 class GameRepository @Inject constructor(
-    private val webSocketClient: GomokuWebSocketClient
+    private val webSocketClient: GomokuWebSocketClient,
+    private val historyRepository: GameHistoryRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>(extraBufferCapacity = 4)
@@ -59,19 +60,32 @@ class GameRepository @Inject constructor(
         // Debug: log all server messages
         webSocketClient.serverMessages
             .onEach { message ->
-                Log.d(TAG, "<<< SERVER MESSAGE: type=${message.type}, payload=$message")
+                Log.d(TAG, "<<< [WS] ALL SERVER MESSAGES: type=${message.type}")
+                if (message.type == "handshake_ok") {
+                    Log.d(TAG, "    This is a handshake_ok message!")
+                }
             }
             .launchIn(scope)
 
         webSocketClient.serverMessages
             .filterIsInstance<HandshakeOk>()
             .onEach { response ->
+                Log.d(TAG, "=== [REPO] Received HandshakeOk from server ===")
+                Log.d(TAG, "  yourId: ${response.yourId.take(16)}...")
+                Log.d(TAG, "  yourElo: ${response.yourElo}")
                 playerId = response.yourId
                 _player.value = Player(
                     id = response.yourId,
                     publicKey = ""
                 )
-                _handshakeOk.tryEmit(response)
+                Log.d(TAG, "  _player.value set, about to emit to flow...")
+                val emitted = _handshakeOk.tryEmit(response)
+                Log.d(TAG, "=== [REPO] HandshakeOk tryEmit result: $emitted ===")
+                if (emitted) {
+                    Log.d(TAG, "  Flow subscribers should now receive this event")
+                } else {
+                    Log.e(TAG, "  FAILED to emit to flow! This might explain the timeout!")
+                }
                 // Request player stats after handshake
                 requestPlayerStats()
             }
@@ -133,17 +147,41 @@ class GameRepository @Inject constructor(
             .filterIsInstance<GameStart>()
             .onEach { start ->
                 Log.d(TAG, "GameStart received: roomId=${start.roomId}")
-                _currentGame.value?.let { current ->
-                    val boardSize = kotlin.math.sqrt(start.board.size.toDouble()).toInt()
-                    val board = Board.fromFlatList(start.board, boardSize)
-                    val myColor = Stone.fromString(start.yourColor)
-                    val nextPlayer = Stone.fromString(start.nextTurn)
+                val current = _currentGame.value
+                val boardSize = kotlin.math.sqrt(start.board.size.toDouble()).toInt()
+                val board = Board.fromFlatList(start.board, boardSize)
+                val myColor = Stone.fromString(start.yourColor)
+                val nextPlayer = Stone.fromString(start.nextTurn)
 
+                if (current != null) {
                     _currentGame.value = current.copy(
                         board = board,
                         myColor = myColor,
                         nextPlayer = nextPlayer
                     )
+                    Log.d(TAG, "GameStart updated existing game: boardSize=$boardSize, myColor=$myColor, nextPlayer=$nextPlayer")
+                } else {
+                    Log.w(TAG, "GameStart received but currentGame is null, creating new game from GameStart")
+                    val opponentId = if (myColor == Stone.BLACK) start.opponentId else start.opponentId
+                    _currentGame.value = GameRoom(
+                        id = start.roomId,
+                        playerBlack = if (myColor == Stone.BLACK) "me" else start.opponentId,
+                        playerWhite = if (myColor == Stone.WHITE) "me" else start.opponentId,
+                        board = board,
+                        nextPlayer = nextPlayer,
+                        moveNumber = 0,
+                        lastMove = null,
+                        rules = GameRules(boardSize = boardSize, variant = GameVariant.FREESTYLE),
+                        myColor = myColor,
+                        opponentId = start.opponentId,
+                        opponentElo = 1000,
+                        opponentRankName = "Opponent",
+                        opponentCountry = null,
+                        moveNumbers = emptyMap(),
+                        lastMovesHistory = emptyList()
+                    )
+                    _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.FOUND)
+                    Log.d(TAG, "Created new game from GameStart: myColor=$myColor, nextPlayer=$nextPlayer")
                 }
                 _gameStatus.value = GameStatus.IN_PROGRESS
             }
@@ -152,16 +190,59 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<YourTurn>()
             .onEach { turn ->
-                Log.d(TAG, "YourTurn: roomId=${turn.roomId}, moveNumber=${turn.moveNumber}")
+                Log.d(TAG, "YourTurn: roomId=${turn.roomId}, moveNumber=${turn.moveNumber}, yourColor=${turn.yourColor}")
                 _currentGame.value?.let { current ->
                     val board = Board.fromFlatList(turn.board, 15)
+                    val nextPlayer = Stone.fromString(turn.yourColor)
+                    val previousBoard = current.board
+                    val newMovePoint = findNewMove(previousBoard, board)
+                    val newMoveNumbers = if (newMovePoint != null) {
+                        current.moveNumbers + (newMovePoint to turn.moveNumber)
+                    } else {
+                        current.moveNumbers
+                    }
+                    val newHistory = if (newMovePoint != null) {
+                        (current.lastMovesHistory + newMovePoint).takeLast(20)
+                    } else {
+                        current.lastMovesHistory
+                    }
+
                     _currentGame.value = current.copy(
                         board = board,
-                        moveNumber = turn.moveNumber
+                        nextPlayer = nextPlayer,
+                        moveNumber = turn.moveNumber,
+                        moveNumbers = newMoveNumbers,
+                        lastMove = newMovePoint,
+                        lastMovesHistory = newHistory
                     )
+                    Log.d(TAG, "YourTurn updated: isMyTurn=${nextPlayer == current.myColor}, newMove=$newMovePoint")
                 }
                 scope.launch {
                     _uiEvents.emit(GameViewModel.UiEvent.YourTurn)
+                }
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<OpponentMoved>()
+            .onEach { moved ->
+                Log.d(TAG, "OpponentMoved: roomId=${moved.roomId}, x=${moved.x}, y=${moved.y}, nextTurn=${moved.nextTurn}")
+                _currentGame.value?.let { current ->
+                    val board = Board.fromFlatList(moved.board, 15)
+                    val nextPlayer = Stone.fromString(moved.nextTurn)
+                    val lastMovePoint = Point(moved.x, moved.y)
+                    val newHistory = (current.lastMovesHistory + lastMovePoint).takeLast(20)
+                    val newMoveNumbers = current.moveNumbers + (lastMovePoint to moved.moveNumber)
+
+                    _currentGame.value = current.copy(
+                        board = board,
+                        nextPlayer = nextPlayer,
+                        moveNumber = moved.moveNumber,
+                        lastMove = lastMovePoint,
+                        lastMovesHistory = newHistory,
+                        moveNumbers = newMoveNumbers
+                    )
+                    Log.d(TAG, "OpponentMoved updated: isMyTurn=${nextPlayer == current.myColor}")
                 }
             }
             .launchIn(scope)
@@ -292,29 +373,41 @@ class GameRepository @Inject constructor(
                     else -> GameOutcome.LOSE
                 }
 
+                val currentGame = _currentGame.value
                 val finalBoard = Board.fromFlatList(over.finalBoard, 15)
-                val eloChanges = Pair(
-                    over.newEloWhite - (_player.value?.elo ?: 0),
-                    over.newEloBlack - (_player.value?.elo ?: 0)
-                )
+                val winningLine = calculateWinningLine(finalBoard, over.winner)
+                Log.d(TAG, "Winning line calculated: winner=$over.winner, winningLine=$winningLine")
 
+                val myOldElo = _player.value?.elo ?: 1000
                 val myNewElo = when {
-                    _currentGame.value?.myColor == Stone.BLACK -> over.newEloBlack
-                    _currentGame.value?.myColor == Stone.WHITE -> over.newEloWhite
-                    else -> _player.value?.elo
+                    currentGame?.myColor == Stone.BLACK -> over.newEloBlack
+                    currentGame?.myColor == Stone.WHITE -> over.newEloWhite
+                    else -> myOldElo
                 }
-                myNewElo?.let { newElo ->
+                val eloChange = myNewElo - myOldElo
+
+                myNewElo.let { newElo ->
                     _player.value = _player.value?.copy(elo = newElo)
                     Log.d(TAG, "Updated player ELO to $newElo after game")
                 }
 
-                _currentGame.value = _currentGame.value?.copy(
+                _currentGame.value = currentGame?.copy(
                     board = finalBoard,
                     outcome = playerOutcome,
-                    finalEloChanges = eloChanges,
+                    finalEloChanges = Pair(eloChange, eloChange),
                     adBonusUsed = false,
-                    adBonusMultiplier = 1.0
+                    adBonusMultiplier = 1.0,
+                    winningLine = winningLine
                 )
+                Log.d(TAG, "GameRoom updated with winningLine=${_currentGame.value?.winningLine}")
+
+                currentGame?.let { game ->
+                    scope.launch {
+                        historyRepository.addGameResult(game, playerOutcome, eloChange)
+                        Log.d(TAG, "Game history saved: outcome=$playerOutcome, eloChange=$eloChange")
+                    }
+                }
+
                 Log.d(TAG, "Setting gameStatus to GAME_OVER")
                 _gameStatus.value = GameStatus.GAME_OVER
             }
@@ -529,5 +622,82 @@ class GameRepository @Inject constructor(
 
     fun reconnect(gameId: String) {
         webSocketClient.sendMessage(ClientMessage.Reconnect(gameId = gameId))
+    }
+
+    fun updateLocalGameAfterMove(
+        board: Board,
+        moveNumber: Int,
+        lastMove: Point?,
+        lastMovesHistory: List<Point>,
+        moveNumbers: Map<Point, Int>,
+        nextPlayer: Stone
+    ) {
+        _currentGame.value?.let { current ->
+            _currentGame.value = current.copy(
+                board = board,
+                moveNumber = moveNumber,
+                lastMove = lastMove,
+                lastMovesHistory = lastMovesHistory,
+                moveNumbers = moveNumbers,
+                nextPlayer = nextPlayer
+            )
+        }
+    }
+
+    private fun findNewMove(previousBoard: Board, newBoard: Board): Point? {
+        val size = previousBoard.size
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                if (previousBoard.cells[y][x] == Stone.EMPTY &&
+                    newBoard.cells[y][x] != Stone.EMPTY) {
+                    return Point(x, y)
+                }
+            }
+        }
+        return null
+    }
+
+    private fun calculateWinningLine(board: Board, winner: String): List<Point>? {
+        if (winner == "draw") return null
+
+        val winningStone = if (winner == "black") Stone.BLACK else Stone.WHITE
+        val size = board.size
+        val directions = listOf(
+            Pair(1, 0),   // 水平
+            Pair(0, 1),   // 垂直
+            Pair(1, 1),   // 对角线 \
+            Pair(1, -1)   // 对角线 /
+        )
+
+        for (y in 0 until size) {
+            for (x in 0 until size) {
+                if (board.cells[y][x] != winningStone) continue
+
+                for ((dx, dy) in directions) {
+                    val line = mutableListOf(Point(x, y))
+
+                    var nx = x + dx
+                    var ny = y + dy
+                    while (nx in 0 until size && ny in 0 until size && board.cells[ny][nx] == winningStone) {
+                        line.add(Point(nx, ny))
+                        nx += dx
+                        ny += dy
+                    }
+
+                    nx = x - dx
+                    ny = y - dy
+                    while (nx in 0 until size && ny in 0 until size && board.cells[ny][nx] == winningStone) {
+                        line.add(0, Point(nx, ny))
+                        nx -= dx
+                        ny -= dy
+                    }
+
+                    if (line.size >= 5) {
+                        return line.take(5)
+                    }
+                }
+            }
+        }
+        return null
     }
 }

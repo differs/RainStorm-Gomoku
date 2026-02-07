@@ -1,6 +1,7 @@
 package com.gomoku.client.presentation.ui.screens.game
 
 import android.app.Activity
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -49,16 +50,19 @@ fun LocalGameScreen(
     var showRewardedAdDialog by remember { mutableStateOf(false) }
     var rewardedAdAction by remember { mutableStateOf<RewardedAdAction?>(null) }
 
+    LaunchedEffect(localGameState.isGameOver) {
+        if (localGameState.isGameOver) {
+            android.util.Log.d("LocalGameScreen", "Game over! Waiting 3 seconds before showing result...")
+            delay(3000)
+            android.util.Log.d("LocalGameScreen", "3 seconds elapsed, triggering onGameOver()")
+            onGameOver()
+        }
+    }
+
     LaunchedEffect(Unit) {
         uiEvents.collect { event ->
             when (event) {
                 is GameViewModel.UiEvent.GameResigned -> { showResignDialog = false }
-                is GameViewModel.UiEvent.GameWon,
-                is GameViewModel.UiEvent.GameLost,
-                is GameViewModel.UiEvent.GameDraw -> {
-                    showPauseDialog = false
-                    onGameOver()
-                }
                 else -> {}
             }
         }
@@ -170,6 +174,7 @@ fun LocalGameScreen(
                         viewModel.makeLocalMove(point)
                     },
                     requireConfirmation = true,
+                    winningLine = localGameState.winningLine,
                     theme = currentTheme,
                     modifier = Modifier.fillMaxSize()
                 )

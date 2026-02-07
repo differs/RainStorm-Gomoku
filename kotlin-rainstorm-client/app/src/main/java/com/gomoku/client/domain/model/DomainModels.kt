@@ -39,7 +39,8 @@ data class GameRoom(
     val adBonusUsed: Boolean = false,
     val adBonusMultiplier: Double = 1.0,
     val moveNumbers: Map<Point, Int> = emptyMap(),
-    val lastMovesHistory: List<Point> = emptyList()
+    val lastMovesHistory: List<Point> = emptyList(),
+    val winningLine: List<Point>? = null
 ) {
     val isMyTurn: Boolean get() = nextPlayer == myColor
     val isGameOver: Boolean get() = outcome != null

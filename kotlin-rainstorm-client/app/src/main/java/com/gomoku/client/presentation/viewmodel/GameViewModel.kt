@@ -8,8 +8,12 @@ import com.gomoku.client.crypto.ConnectionManager
 import com.gomoku.client.crypto.CryptoService
 import com.gomoku.client.crypto.KeyPairResult
 import com.gomoku.client.data.preferences.PreferencesManager
+import com.gomoku.client.data.repository.GameHistoryRepository
 import com.gomoku.client.data.repository.GameRepository
 import com.gomoku.client.domain.model.*
+import com.gomoku.client.domain.model.GameOutcome
+import com.gomoku.client.domain.model.GameRoom
+import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.domain.usecase.*
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
@@ -31,6 +35,7 @@ class GameViewModel @Inject constructor(
     private val getConnectionStateUseCase: GetConnectionStateUseCase,
     private val clearGameUseCase: ClearGameUseCase,
     private val repository: GameRepository,
+    private val historyRepository: GameHistoryRepository,
     private val cryptoService: CryptoService,
     private val connectionManager: ConnectionManager,
     private val preferencesManager: PreferencesManager,
@@ -46,6 +51,7 @@ class GameViewModel @Inject constructor(
     val matchmakingState: StateFlow<MatchmakingState> = getMatchmakingStateUseCase()
     val player: StateFlow<Player?> = getPlayerUseCase()
     val connectionState: StateFlow<ConnectionState> = getConnectionStateUseCase()
+    val gameHistory: StateFlow<List<GameHistoryItem>> = historyRepository.gameHistory
 
     private val _uiEvents = MutableSharedFlow<UiEvent>()
     val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
@@ -698,6 +704,28 @@ class GameViewModel @Inject constructor(
         data object Generating : KeyGenerationState()
         data class Success(val publicKey: String) : KeyGenerationState()
         data class Error(val message: String) : KeyGenerationState()
+    }
+
+    fun saveGameToHistory(
+        gameRoom: GameRoom,
+        outcome: GameOutcome,
+        eloChange: Int?
+    ) {
+        viewModelScope.launch {
+            historyRepository.addGameResult(gameRoom, outcome, eloChange)
+        }
+    }
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            historyRepository.clearHistory()
+        }
+    }
+
+    fun deleteHistoryItem(id: String) {
+        viewModelScope.launch {
+            historyRepository.deleteItem(id)
+        }
     }
 }
 

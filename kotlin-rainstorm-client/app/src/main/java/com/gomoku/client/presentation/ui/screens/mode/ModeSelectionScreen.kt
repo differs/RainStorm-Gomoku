@@ -8,6 +8,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -34,6 +36,7 @@ fun ModeSelectionScreen(
     onPlayLocal: () -> Unit,
     onPlayOnline: () -> Unit,
     onAccountSettings: () -> Unit,
+    onViewHistory: () -> Unit,
     viewModel: GameViewModel = hiltViewModel()
 ) {
     var showAIDifficultyDialog by remember { mutableStateOf(false) }
@@ -76,7 +79,8 @@ fun ModeSelectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -136,6 +140,16 @@ fun ModeSelectionScreen(
                 onClick = onAccountSettings,
                 isSecondary = true
             )
+
+            ModeCard(
+                icon = Icons.Default.History,
+                title = stringResource(R.string.game_history),
+                description = stringResource(R.string.history_description),
+                onClick = onViewHistory,
+                isSecondary = true
+            )
+
+            Spacer(modifier = Modifier.height(16.dp))
         }
     }
 

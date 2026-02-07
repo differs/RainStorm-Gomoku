@@ -371,4 +371,29 @@
     <string name="gomoku_rainstorm">Gomoku: RainStorm</string>
     <string name="generate_key_description">Generate a new Ed25519 identity key to play online. Your key will be protected by biometric authentication.</string>
     <string name="export_keys_description">Export keys to backup (requires unlock). Keys are AES-256 encrypted.</string>
+
+    <!-- History -->
+    <string name="game_history">Game History</string>
+    <string name="history_description">View your past games</string>
+    <string name="search_history">Search games...</string>
+    <string name="clear_history">Clear History</string>
+    <string name="clear_history_confirm">Are you sure you want to clear all game history?</string>
+    <string name="no_history">No game history yet</string>
+    <string name="history_count">Showing %1$d of %2$d games</string>
+    <string name="all_modes">All Modes</string>
+    <string name="local_pvp_history">Local PvP</string>
+    <string name="vs_ai">vs AI</string>
+    <string name="all">All</string>
+    <string name="win">Win</string>
+    <string name="lose">Lose</string>
+    <string name="color">Color</string>
+    <string name="variant">Variant</string>
+    <string name="history_delete">Delete</string>
+    <string name="clear">Clear</string>
+    <string name="elo_change">ELO Change</string>
+    <string name="game_review">Game Review</string>
+    <string name="result">Result</string>
+    <string name="board_preview_hint">Board preview (zooming supported)</string>
+    <string name="zoom_in">Zoom In</string>
+    <string name="zoom_out">Zoom Out</string>
 </resources>
