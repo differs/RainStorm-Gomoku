@@ -401,7 +401,9 @@ impl Bot {
     async fn reconnect(&mut self) -> Result<()> {
         info!("Attempting to reconnect...");
         self.ws.reconnect().await.context("Failed to reconnect")?;
-        info!("Reconnected, resuming quick match...");
+        info!("Performing handshake after reconnect...");
+        self.perform_handshake().await?;
+        info!("Reconnected and authenticated, resuming quick match...");
         self.state = BotState::Idle;
         if self.quick_match {
             self.request_quick_match().await?;
