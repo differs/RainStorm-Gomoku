@@ -116,19 +116,13 @@ fun GameOverScreen(
             } ?: emptyList()
 
             val (eloText, canShowAd, currentMultiplier) = game?.let { g ->
-                val currentElo = player?.elo ?: 0
-                g.finalEloChanges?.let { (whiteChange, blackChange) ->
-                    val change = if (g.myColor == Stone.BLACK) blackChange else whiteChange
-                    val (displayChange, newElo, canShow) = if (g.adBonusUsed) {
-                        Triple(change, currentElo, false)
-                    } else {
-                        val bonusChange = (change * g.adBonusMultiplier).toInt()
-                        val sign = if (bonusChange >= 0) "+" else ""
-                        val calculatedNewElo = currentElo + bonusChange
-                        Triple(bonusChange, calculatedNewElo, change != 0 && g.outcome != GameOutcome.DRAW)
-                    }
+                // finalEloChanges 格式: (oldElo, newElo)
+                g.finalEloChanges?.let { (oldElo, newElo) ->
+                    val displayChange = newElo - oldElo
                     val sign = if (displayChange >= 0) "+" else ""
-                    val text = "$sign$displayChange $currentElo → $newElo"
+                    val text = "$sign$displayChange $oldElo → $newElo"
+                    // 只在有 ELO 变化且不是平局时才显示 "Watch Ad" 按钮
+                    val canShow = displayChange != 0 && g.outcome != GameOutcome.DRAW && !g.adBonusUsed
                     Triple(text, canShow, g.adBonusMultiplier)
                 } ?: Triple(null, false, 1.0)
             } ?: Triple(null, false, 1.0)
