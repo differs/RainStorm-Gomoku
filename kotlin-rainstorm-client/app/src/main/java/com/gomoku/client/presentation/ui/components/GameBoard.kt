@@ -5,7 +5,9 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.material3.Text
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
@@ -111,6 +113,60 @@ fun GameBoard(
                     drawPreviewRing(point, floatCellSize, theme, isBlack = myColor == Stone.BLACK)
                 }
             }
+
+            // Emoji overlay for CAT and DOG themes
+            if (theme == com.gomoku.client.presentation.ui.theme.AppTheme.CAT || theme == com.gomoku.client.presentation.ui.theme.AppTheme.DOG) {
+                EmojiStonesOverlay(
+                    board = board,
+                    theme = theme,
+                    cellSize = cellSize
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmojiStonesOverlay(
+    board: Board,
+    theme: com.gomoku.client.presentation.ui.theme.AppTheme,
+    cellSize: androidx.compose.ui.unit.Dp
+) {
+    Box(modifier = Modifier.fillMaxSize()) {
+        board.cells.forEachIndexed { rowIndex, row ->
+            row.forEachIndexed { colIndex, stone ->
+                if (stone != null && stone != Stone.EMPTY) {
+                    val emoji = when (theme) {
+                        com.gomoku.client.presentation.ui.theme.AppTheme.CAT -> {
+                            // 黑猫用🐈‍⬛ (black cat)，白猫用😸 (smiling cat face)
+                            if (stone == Stone.BLACK) "🐈‍⬛" else "😸"
+                        }
+                        com.gomoku.client.presentation.ui.theme.AppTheme.DOG -> {
+                            // 黑狗用🐕 (dog)，白狗用🐩 (poodle)
+                            if (stone == Stone.BLACK) "🐕" else "🐩"
+                        }
+                        else -> ""
+                    }
+
+                    if (emoji.isNotEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .offset(
+                                    x = cellSize * colIndex,
+                                    y = cellSize * rowIndex
+                                )
+                                .size(cellSize)
+                                .background(Color.Transparent),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = emoji,
+                                fontSize = (cellSize.value * 0.7).sp
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
@@ -182,18 +238,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
                 }
 
                 when (theme) {
-                    com.gomoku.client.presentation.ui.theme.AppTheme.CAT -> drawCatHead(
-                        centerX = centerX,
-                        centerY = centerY,
-                        radius = cellSize / 2 - 1f,
-                        isBlack = stone == Stone.BLACK
-                    )
-                    com.gomoku.client.presentation.ui.theme.AppTheme.DOG -> drawDogHead(
-                        centerX = centerX,
-                        centerY = centerY,
-                        radius = cellSize / 2 - 1f,
-                        isBlack = stone == Stone.BLACK
-                    )
+                    com.gomoku.client.presentation.ui.theme.AppTheme.CAT,
+                    com.gomoku.client.presentation.ui.theme.AppTheme.DOG -> {
+                        // Skip - rendered as emoji overlay
+                    }
                     else -> {
                         if (stone == Stone.WHITE) {
                             // 白子：先绘制深色描边，再绘制白色填充
