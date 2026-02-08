@@ -534,11 +534,29 @@ class GameRepository @Inject constructor(
 
 
                 // ========== 最终输赢 ==========
+                val finalBoard = Board.fromFlatList(over.finalBoard, 15)
+                
+                // 计算胜利的连线
+                val winningLine = if (playerOutcome == GameOutcome.DRAW) {
+                    null
+                } else {
+                    val winnerColor = when {
+                        isIWin -> myColor
+                        isOpponentWin -> opponentColor
+                        else -> null
+                    }
+                    if (winnerColor != null) {
+                        findWinningLine(finalBoard, winnerColor)
+                    } else {
+                        null
+                    }
+                }
+                
                 _currentGame.value = currentGame.copy(
-                    board = Board.fromFlatList(over.finalBoard, 15),
+                    board = finalBoard,
                     outcome = playerOutcome,
                     finalEloChanges = Pair(myOldElo, myNewElo),
-                    winningLine = null
+                    winningLine = winningLine
                 )
                 _player.value = _player.value?.copy(elo = myNewElo)
 
@@ -830,4 +848,58 @@ class GameRepository @Inject constructor(
         }
         return null
     }
-}
+
+    /**
+     * 在棋盘上检测赢家的连线（5个子）
+     * @param board 最终的棋盘
+     * @param winnerColor 赢家的颜色
+     * @return 胜利连线上的5个点，如果没有找到则返回null
+     */
+    private fun findWinningLine(board: Board, winnerColor: Stone): List<Point>? {
+        val directions = listOf(
+            Pair(0, 1),    // 垂直
+            Pair(1, 0),    // 水平
+            Pair(1, 1),    // 对角线 /
+            Pair(1, -1)    // 对角线 \
+        )
+
+        // 遍历棋盘上的所有位置
+        for (y in 0 until board.size) {
+            for (x in 0 until board.size) {
+                if (board.getStone(Point(x, y)) != winnerColor) continue
+
+                // 对于每个该颜色的子，检查四个方向
+                for ((dx, dy) in directions) {
+                    val line = mutableListOf(Point(x, y))
+                    
+                    // 向前方向检查
+                    var cx = x + dx
+                    var cy = y + dy
+                    while (cx in 0 until board.size && cy in 0 until board.size &&
+                           board.getStone(Point(cx, cy)) == winnerColor) {
+                        line.add(Point(cx, cy))
+                        cx += dx
+                        cy += dy
+                    }
+                    
+                    // 向后方向检查
+                    cx = x - dx
+                    cy = y - dy
+                    while (cx in 0 until board.size && cy in 0 until board.size &&
+                           board.getStone(Point(cx, cy)) == winnerColor) {
+                        line.add(Point(cx, cy))
+                        cx -= dx
+                        cy -= dy
+                    }
+                    
+                    // 如果找到5个或以上连续的子，返回前5个
+                    if (line.size >= 5) {
+                        return line.sortedWith(compareBy({ it.y }, { it.x })).take(5)
+                    }
+                }
+            }
+        }
+        
+        return null
+    }
+

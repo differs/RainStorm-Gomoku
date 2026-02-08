@@ -29,6 +29,7 @@ import com.gomoku.client.presentation.ui.theme.Error
 import com.gomoku.client.presentation.ui.theme.Success
 import com.gomoku.client.presentation.ui.theme.Warning
 import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.ui.components.GameBoard
 
 private const val TAG = "GameOverScreen"
 
@@ -271,7 +272,75 @@ fun GameOverScreen(
 
             Spacer(modifier = Modifier.height(24.dp))
 
-            Card(
+            // 显示最终棋盘和胜利连线
+            when (gameMode) {
+                GameMode.ONLINE -> {
+                    game?.let { gameData ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(300.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            GameBoard(
+                                board = gameData.board,
+                                myColor = gameData.myColor,
+                                nextPlayer = gameData.nextPlayer,
+                                moveNumbers = gameData.moveNumbers,
+                                lastMovesHistory = gameData.lastMovesHistory,
+                                winningLine = gameData.winningLine,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+                GameMode.LOCAL_PVP, GameMode.LOCAL_AI -> {
+                    Card(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(300.dp),
+                        colors = CardDefaults.cardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                    ) {
+                        GameBoard(
+                            board = localGameState.board,
+                            myColor = localGameState.selectedColor ?: Stone.BLACK,
+                            nextPlayer = localGameState.currentPlayer,
+                            moveNumbers = localGameState.moveNumbers,
+                            lastMovesHistory = localGameState.lastMovesHistory,
+                            winningLine = localGameState.winningLine,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    }
+                }
+                GameMode.SPECTATOR -> {
+                    game?.let { gameData ->
+                        Card(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(300.dp),
+                            colors = CardDefaults.cardColors(
+                                containerColor = MaterialTheme.colorScheme.surfaceVariant
+                            )
+                        ) {
+                            GameBoard(
+                                board = gameData.board,
+                                myColor = gameData.myColor,
+                                nextPlayer = gameData.nextPlayer,
+                                moveNumbers = gameData.moveNumbers,
+                                lastMovesHistory = gameData.lastMovesHistory,
+                                winningLine = gameData.winningLine,
+                                modifier = Modifier.fillMaxSize()
+                            )
+                        }
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(24.dp))
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
