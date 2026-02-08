@@ -34,8 +34,7 @@ class MainActivity : BiometricActivity() {
         // Enable immersive mode
         enableImmersiveMode()
         
-        // Initialize Ad Manager
-        AdManager.initialize(this)
+        // Load rewarded ad (AdManager already initialized in GomokuApplication)
         AdManager.loadRewardedAd(this)
         
         setContent {

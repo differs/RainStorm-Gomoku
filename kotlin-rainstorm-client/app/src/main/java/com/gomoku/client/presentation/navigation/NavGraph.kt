@@ -1,21 +1,10 @@
 package com.gomoku.client.presentation.navigation
 
 import android.util.Log
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.ui.Alignment
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import com.gomoku.client.R
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.presentation.ui.screens.game.GameScreen
 import com.gomoku.client.presentation.ui.screens.game.GameOverScreen
@@ -29,8 +18,6 @@ import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
 import com.gomoku.client.presentation.ui.screens.profile.AboutScreen
 import com.gomoku.client.presentation.ui.screens.spectator.SpectatorScreen
 import com.gomoku.client.presentation.viewmodel.GameViewModel
-import kotlinx.coroutines.delay
-import kotlin.random.Random
 
 @Composable
 fun NavGraph(
@@ -39,18 +26,8 @@ fun NavGraph(
 ) {
     NavHost(
         navController = navController,
-        startDestination = Screen.Splash.route
+        startDestination = Screen.ModeSelection.route
     ) {
-        composable(Screen.Splash.route) {
-            SplashScreen(
-                onSplashComplete = {
-                    navController.navigate(Screen.ModeSelection.route) {
-                        popUpTo(Screen.Splash.route) { inclusive = true }
-                    }
-                }
-            )
-        }
-
         composable(Screen.ModeSelection.route) {
             ModeSelectionScreen(
                 onPlayVsAI = { selectedDifficulty ->
@@ -221,44 +198,5 @@ fun NavGraph(
                 }
             )
         }
-    }
-}
-
-@Composable
-private fun SplashScreen(
-    onSplashComplete: () -> Unit
-) {
-    val splashImages = listOf(
-        R.drawable.splash_warm_cream_pos0,
-        R.drawable.splash_warm_cream_pos_30,
-        R.drawable.splash_warm_cream_pos_60,
-        R.drawable.splash_warm_cream_pos_80,
-        R.drawable.splash_warm_cream_pos_100,
-        R.drawable.splash_soft_gray_pos0,
-        R.drawable.splash_soft_gray_pos_30,
-        R.drawable.splash_soft_gray_pos_60,
-        R.drawable.splash_soft_gray_pos_80,
-        R.drawable.splash_soft_gray_pos_100
-    )
-
-    val randomImage = splashImages[Random.nextInt(splashImages.size)]
-
-    LaunchedEffect(Unit) {
-        delay(800)
-        onSplashComplete()
-    }
-
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(Color.White),
-        contentAlignment = Alignment.Center
-    ) {
-        Image(
-            painter = painterResource(id = randomImage),
-            contentDescription = "Splash",
-            modifier = Modifier.fillMaxSize(),
-            contentScale = ContentScale.Crop
-        )
     }
 }

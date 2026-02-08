@@ -47,15 +47,6 @@ class SplashActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Log.d(TAG, "SplashActivity onCreate")
 
-        // Preload ads in background (non-blocking)
-        Thread {
-            try {
-                AdManager.loadAppOpenAd(this@SplashActivity)
-            } catch (e: Exception) {
-                Log.e(TAG, "Failed to load app open ad: ${e.message}")
-            }
-        }.start()
-
         setContent {
             GomokuClientTheme {
                 val randomImage = splashImages[Random.nextInt(splashImages.size)]
@@ -63,7 +54,24 @@ class SplashActivity : ComponentActivity() {
                     splashImage = randomImage,
                     onSplashFinished = {
                         Log.d(TAG, "onSplashFinished called")
-                        navigateToMain()
+                        // Try to show app open ad, otherwise proceed to main
+                        if (AdManager.isAppOpenAdReady()) {
+                            Log.d(TAG, "Showing app open ad")
+                            AdManager.showAppOpenAd(
+                                activity = this@SplashActivity,
+                                onAdDismissed = {
+                                    Log.d(TAG, "App open ad dismissed, navigating to main")
+                                    navigateToMain()
+                                },
+                                onAdFailed = {
+                                    Log.d(TAG, "App open ad failed to show, navigating to main")
+                                    navigateToMain()
+                                }
+                            )
+                        } else {
+                            Log.d(TAG, "App open ad not ready, navigating to main")
+                            navigateToMain()
+                        }
                     }
                 )
             }
