@@ -363,7 +363,7 @@ fun StoneMarker(
                 else -> return@Canvas
             }
             if (color == Stone.WHITE) {
-                val goldBorderColor = Color(0xFFFFD700)
+                val goldBorderColor = GoldColor
                 val borderWidth = 3f
                 val outerRadius = radius
                 val innerRadius = radius - borderWidth
@@ -402,9 +402,9 @@ fun TurnIndicator(
     val timerColor by animateColorAsState(
         targetValue = when {
             timeRemaining == null -> textColor
-            timeRemaining > 30f -> Color(0xFF4CAF50) // Green
-            timeRemaining > 10f -> Color(0xFFFFC107) // Yellow/Amber
-            else -> Color(0xFFF44336) // Red
+            timeRemaining > 30f -> Success
+            timeRemaining > 10f -> Warning
+            else -> Error
         },
         animationSpec = tween(durationMillis = 300),
         label = "timerColor"
