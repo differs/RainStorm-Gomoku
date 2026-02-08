@@ -143,6 +143,7 @@ val StoneBlack = Color(0xFF1E1E1E)
 val StoneWhite = Color(0xFFF5F5F5)
 val LastMoveHighlight = Color(0xFF4CAF50)
 val WinningLine = Color(0xFFFFD700)
+val GoldColor = Color(0xFFFFD700)  // 金色
 val PurpleGlow = Color(0xFF9C27B0)
 
 // ============ 主题级棋子颜色定义 (新增，确保对比度) ============

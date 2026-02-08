@@ -26,6 +26,7 @@ import com.gomoku.client.ads.BannerAdView
 import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.theme.AppTheme
+import com.gomoku.client.presentation.ui.theme.GoldColor
 import com.gomoku.client.presentation.viewmodel.GameViewModel
 
 enum class RewardedAdAction {
@@ -566,7 +567,7 @@ private fun LocalTurnIndicator(
                 Canvas(modifier = Modifier.size(16.dp)) {
                     val radius = size.minDimension / 2 - 1f
                     if (isWhite) {
-                        val borderColor = androidx.compose.ui.graphics.Color(0xFFFFD700)
+                        val borderColor = GoldColor
                         drawCircle(color = borderColor, radius = radius)
                         drawCircle(color = playerColor, radius = radius - 2f)
                     } else {
