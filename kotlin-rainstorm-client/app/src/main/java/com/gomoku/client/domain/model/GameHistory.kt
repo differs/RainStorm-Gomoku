@@ -12,6 +12,7 @@ data class GameHistoryItem(
     val variant: String,
     val myColor: String,
     val opponentId: String?,
+    val opponentName: String = "Unknown",
     val outcome: String,
     val moveCount: Int,
     val myElo: Int,

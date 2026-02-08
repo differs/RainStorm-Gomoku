@@ -331,6 +331,24 @@ private fun HistoryCard(
                 )
             }
 
+            Spacer(modifier = Modifier.height(4.dp))
+
+            Text(
+                text = "${stringResource(R.string.opponent)}: ${item.opponentName}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            if (item.opponentElo != null) {
+                Text(
+                    text = "ELO: ${item.myElo} vs ${item.opponentElo}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             item.eloChange?.let { change ->
                 Spacer(modifier = Modifier.height(4.dp))
                 Text(

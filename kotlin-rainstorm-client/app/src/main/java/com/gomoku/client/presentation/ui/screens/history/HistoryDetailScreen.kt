@@ -149,7 +149,23 @@ fun HistoryDetailScreen(
                         text = "${stringResource(R.string.moves)}: ${historyItem.moveCount}",
                         style = MaterialTheme.typography.bodyMedium
                     )
+
+                    Spacer(modifier = Modifier.height(8.dp))
+
+                    Text(
+                        text = "${stringResource(R.string.opponent)}: ${historyItem.opponentName}",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                    
+                    if (historyItem.opponentElo != null) {
+                        Text(
+                            text = "ELO: ${historyItem.myElo} vs ${historyItem.opponentElo}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+
                     historyItem.eloChange?.let { change ->
+                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
                             text = "${stringResource(R.string.elo_change)}: ${if (change >= 0) "+" else ""}$change",
                             style = MaterialTheme.typography.bodyMedium,
