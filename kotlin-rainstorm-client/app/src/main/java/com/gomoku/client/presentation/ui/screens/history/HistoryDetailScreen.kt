@@ -1,29 +1,12 @@
 package com.gomoku.client.presentation.ui.screens.history
 
 import android.util.Log
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.aspectRatio
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
@@ -76,132 +59,136 @@ fun HistoryDetailScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState()),
-            horizontalAlignment = Alignment.CenterHorizontally
+                .padding(paddingValues),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(16.dp)
         ) {
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                colors = CardDefaults.cardColors(
-                    containerColor = MaterialTheme.colorScheme.surfaceVariant
-                )
-            ) {
-                Column(
-                    modifier = Modifier.padding(16.dp)
+            item {
+                Card(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant
+                    )
                 ) {
-                    Text(
-                        text = historyItem.formattedTime,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = historyItem.gameMode,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    val outcomeColor = when {
-                        historyItem.isWin -> Success
-                        historyItem.isLose -> Error
-                        else -> Warning
-                    }
-                    val outcomeText = when {
-                        historyItem.isWin -> stringResource(R.string.win)
-                        historyItem.isLose -> stringResource(R.string.lose)
-                        else -> stringResource(R.string.draw)
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically
+                    Column(
+                        modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            text = "${stringResource(R.string.result)}: ",
-                            style = MaterialTheme.typography.bodyMedium
+                            text = historyItem.formattedTime,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Surface(
-                            color = outcomeColor,
-                            shape = MaterialTheme.shapes.small
+                        Text(
+                            text = historyItem.gameMode,
+                            style = MaterialTheme.typography.titleMedium
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        val outcomeColor = when {
+                            historyItem.isWin -> Success
+                            historyItem.isLose -> Error
+                            else -> Warning
+                        }
+                        val outcomeText = when {
+                            historyItem.isWin -> stringResource(R.string.win)
+                            historyItem.isLose -> stringResource(R.string.lose)
+                            else -> stringResource(R.string.draw)
+                        }
+
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
                             Text(
-                                text = outcomeText,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onPrimary
+                                text = "${stringResource(R.string.result)}: ",
+                                style = MaterialTheme.typography.bodyMedium
                             )
+                            Surface(
+                                color = outcomeColor,
+                                shape = MaterialTheme.shapes.small
+                            ) {
+                                Text(
+                                    text = outcomeText,
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
                         }
-                    }
 
-                    Text(
-                        text = "${stringResource(R.string.variant)}: ${historyItem.variant}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = "${stringResource(R.string.color)}: ${historyItem.myColor}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    Text(
-                        text = "${stringResource(R.string.moves)}: ${historyItem.moveCount}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Text(
-                        text = "${stringResource(R.string.opponent)}: ${historyItem.opponentName}",
-                        style = MaterialTheme.typography.bodyMedium
-                    )
-                    
-                    if (historyItem.opponentElo != null) {
                         Text(
-                            text = "ELO: ${historyItem.myElo} vs ${historyItem.opponentElo}",
+                            text = "${stringResource(R.string.variant)}: ${historyItem.variant}",
                             style = MaterialTheme.typography.bodyMedium
                         )
-                    }
-
-                    historyItem.eloChange?.let { change ->
-                        Spacer(modifier = Modifier.height(4.dp))
                         Text(
-                            text = "${stringResource(R.string.elo_change)}: ${if (change >= 0) "+" else ""}$change",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = if (change >= 0) Success else Error
+                            text = "${stringResource(R.string.color)}: ${historyItem.myColor}",
+                            style = MaterialTheme.typography.bodyMedium
                         )
+                        Text(
+                            text = "${stringResource(R.string.moves)}: ${historyItem.moveCount}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Text(
+                            text = "${stringResource(R.string.opponent)}: ${historyItem.opponentName}",
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+
+                        if (historyItem.opponentElo != null) {
+                            Text(
+                                text = "ELO: ${historyItem.myElo} vs ${historyItem.opponentElo}",
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+
+                        historyItem.eloChange?.let { change ->
+                            Spacer(modifier = Modifier.height(4.dp))
+                            Text(
+                                text = "${stringResource(R.string.elo_change)}: ${if (change >= 0) "+" else ""}$change",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = if (change >= 0) Success else Error
+                            )
+                        }
                     }
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .aspectRatio(1f)
+                ) {
+                    GameBoard(
+                        board = board,
+                        lastMoves = emptyList(),
+                        moveNumbers = emptyMap(),
+                        myColor = Stone.BLACK,
+                        isMyTurn = false,
+                        onCellClick = {},
+                        winningLine = historyItem.winningLine.map { (x, y) -> Point(x, y) }.takeIf { it.isNotEmpty() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+            }
 
-            Card(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp)
-                    .aspectRatio(1f)
-            ) {
-                // Use GameBoard component with winning line support
-                GameBoard(
-                    board = board,
-                    lastMoves = emptyList(),
-                    moveNumbers = emptyMap(),
-                    myColor = Stone.BLACK,
-                    isMyTurn = false,
-                    onCellClick = {},
-                    winningLine = historyItem.winningLine.map { (x, y) -> Point(x, y) }.takeIf { it.isNotEmpty() },
-                    modifier = Modifier.fillMaxSize()
+            item {
+                Text(
+                    text = stringResource(R.string.board_preview_hint),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
 
-            Text(
-                text = stringResource(R.string.board_preview_hint),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(16.dp)
-            )
+            item {
+                Spacer(modifier = Modifier.height(8.dp))
+            }
         }
     }
 }

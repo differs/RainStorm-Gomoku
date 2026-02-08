@@ -3,6 +3,8 @@ package com.gomoku.client.presentation.ui.screens.matchmaking
 import android.util.Log
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
@@ -98,65 +100,46 @@ fun MatchmakingScreen(
             )
         }
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            when (matchmakingState.status) {
-                com.gomoku.client.domain.model.MatchmakingStatus.IDLE -> {
-                    MatchmakingIdleContent(
-                        selectedVariant = selectedVariant,
-                        onVariantSelected = { selectedVariant = it },
-                        connectionStatus = connectionStatus,
-                        player = player,
-                        onFindOpponent = { viewModel.requestMatch(selectedVariant) },
-                        onRefreshStats = { viewModel.refreshPlayerStats() }
-                    )
-                }
+        when (matchmakingState.status) {
+            com.gomoku.client.domain.model.MatchmakingStatus.IDLE,
+            com.gomoku.client.domain.model.MatchmakingStatus.CANCELLED -> {
+                MatchmakingIdleContent(
+                    selectedVariant = selectedVariant,
+                    onVariantSelected = { selectedVariant = it },
+                    connectionStatus = connectionStatus,
+                    player = player,
+                    onFindOpponent = { viewModel.requestMatch(selectedVariant) },
+                    onRefreshStats = { viewModel.refreshPlayerStats() },
+                    onListPendingGames = { viewModel.listPendingGames() },
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
 
-                com.gomoku.client.domain.model.MatchmakingStatus.SEARCHING -> {
-                    MatchmakingSearchingContent(
-                        selectedVariant = selectedVariant,
-                        connectionStatus = connectionStatus,
-                        onCancel = {
-                            viewModel.cancelMatch()
-                            onCancel()
-                        }
-                    )
-                }
+            com.gomoku.client.domain.model.MatchmakingStatus.SEARCHING -> {
+                MatchmakingSearchingContent(
+                    selectedVariant = selectedVariant,
+                    connectionStatus = connectionStatus,
+                    onCancel = {
+                        viewModel.cancelMatch()
+                        onCancel()
+                    },
+                    modifier = Modifier.padding(paddingValues)
+                )
+            }
 
-                com.gomoku.client.domain.model.MatchmakingStatus.FOUND -> {
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator()
-                        Text(
-                            text = stringResource(R.string.starting_game),
-                            modifier = Modifier.padding(top = 80.dp)
-                        )
-                    }
-                }
-
-                com.gomoku.client.domain.model.MatchmakingStatus.CANCELLED -> {
-                    MatchmakingIdleContent(
-                        selectedVariant = selectedVariant,
-                        onVariantSelected = { selectedVariant = it },
-                        connectionStatus = connectionStatus,
-                        player = player,
-                        onFindOpponent = { viewModel.requestMatch(selectedVariant) },
-                        onRefreshStats = { viewModel.refreshPlayerStats() }
-                    )
+            com.gomoku.client.domain.model.MatchmakingStatus.FOUND -> {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(paddingValues),
+                    contentAlignment = Alignment.Center
+                ) {
+                    CircularProgressIndicator()
                 }
             }
         }
     }
 
-    // 显示待处理游戏对话框
     if (showPendingGamesDialog) {
         PendingGamesDialog(
             games = pendingGamesList,
@@ -181,74 +164,144 @@ private fun MatchmakingIdleContent(
     player: com.gomoku.client.domain.model.Player?,
     onFindOpponent: () -> Unit,
     onRefreshStats: () -> Unit,
-    viewModel: GameViewModel = hiltViewModel()
+    onListPendingGames: () -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        contentPadding = PaddingValues(16.dp)
     ) {
-        ConnectionStatusCard(connectionStatus = connectionStatus)
+        item {
+            ConnectionStatusCard(connectionStatus = connectionStatus)
+        }
 
         if (player != null) {
-            PlayerInfoCard(
-                playerId = player.id.take(16) + "...",
-                elo = player.elo,
-                wins = player.wins,
-                losses = player.losses,
-                draws = player.draws,
-                streak = player.streak,
-                maxStreak = player.maxStreak,
-                rankName = player.rankName,
-                country = player.country,
-                onRefresh = onRefreshStats
-            )
-        }
-
-        VariantSelector(
-            selectedVariant = selectedVariant,
-            onVariantSelected = onVariantSelected
-        )
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // 列出进行中游戏按钮
-        TextButton(
-            onClick = {
-                Log.d(TAG, "列出进行中游戏 clicked")
-                viewModel.listPendingGames()
-            },
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Icon(
-                imageVector = Icons.Default.SportsEsports,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.unfinished_games))
-        }
-
-        Button(
-            onClick = {
-                Log.d(TAG, "Find Opponent clicked, connectionStatus=$connectionStatus")
-                onFindOpponent()
-            },
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(56.dp),
-            enabled = connectionStatus != ConnectionStatus.CONNECTING
-        ) {
-            if (connectionStatus == ConnectionStatus.CONNECTING) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(24.dp),
-                    color = MaterialTheme.colorScheme.onPrimary
+            item {
+                PlayerInfoCard(
+                    playerId = player.id.take(16) + "...",
+                    elo = player.elo,
+                    wins = player.wins,
+                    losses = player.losses,
+                    draws = player.draws,
+                    streak = player.streak,
+                    maxStreak = player.maxStreak,
+                    rankName = player.rankName,
+                    country = player.country,
+                    onRefresh = onRefreshStats
                 )
-                Spacer(modifier = Modifier.width(12.dp))
-                Text(stringResource(R.string.connecting_server))
-            } else {
-                Icon(Icons.Default.Search, contentDescription = null)
+            }
+        }
+
+        item {
+            VariantSelector(
+                selectedVariant = selectedVariant,
+                onVariantSelected = onVariantSelected
+            )
+        }
+
+        item {
+            Card(
+                onClick = onListPendingGames,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.Center
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.SportsEsports,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.unfinished_games))
+                }
+            }
+        }
+
+        item {
+            Button(
+                onClick = onFindOpponent,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(56.dp),
+                enabled = connectionStatus != ConnectionStatus.CONNECTING
+            ) {
+                if (connectionStatus == ConnectionStatus.CONNECTING) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(24.dp),
+                        color = MaterialTheme.colorScheme.onPrimary
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Text(stringResource(R.string.connecting_server))
+                } else {
+                    Icon(Icons.Default.Search, contentDescription = null)
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.find_opponent))
+                }
+            }
+        }
+
+        item {
+            Spacer(modifier = Modifier.height(8.dp))
+        }
+    }
+}
+
+@Composable
+private fun MatchmakingSearchingContent(
+    selectedVariant: GameVariant,
+    connectionStatus: ConnectionStatus,
+    onCancel: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.spacedBy(16.dp),
+        contentPadding = PaddingValues(16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        item {
+            Spacer(modifier = Modifier.height(32.dp))
+        }
+
+        item {
+            SearchingAnimation()
+        }
+
+        item {
+            Text(
+                text = stringResource(R.string.searching_opponent),
+                style = MaterialTheme.typography.titleLarge
+            )
+        }
+
+        item {
+            Text(
+                text = stringResource(R.string.game_mode_format, selectedVariant.name),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+
+        item {
+            ConnectionStatusCard(connectionStatus = connectionStatus)
+        }
+
+        item {
+            Button(
+                onClick = onCancel,
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = MaterialTheme.colorScheme.error
+                )
+            ) {
+                Icon(Icons.Default.Close, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.find_opponent))
+                Text(stringResource(R.string.cancel_search))
             }
         }
     }
@@ -460,45 +513,40 @@ private fun VariantSelector(
     selectedVariant: GameVariant,
     onVariantSelected: (GameVariant) -> Unit
 ) {
-    Column {
-        Text(
-            text = stringResource(R.string.variant_select),
-            style = MaterialTheme.typography.titleMedium,
-            modifier = Modifier.padding(bottom = 12.dp)
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            GameVariant.entries.forEach { variant ->
-                FilterChip(
-                    selected = selectedVariant == variant,
-                    onClick = { onVariantSelected(variant) },
-                    label = { Text(variant.name) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-        }
-
-        Spacer(modifier = Modifier.height(12.dp))
-
-        Card(
-            modifier = Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(
-                containerColor = MaterialTheme.colorScheme.surfaceVariant
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = stringResource(R.string.variant_select),
+                style = MaterialTheme.typography.titleMedium
             )
-        ) {
-            Column(modifier = Modifier.padding(12.dp)) {
-                val description = when (selectedVariant) {
-                    GameVariant.FREESTYLE -> "Black and white can place stones anywhere. First to get 5 in a row wins."
-                    GameVariant.RENJU -> "Black has opening restrictions. White has advantage. Classic Renju rules."
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                GameVariant.entries.forEach { variant ->
+                    FilterChip(
+                        selected = selectedVariant == variant,
+                        onClick = { onVariantSelected(variant) },
+                        label = { Text(variant.name) },
+                        modifier = Modifier.weight(1f)
+                    )
                 }
-                Text(
-                    text = description,
-                    style = MaterialTheme.typography.bodyMedium
-                )
             }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            val description = when (selectedVariant) {
+                GameVariant.FREESTYLE -> "Black and white can place stones anywhere. First to get 5 in a row wins."
+                GameVariant.RENJU -> "Black has opening restrictions. White has advantage. Classic Renju rules."
+            }
+            Text(
+                text = description,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
         }
     }
 }
@@ -642,44 +690,6 @@ private fun PendingGameItem(
                     color = MaterialTheme.colorScheme.error
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun MatchmakingSearchingContent(
-    selectedVariant: GameVariant,
-    connectionStatus: ConnectionStatus,
-    onCancel: () -> Unit
-) {
-    Column(
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(16.dp)
-    ) {
-        SearchingAnimation()
-
-        Text(
-            text = stringResource(R.string.searching_opponent),
-            style = MaterialTheme.typography.titleMedium
-        )
-
-        Text(
-            text = stringResource(R.string.game_mode_format, selectedVariant.name),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        ConnectionStatusCard(connectionStatus = connectionStatus)
-
-        Button(
-            onClick = onCancel,
-            colors = ButtonDefaults.buttonColors(
-                containerColor = MaterialTheme.colorScheme.error
-            )
-        ) {
-            Icon(Icons.Default.Close, contentDescription = null)
-            Spacer(modifier = Modifier.width(8.dp))
-            Text(stringResource(R.string.cancel_search))
         }
     }
 }

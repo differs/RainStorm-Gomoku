@@ -370,6 +370,7 @@
     <string name="game_history">Game History</string>
     <string name="history_description">View your past games</string>
     <string name="search_history">Search games...</string>
+    <string name="result_filter">Result Filter</string>
     <string name="clear_history">Clear History</string>
     <string name="clear_history_confirm">Are you sure you want to clear all game history?</string>
     <string name="no_history">No game history yet</string>

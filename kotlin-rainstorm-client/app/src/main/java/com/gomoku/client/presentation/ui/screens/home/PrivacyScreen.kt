@@ -2,6 +2,8 @@ package com.gomoku.client.presentation.ui.screens.home
 
 import android.content.res.Configuration
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
@@ -19,8 +21,6 @@ import com.gomoku.client.R
 fun PrivacyScreen(
     onBack: () -> Unit
 ) {
-    val scrollState = rememberScrollState()
-
     Scaffold(
         topBar = {
             TopAppBar(
@@ -41,84 +41,122 @@ fun PrivacyScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
-                .padding(16.dp)
-                .verticalScroll(scrollState),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+                .padding(paddingValues),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            contentPadding = PaddingValues(16.dp)
         ) {
-            Text(
-                text = stringResource(R.string.privacy_title),
-                style = MaterialTheme.typography.headlineSmall,
-                fontWeight = FontWeight.Bold
-            )
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        Text(
+                            text = stringResource(R.string.privacy_title),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
 
-            Text(
-                text = stringResource(R.string.privacy_last_updated, "2024-01-01"),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
+                        Spacer(modifier = Modifier.height(8.dp))
 
-            SectionTitle(stringResource(R.string.privacy_intro_title))
-            Text(
-                text = stringResource(R.string.privacy_intro_content),
-                style = MaterialTheme.typography.bodyMedium
-            )
+                        Text(
+                            text = stringResource(R.string.privacy_last_updated, "2024-01-01"),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
 
-            SectionTitle(stringResource(R.string.privacy_data_title))
-            BulletPoint(stringResource(R.string.privacy_data_1))
-            BulletPoint(stringResource(R.string.privacy_data_2))
-            BulletPoint(stringResource(R.string.privacy_data_3))
+            item {
+                PrivacySection(
+                    title = stringResource(R.string.privacy_intro_title),
+                    content = stringResource(R.string.privacy_intro_content)
+                )
+            }
 
-            SectionTitle(stringResource(R.string.privacy_crypto_title))
-            Text(
-                text = stringResource(R.string.privacy_crypto_content),
-                style = MaterialTheme.typography.bodyMedium
-            )
+            item {
+                PrivacySection(
+                    title = stringResource(R.string.privacy_data_title),
+                    bullets = listOf(
+                        stringResource(R.string.privacy_data_1),
+                        stringResource(R.string.privacy_data_2),
+                        stringResource(R.string.privacy_data_3)
+                    )
+                )
+            }
 
-            SectionTitle(stringResource(R.string.privacy_third_party_title))
-            Text(
-                text = stringResource(R.string.privacy_third_party_content),
-                style = MaterialTheme.typography.bodyMedium
-            )
+            item {
+                PrivacySection(
+                    title = stringResource(R.string.privacy_crypto_title),
+                    content = stringResource(R.string.privacy_crypto_content)
+                )
+            }
 
-            SectionTitle(stringResource(R.string.privacy_contact_title))
-            Text(
-                text = stringResource(R.string.privacy_contact_content),
-                style = MaterialTheme.typography.bodyMedium
-            )
+            item {
+                PrivacySection(
+                    title = stringResource(R.string.privacy_third_party_title),
+                    content = stringResource(R.string.privacy_third_party_content)
+                )
+            }
 
-            Spacer(modifier = Modifier.height(32.dp))
+            item {
+                PrivacySection(
+                    title = stringResource(R.string.privacy_contact_title),
+                    content = stringResource(R.string.privacy_contact_content)
+                )
+            }
+
+            item {
+                Spacer(modifier = Modifier.height(16.dp))
+            }
         }
     }
 }
 
 @Composable
-private fun SectionTitle(text: String) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.titleMedium,
-        fontWeight = FontWeight.SemiBold,
-        color = MaterialTheme.colorScheme.primary
-    )
-}
+private fun PrivacySection(
+    title: String,
+    content: String? = null,
+    bullets: List<String>? = null
+) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.primary
+            )
 
-@Composable
-private fun BulletPoint(text: String) {
-    Row(
-        modifier = Modifier.padding(start = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp)
-    ) {
-        Text(
-            text = "•",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.primary
-        )
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium
-        )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            if (content != null) {
+                Text(
+                    text = content,
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+
+            if (bullets != null) {
+                bullets.forEach { bullet ->
+                    Row(
+                        modifier = Modifier.padding(start = 8.dp, top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text(
+                            text = "•",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                        Text(
+                            text = bullet,
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
     }
 }

@@ -96,120 +96,133 @@ fun HistoryScreen(
             )
         }
     ) { paddingValues ->
-        Column(
+        LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(paddingValues)
+                .padding(paddingValues),
+            contentPadding = PaddingValues(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            OutlinedTextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(16.dp),
-                placeholder = { Text(stringResource(R.string.search_history)) },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-                trailingIcon = {
-                    if (searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { searchQuery = "" }) {
-                            Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear))
+            item {
+                Card(modifier = Modifier.fillMaxWidth()) {
+                    Column(modifier = Modifier.padding(16.dp)) {
+                        OutlinedTextField(
+                            value = searchQuery,
+                            onValueChange = { searchQuery = it },
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text(stringResource(R.string.search_history)) },
+                            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                            trailingIcon = {
+                                if (searchQuery.isNotEmpty()) {
+                                    IconButton(onClick = { searchQuery = "" }) {
+                                        Icon(Icons.Default.Clear, contentDescription = stringResource(R.string.clear))
+                                    }
+                                }
+                            },
+                            singleLine = true
+                        )
+
+                        Spacer(modifier = Modifier.height(12.dp))
+
+                        Text(
+                            text = stringResource(R.string.result_filter),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = outcomeFilter == GameHistoryFilter.ALL,
+                                onClick = { outcomeFilter = GameHistoryFilter.ALL },
+                                label = { Text(stringResource(R.string.all)) }
+                            )
+                            FilterChip(
+                                selected = outcomeFilter == GameHistoryFilter.WINS,
+                                onClick = { outcomeFilter = GameHistoryFilter.WINS },
+                                label = { Text(stringResource(R.string.wins)) }
+                            )
+                            FilterChip(
+                                selected = outcomeFilter == GameHistoryFilter.LOSSES,
+                                onClick = { outcomeFilter = GameHistoryFilter.LOSSES },
+                                label = { Text(stringResource(R.string.losses)) }
+                            )
+                            FilterChip(
+                                selected = outcomeFilter == GameHistoryFilter.DRAWS,
+                                onClick = { outcomeFilter = GameHistoryFilter.DRAWS },
+                                label = { Text(stringResource(R.string.draws)) }
+                            )
+                        }
+
+                        Spacer(modifier = Modifier.height(8.dp))
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            FilterChip(
+                                selected = modeFilter == GameHistoryModeFilter.ALL,
+                                onClick = { modeFilter = GameHistoryModeFilter.ALL },
+                                label = { Text(stringResource(R.string.all)) }
+                            )
+                            FilterChip(
+                                selected = modeFilter == GameHistoryModeFilter.ONLINE,
+                                onClick = { modeFilter = GameHistoryModeFilter.ONLINE },
+                                label = { Text(stringResource(R.string.online)) }
+                            )
+                            FilterChip(
+                                selected = modeFilter == GameHistoryModeFilter.LOCAL_PVP,
+                                onClick = { modeFilter = GameHistoryModeFilter.LOCAL_PVP },
+                                label = { Text(stringResource(R.string.local_pvp_history)) }
+                            )
+                            FilterChip(
+                                selected = modeFilter == GameHistoryModeFilter.LOCAL_AI,
+                                onClick = { modeFilter = GameHistoryModeFilter.LOCAL_AI },
+                                label = { Text(stringResource(R.string.vs_ai)) }
+                            )
                         }
                     }
-                },
-                singleLine = true
-            )
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = outcomeFilter == GameHistoryFilter.ALL,
-                    onClick = { outcomeFilter = GameHistoryFilter.ALL },
-                    label = { Text(stringResource(R.string.all)) }
-                )
-                FilterChip(
-                    selected = outcomeFilter == GameHistoryFilter.WINS,
-                    onClick = { outcomeFilter = GameHistoryFilter.WINS },
-                    label = { Text(stringResource(R.string.wins)) }
-                )
-                FilterChip(
-                    selected = outcomeFilter == GameHistoryFilter.LOSSES,
-                    onClick = { outcomeFilter = GameHistoryFilter.LOSSES },
-                    label = { Text(stringResource(R.string.losses)) }
-                )
-                FilterChip(
-                    selected = outcomeFilter == GameHistoryFilter.DRAWS,
-                    onClick = { outcomeFilter = GameHistoryFilter.DRAWS },
-                    label = { Text(stringResource(R.string.draws)) }
-                )
+                }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp)
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FilterChip(
-                    selected = modeFilter == GameHistoryModeFilter.ALL,
-                    onClick = { modeFilter = GameHistoryModeFilter.ALL },
-                    label = { Text(stringResource(R.string.all)) }
-                )
-                FilterChip(
-                    selected = modeFilter == GameHistoryModeFilter.ONLINE,
-                    onClick = { modeFilter = GameHistoryModeFilter.ONLINE },
-                    label = { Text(stringResource(R.string.online)) }
-                )
-                FilterChip(
-                    selected = modeFilter == GameHistoryModeFilter.LOCAL_PVP,
-                    onClick = { modeFilter = GameHistoryModeFilter.LOCAL_PVP },
-                    label = { Text(stringResource(R.string.local_pvp_history)) }
-                )
-                FilterChip(
-                    selected = modeFilter == GameHistoryModeFilter.LOCAL_AI,
-                    onClick = { modeFilter = GameHistoryModeFilter.LOCAL_AI },
-                    label = { Text(stringResource(R.string.vs_ai)) }
+            item {
+                Text(
+                    text = stringResource(R.string.history_count, filteredHistory.size, history.size),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Text(
-                text = stringResource(R.string.history_count, filteredHistory.size, history.size),
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
 
             if (filteredHistory.isEmpty()) {
-                Box(
-                    modifier = Modifier.fillMaxSize(),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = stringResource(R.string.no_history),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                item {
+                    Card(
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(32.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = stringResource(R.string.no_history),
+                                style = MaterialTheme.typography.bodyLarge,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
                 }
             } else {
-                LazyColumn(
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = PaddingValues(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    items(filteredHistory, key = { it.id }) { item ->
-                        HistoryCard(
-                            item = item,
-                            onClick = { onGameDetail(item) },
-                            onDelete = { viewModel.deleteHistoryItem(item.id) }
-                        )
-                    }
+                items(filteredHistory, key = { it.id }) { item ->
+                    HistoryCard(
+                        item = item,
+                        onClick = { onGameDetail(item) },
+                        onDelete = { viewModel.deleteHistoryItem(item.id) }
+                    )
                 }
             }
         }
