@@ -1,10 +1,8 @@
 package com.gomoku.client.presentation.ui.screens.profile
 
+import android.util.Log
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
@@ -15,6 +13,8 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
+import com.gomoku.client.domain.model.ConnectionStatus
+import com.gomoku.client.domain.model.Player
 import com.gomoku.client.presentation.viewmodel.GameViewModel
 
 @Composable
@@ -26,6 +26,22 @@ fun ProfileScreen(
     val player = viewModel.player.collectAsState().value
     val nickname = viewModel.userNickname.collectAsState().value
     val nicknameEnabled = viewModel.nicknameEnabled.collectAsState().value
+    val connectionStatus = viewModel.connectionStatus.collectAsState().value
+
+    var isConnecting by remember { mutableStateOf(false) }
+
+    LaunchedEffect(Unit) {
+        if (connectionStatus != ConnectionStatus.READY) {
+            Log.d("ProfileScreen", "Not connected, auto-connecting...")
+            isConnecting = true
+            val result = viewModel.ensureConnected()
+            isConnecting = false
+            if (result.isSuccess) {
+                Log.d("ProfileScreen", "Connected, refreshing player stats...")
+                viewModel.refreshPlayerStats()
+            }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -44,17 +60,27 @@ fun ProfileScreen(
             )
         }
     ) { paddingValues ->
-        if (player == null) {
+        if (isConnecting || player == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(paddingValues),
                 contentAlignment = Alignment.Center
             ) {
-                CircularProgressIndicator()
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(16.dp)
+                ) {
+                    CircularProgressIndicator()
+                    Text(
+                        text = if (isConnecting) "连接中..." else "加载中...",
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
             }
         } else {
             val p = player!!
+
             LazyColumn(
                 modifier = Modifier
                     .fillMaxSize()
@@ -209,8 +235,7 @@ fun ProfileScreen(
                                 )
                                 Text(
                                     text = stringResource(R.string.streak_wins, p.maxStreak),
-                                    style = MaterialTheme.typography.titleLarge,
-                                    color = MaterialTheme.colorScheme.primary
+                                    style = MaterialTheme.typography.titleLarge
                                 )
                             }
                         }

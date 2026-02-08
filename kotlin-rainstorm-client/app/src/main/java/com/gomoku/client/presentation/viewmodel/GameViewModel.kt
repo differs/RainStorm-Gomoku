@@ -734,6 +734,10 @@ class GameViewModel @Inject constructor(
         }
     }
 
+    suspend fun ensureConnected(): Result<Unit> {
+        return connectionManager.ensureReady()
+    }
+
     fun refreshPlayerStats() {
         repository.requestPlayerStats()
     }
