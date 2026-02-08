@@ -196,25 +196,37 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
                     )
                     else -> {
                         if (stone == Stone.WHITE) {
-                            val goldBorderColor = Color(0xFFFFD700)
-                            val borderWidth = 3f
-                            val outerRadius = cellSize / 2 - 1f
-                            val innerRadius = outerRadius - borderWidth
+                            // 白子：先绘制深色描边，再绘制白色填充
+                            val radius = cellSize / 2 - 1f
+                            val borderWidth = 2f
+                            
+                            // 绘制深灰色描边
                             drawCircle(
-                                color = goldBorderColor,
-                                radius = outerRadius,
+                                color = Color(0xFF333333),
+                                radius = radius,
                                 center = Offset(centerX, centerY)
                             )
+                            
+                            // 绘制白色填充（内圆）
                             drawCircle(
                                 color = stoneColor,
-                                radius = innerRadius,
+                                radius = radius - borderWidth,
                                 center = Offset(centerX, centerY)
                             )
                         } else {
+                            // 绘制黑子：填充 + 描边
+                            val radius = cellSize / 2 - 1f
                             drawCircle(
                                 color = stoneColor,
-                                radius = cellSize / 2 - 1f,
+                                radius = radius,
                                 center = Offset(centerX, centerY)
+                            )
+                            // 添加描边增强清晰度
+                            drawCircle(
+                                color = Color(0xFF333333),  // 深灰色描边
+                                radius = radius,
+                                center = Offset(centerX, centerY),
+                                style = Stroke(width = 1.5f)
                             )
                         }
                     }

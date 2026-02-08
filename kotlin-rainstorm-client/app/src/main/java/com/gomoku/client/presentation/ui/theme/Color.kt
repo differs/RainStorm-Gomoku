@@ -184,6 +184,63 @@ val LastMoveHighlight = Color(0xFF4CAF50)
 val WinningLine = Color(0xFFFFD700)
 val PurpleGlow = Color(0xFF9C27B0)
 
+// ============ 主题级棋子颜色定义 (新增，确保对比度) ============
+// 经典主题棋子
+val ClassicStoneBlackNew = Color(0xFF000000)  // 纯黑
+val ClassicStoneWhiteNew = Color(0xFFFFFFFF)  // 纯白
+
+// 霓虹主题棋子 (暗色背景，需要高对比)
+val NeonStoneBlackNew = Color(0xFF000000)     // 纯黑
+val NeonStoneWhiteNew = Color(0xFFFFFFFF)     // 纯白
+
+// 热带主题棋子 (极亮背景，白子需要纯白或深色)
+val TropicalStoneBlackNew = Color(0xFF000000) // 纯黑
+val TropicalStoneWhiteNew = Color(0xFFFFFFFF) // 纯白加描边
+
+// 星空主题棋子 (暗色)
+val SpaceStoneBlackNew = Color(0xFF000000)
+val SpaceStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 糖果主题棋子
+val CandyStoneBlackNew = Color(0xFF000000)
+val CandyStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 森林主题棋子
+val ForestStoneBlackNew = Color(0xFF000000)
+val ForestStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 落日主题棋子
+val SunsetStoneBlackNew = Color(0xFF000000)
+val SunsetStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 海洋主题棋子 (青色背景，白子需要纯白)
+val OceanStoneBlackNew = Color(0xFF000000)
+val OceanStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 樱花主题棋子 (粉色背景，白子需要纯白)
+val SakuraStoneBlackNew = Color(0xFF000000)
+val SakuraStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 黑白主题棋子
+val MonoStoneBlackNew = Color(0xFF000000)
+val MonoStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 猫猫主题棋子
+val CatStoneBlackNew = Color(0xFF000000)
+val CatStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 狗狗主题棋子
+val DogStoneBlackNew = Color(0xFF000000)
+val DogStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 双鱼主题棋子
+val PiscesStoneBlackNew = Color(0xFF000000)
+val PiscesStoneWhiteNew = Color(0xFFFFFFFF)
+
+// 玻璃主题棋子 (青色背景，白子需要纯白)
+val GlassStoneBlackNew = Color(0xFF000000)
+val GlassStoneWhiteNew = Color(0xFFFFFFFF)
+
 val DarkPrimary = Color(0xFF90CAF9)
 val DarkPrimaryDark = Color(0xFF42A5F5)
 val DarkBackground = Color(0xFF121212)

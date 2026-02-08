@@ -435,19 +435,19 @@ fun getBoardLineColor(theme: AppTheme): Color {
 // 获取棋子颜色
 fun getStoneColors(theme: AppTheme): Pair<Color, Color> {
     return when (theme) {
-        AppTheme.CLASSIC -> Pair(ClassicStoneBlack, ClassicStoneWhite)
-        AppTheme.NEON -> Pair(NeonStoneBlack, NeonStoneWhite)
-        AppTheme.TROPICAL -> Pair(TropicalStoneBlack, TropicalStoneWhite)
-        AppTheme.SPACE -> Pair(SpaceStoneBlack, SpaceStoneWhite)
-        AppTheme.CANDY -> Pair(CandyStoneBlack, CandyStoneWhite)
-        AppTheme.FOREST -> Pair(ForestStoneBlack, ForestStoneWhite)
-        AppTheme.SUNSET -> Pair(SunsetStoneBlack, SunsetStoneWhite)
-        AppTheme.OCEAN -> Pair(OceanStoneBlack, OceanStoneWhite)
-        AppTheme.SAKURA -> Pair(SakuraStoneBlack, SakuraStoneWhite)
-        AppTheme.MONOCHROME -> Pair(MonoStoneBlack, MonoStoneWhite)
-        AppTheme.CAT -> Pair(CatStoneBlack, CatStoneWhite)
-        AppTheme.DOG -> Pair(DogStoneBlack, DogStoneWhite)
-        AppTheme.PISCES -> Pair(PiscesStoneBlack, PiscesStoneWhite)
-        AppTheme.GLASS -> Pair(GlassStoneBlack, GlassStoneWhite)
+        AppTheme.CLASSIC -> Pair(ClassicStoneBlackNew, ClassicStoneWhiteNew)
+        AppTheme.NEON -> Pair(NeonStoneBlackNew, NeonStoneWhiteNew)
+        AppTheme.TROPICAL -> Pair(TropicalStoneBlackNew, TropicalStoneWhiteNew)
+        AppTheme.SPACE -> Pair(SpaceStoneBlackNew, SpaceStoneWhiteNew)
+        AppTheme.CANDY -> Pair(CandyStoneBlackNew, CandyStoneWhiteNew)
+        AppTheme.FOREST -> Pair(ForestStoneBlackNew, ForestStoneWhiteNew)
+        AppTheme.SUNSET -> Pair(SunsetStoneBlackNew, SunsetStoneWhiteNew)
+        AppTheme.OCEAN -> Pair(OceanStoneBlackNew, OceanStoneWhiteNew)
+        AppTheme.SAKURA -> Pair(SakuraStoneBlackNew, SakuraStoneWhiteNew)
+        AppTheme.MONOCHROME -> Pair(MonoStoneBlackNew, MonoStoneWhiteNew)
+        AppTheme.CAT -> Pair(CatStoneBlackNew, CatStoneWhiteNew)
+        AppTheme.DOG -> Pair(DogStoneBlackNew, DogStoneWhiteNew)
+        AppTheme.PISCES -> Pair(PiscesStoneBlackNew, PiscesStoneWhiteNew)
+        AppTheme.GLASS -> Pair(GlassStoneBlackNew, GlassStoneWhiteNew)
     }
 }
