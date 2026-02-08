@@ -51,6 +51,12 @@ class GameRepository @Inject constructor(
     private val _isMyTurnTimer = MutableStateFlow(false)
     val isMyTurnTimer: StateFlow<Boolean> = _isMyTurnTimer.asStateFlow()
 
+    private val _nicknameEnabled = MutableStateFlow(false)
+    val nicknameEnabled: StateFlow<Boolean> = _nicknameEnabled.asStateFlow()
+
+    private val _userNickname = MutableStateFlow("")
+    val userNickname: StateFlow<String> = _userNickname.asStateFlow()
+
     private var timerJob: Job? = null
 
     private val _handshakeOk = MutableSharedFlow<HandshakeOk>(extraBufferCapacity = 1)
@@ -84,8 +90,11 @@ class GameRepository @Inject constructor(
                 playerId = response.yourId
                 _player.value = Player(
                     id = response.yourId,
-                    publicKey = ""
+                    publicKey = "",
+                    nickname = response.yourNickname
                 )
+                _userNickname.value = response.yourNickname ?: ""
+                _nicknameEnabled.value = response.nicknameEnabled
                 Log.d(TAG, "  _player.value set, about to emit to flow...")
                 val emitted = _handshakeOk.tryEmit(response)
                 Log.d(TAG, "=== [REPO] HandshakeOk tryEmit result: $emitted ===")
@@ -96,6 +105,28 @@ class GameRepository @Inject constructor(
                 }
                 // Request player stats after handshake
                 requestPlayerStats()
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<NicknameEnabled>()
+            .onEach { response ->
+                Log.d(TAG, "NicknameEnabled: success=${response.success}, message=${response.message}")
+                if (response.success) {
+                    _nicknameEnabled.value = true
+                }
+            }
+            .launchIn(scope)
+
+        webSocketClient.serverMessages
+            .filterIsInstance<NicknameSet>()
+            .onEach { response ->
+                Log.d(TAG, "NicknameSet: success=${response.success}, nickname=${response.nickname}, message=${response.message}")
+                if (response.success) {
+                    response.nickname?.let { nickname ->
+                        _userNickname.value = nickname
+                    }
+                }
             }
             .launchIn(scope)
 
@@ -957,6 +988,14 @@ class GameRepository @Inject constructor(
         }
         
         return null
+    }
+
+    fun setNickname(nickname: String, signature: String) {
+        webSocketClient.sendMessage(ClientMessage.SetNickname(nickname = nickname, signature = signature))
+    }
+
+    fun enableNickname() {
+        webSocketClient.sendMessage(ClientMessage.EnableNickname)
     }
 }
 

@@ -20,12 +20,17 @@ class PreferencesManager @Inject constructor(
 ) {
     companion object {
         private val KEY_THEME = stringPreferencesKey("app_theme")
+        private val KEY_USER_NICKNAME = stringPreferencesKey("user_nickname")
         private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
         private val DEFAULT_THEME = AppTheme.CLASSIC.name
     }
 
     val serverUrl: Flow<String> = context.dataStore.data.map {
         DEFAULT_SERVER_URL
+    }
+
+    val userNickname: Flow<String> = context.dataStore.data.map { preferences ->
+        preferences[KEY_USER_NICKNAME] ?: ""
     }
 
     val appTheme: Flow<AppTheme> = context.dataStore.data.map { preferences ->
@@ -39,6 +44,12 @@ class PreferencesManager @Inject constructor(
     suspend fun setAppTheme(theme: AppTheme) {
         context.dataStore.edit { preferences ->
             preferences[KEY_THEME] = theme.name
+        }
+    }
+
+    suspend fun setUserNickname(nickname: String) {
+        context.dataStore.edit { preferences ->
+            preferences[KEY_USER_NICKNAME] = nickname
         }
     }
 }

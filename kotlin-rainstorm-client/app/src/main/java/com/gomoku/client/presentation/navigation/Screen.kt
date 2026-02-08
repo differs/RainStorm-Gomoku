@@ -16,4 +16,5 @@ sealed class Screen(val route: String) {
     data object Matchmaking : Screen("matchmaking")
     data object GameOver : Screen("game_over")
     data object Spectator : Screen("spectator")
+    data object NicknameSettings : Screen("nickname_settings")
 }

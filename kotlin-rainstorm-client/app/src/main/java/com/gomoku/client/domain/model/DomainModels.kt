@@ -3,6 +3,7 @@ package com.gomoku.client.domain.model
 data class Player(
     val id: String,
     val publicKey: String,
+    val nickname: String? = null,
     val elo: Int = 1000,
     val wins: Int = 0,
     val losses: Int = 0,

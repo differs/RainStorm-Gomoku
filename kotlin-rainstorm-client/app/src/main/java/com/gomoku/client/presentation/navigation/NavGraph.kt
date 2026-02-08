@@ -12,6 +12,7 @@ import com.gomoku.client.presentation.ui.screens.game.LocalGameScreen
 import com.gomoku.client.presentation.ui.screens.history.HistoryDetailScreen
 import com.gomoku.client.presentation.ui.screens.history.HistoryScreen
 import com.gomoku.client.presentation.ui.screens.home.AccountSettingsScreen
+import com.gomoku.client.presentation.ui.screens.home.NicknameSettingsScreen
 import com.gomoku.client.presentation.ui.screens.home.PrivacyScreen
 import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
 import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
@@ -120,6 +121,14 @@ fun NavGraph(
         composable(Screen.About.route) {
             AboutScreen(
                 onNavigateBack = {
+                    navController.popBackStack()
+                }
+            )
+        }
+
+        composable(Screen.NicknameSettings.route) {
+            NicknameSettingsScreen(
+                onBack = {
                     navController.popBackStack()
                 }
             )

@@ -18,9 +18,12 @@ import com.gomoku.client.presentation.viewmodel.GameViewModel
 @Composable
 fun ProfileScreen(
     viewModel: GameViewModel,
-    onBack: () -> Unit
+    onBack: () -> Unit,
+    onNavigateToNicknameSettings: () -> Unit = {}
 ) {
     val player = viewModel.player.collectAsState().value
+    val nickname = viewModel.userNickname.collectAsState().value
+    val nicknameEnabled = viewModel.nicknameEnabled.collectAsState().value
 
     Scaffold(
         topBar = {
@@ -70,6 +73,16 @@ fun ProfileScreen(
                             text = "${p.id.take(16)}...",
                             style = MaterialTheme.typography.headlineSmall
                         )
+
+                        if (nicknameEnabled && nickname.isNotBlank()) {
+                            Spacer(modifier = Modifier.height(8.dp))
+                            Text(
+                                text = nickname,
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+
                         Spacer(modifier = Modifier.height(8.dp))
                         Text(
                             text = stringResource(R.string.elo_format, p.elo),
@@ -215,6 +228,15 @@ fun ProfileScreen(
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
+                }
+
+                Spacer(modifier = Modifier.height(16.dp))
+
+                OutlinedButton(
+                    onClick = onNavigateToNicknameSettings,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.nickname_settings))
                 }
             } ?: run {
                 Box(

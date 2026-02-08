@@ -76,6 +76,12 @@ class GameViewModel @Inject constructor(
     val appTheme: StateFlow<com.gomoku.client.presentation.ui.theme.AppTheme> = preferencesManager.appTheme
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), com.gomoku.client.presentation.ui.theme.AppTheme.CLASSIC)
 
+    val userNickname: StateFlow<String> = preferencesManager.userNickname
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
+
+    private val _nicknameEnabled = MutableStateFlow(false)
+    val nicknameEnabled: StateFlow<Boolean> = _nicknameEnabled.asStateFlow()
+
     fun setAppTheme(theme: com.gomoku.client.presentation.ui.theme.AppTheme) {
         viewModelScope.launch {
             preferencesManager.setAppTheme(theme)
@@ -83,6 +89,56 @@ class GameViewModel @Inject constructor(
     }
 
     fun getDefaultServerUrl(): String = "ws://192.168.1.188:8765/ws"
+
+    fun connectToServer() {
+        viewModelScope.launch {
+            val url = currentServerUrl.value
+            Log.d(TAG, "Connecting to: $url")
+            connectToServerUseCase(url)
+        }
+    }
+
+    fun enableNickname() {
+        repository.enableNickname()
+    }
+
+    fun setNicknameWithSignature(nickname: String) {
+        Log.d(TAG, "setNicknameWithSignature: nickname=$nickname")
+
+        viewModelScope.launch {
+            try {
+                // Ensure connection and wait for handshake
+                if (player.value?.id.isNullOrEmpty()) {
+                    if (connectionState.value.status != ConnectionStatus.CONNECTED) {
+                        Log.d(TAG, "Not connected, triggering connection...")
+                        val url = currentServerUrl.value
+                        connectToServerUseCase(url)
+                    }
+
+                    // Wait for handshake to complete
+                    Log.d(TAG, "Waiting for handshake...")
+                    connectionManager.connectionEvents
+                        .filter { it is ConnectionManager.ConnectionEvent.HandshakeComplete }
+                        .first()
+
+                    Log.d(TAG, "Handshake complete!")
+                }
+
+                // Now send nickname
+                val signature = cryptoService.signMessage("nickname:$nickname")
+                Log.d(TAG, "Signature result: ${signature?.take(32)}...")
+                if (signature != null) {
+                    Log.d(TAG, "Sending SetNickname to server...")
+                    repository.setNickname(nickname, signature)
+                } else {
+                    _uiEvents.emit(UiEvent.ShowMessage("签名失败", isError = true))
+                }
+            } catch (e: Exception) {
+                Log.e(TAG, "Error: ${e.message}")
+                _uiEvents.emit(UiEvent.ShowMessage("发生错误", isError = true))
+            }
+        }
+    }
 
     private val _currentGameMode = MutableStateFlow(GameMode.ONLINE)
     val currentGameMode: StateFlow<GameMode> = _currentGameMode.asStateFlow()
@@ -103,6 +159,32 @@ class GameViewModel @Inject constructor(
         observeConnectionEvents()
         observePendingGames()
         observeSpectatorEvents()
+        observeNicknameEnabled()
+        observeUserNickname()
+    }
+
+    private fun observeNicknameEnabled() {
+        viewModelScope.launch {
+            repository.nicknameEnabled.collect { enabled ->
+                _nicknameEnabled.value = enabled
+            }
+        }
+    }
+
+    fun setUserNickname(nickname: String) {
+        viewModelScope.launch {
+            preferencesManager.setUserNickname(nickname)
+        }
+    }
+
+    private fun observeUserNickname() {
+        viewModelScope.launch {
+            repository.userNickname.collect { nickname ->
+                if (nickname.isNotBlank()) {
+                    preferencesManager.setUserNickname(nickname)
+                }
+            }
+        }
     }
 
     private fun observePendingGames() {
@@ -691,6 +773,7 @@ class GameViewModel @Inject constructor(
 
     sealed class UiEvent {
         data class ShowError(val message: String) : UiEvent()
+        data class ShowMessage(val message: String, val isError: Boolean = false) : UiEvent()
         data class ShowPendingGames(val games: List<com.gomoku.client.data.dto.PendingGameInfo>) : UiEvent()
         data class EnterSpectatorMode(val gameRoom: SpectatorGameRoom) : UiEvent()
         data object YourTurn : UiEvent()

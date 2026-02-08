@@ -67,6 +67,8 @@
     <string name="current_elo">Current ELO: %1$d</string>
 
     <!-- Ad Bonus -->
+    <string name="ad_not_completed">Ad not completed</string>
+    <string name="ad_failed">Ad failed to load</string>
     <string name="ad_bonus_title">Bonus!</string>
     <string name="ad_bonus_watch">🎬 Watch Ad</string>
     <string name="ad_bonus_double">Double ELO</string>
@@ -396,4 +398,20 @@
     <string name="board_preview_hint">Board preview (zooming supported)</string>
     <string name="zoom_in">Zoom In</string>
     <string name="zoom_out">Zoom Out</string>
+
+    <!-- Nickname -->
+    <string name="reset">Reset</string>
+    <string name="save">Save</string>
+    <string name="nickname_settings">Nickname</string>
+    <string name="nickname_description">Set a custom nickname that will be displayed to your opponents in online games.</string>
+    <string name="your_nickname">Your Nickname</string>
+    <string name="nickname_placeholder">Enter your nickname</string>
+    <string name="nickname_tip">Your nickname can be up to 20 characters</string>
+    <string name="nickname_empty_error">Nickname cannot be empty</string>
+    <string name="nickname_too_long">Nickname must be 20 characters or less</string>
+    <string name="nickname_saved">Nickname saved!</string>
+    <string name="nickname_network_notice">Note: Your nickname is only shown to opponents during online matches.</string>
+    <string name="nickname_ad_title">Watch Ad to Enable Nickname</string>
+    <string name="nickname_ad_description">Watch a short video to unlock the ability to set your custom nickname. This helps support the game!</string>
+    <string name="tap_to_set_nickname">Tap to set your nickname</string>
 </resources>

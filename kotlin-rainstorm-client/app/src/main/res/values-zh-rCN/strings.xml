@@ -66,6 +66,8 @@
     <string name="current_elo">当前 ELO：%1$d</string>
 
     <!-- Ad Bonus -->
+    <string name="ad_not_completed">广告未完成</string>
+    <string name="ad_failed">广告加载失败</string>
     <string name="ad_bonus_title">奖励！</string>
     <string name="ad_bonus_watch">🎬 看广告</string>
     <string name="ad_bonus_double">ELO 翻倍</string>
@@ -364,4 +366,20 @@
     <string name="gomoku_rainstorm">五子棋：RainStorm</string>
     <string name="generate_key_description">生成新的 Ed25519 身份密钥以进行在线游戏。您的密钥将受到生物识别认证保护。</string>
     <string name="export_keys_description">导出密钥以进行备份（需要解锁）。密钥使用 AES-256 加密。</string>
+
+    <!-- Nickname -->
+    <string name="reset">重置</string>
+    <string name="save">保存</string>
+    <string name="nickname_settings">昵称</string>
+    <string name="nickname_description">设置一个自定义昵称，您的对手将在在线游戏中看到这个昵称。</string>
+    <string name="your_nickname">您的昵称</string>
+    <string name="nickname_placeholder">输入您的昵称</string>
+    <string name="nickname_tip">昵称最多 20 个字符</string>
+    <string name="nickname_empty_error">昵称不能为空</string>
+    <string name="nickname_too_long">昵称不能超过 20 个字符</string>
+    <string name="nickname_saved">昵称已保存！</string>
+    <string name="nickname_network_notice">注意：您的昵称仅在在线对战时显示给对手。</string>
+    <string name="nickname_ad_title">看广告解锁昵称</string>
+    <string name="nickname_ad_description">观看短视频即可解锁设置自定义昵称的功能。这有助于支持我们的游戏！</string>
+    <string name="tap_to_set_nickname">点击设置昵称</string>
 </resources>

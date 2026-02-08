@@ -13,7 +13,9 @@ sealed class ServerMessage {
 data class HandshakeOk(
     @SerialName("server_public_key") val serverPublicKey: String,
     @SerialName("your_id") val yourId: String,
-    @SerialName("your_elo") val yourElo: Int
+    @SerialName("your_elo") val yourElo: Int,
+    @SerialName("your_nickname") val yourNickname: String? = null,
+    @SerialName("nickname_enabled") val nicknameEnabled: Boolean = false
 ) : ServerMessage() {
     override val type: String = "handshake_ok"
 }
@@ -325,3 +327,22 @@ data class PendingGameInfo(
     @SerialName("opponent_disconnected") val opponentDisconnected: Boolean,
     @SerialName("remaining_seconds") val remainingSeconds: Int?
 )
+
+@Serializable
+@SerialName("nickname_enabled")
+data class NicknameEnabled(
+    val success: Boolean,
+    val message: String
+) : ServerMessage() {
+    override val type: String = "nickname_enabled"
+}
+
+@Serializable
+@SerialName("nickname_set")
+data class NicknameSet(
+    val success: Boolean,
+    val nickname: String? = null,
+    val message: String
+) : ServerMessage() {
+    override val type: String = "nickname_set"
+}

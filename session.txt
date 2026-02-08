@@ -1,0 +1,135 @@
+## Summary: Nickname Feature Implementation - FIXES COMPLETED
+
+### Build Status: SUCCESS ✓
+
+### Fixes Applied (2026-02-08)
+
+**1. GameViewModel.kt - Fixed duplicate method definition**
+- Removed duplicate `enableNickname()` method definition (lines 174-176)
+- Kept original `enableNickname()` method (lines 101-103)
+
+**2. Player Data Class - Added nickname field**
+- File: `DomainModels.kt`
+- Added: `val nickname: String? = null`
+
+**3. PreferencesManager - Added userNickname support**
+- File: `PreferencesManager.kt`
+- Added: `KEY_USER_NICKNAME` preference key
+- Added: `userNickname: Flow<String>` to read nickname
+- Added: `setUserNickname(nickname: String)` to save nickname
+
+**4. String Resources - Added missing strings**
+- `strings.xml` (English):
+  - Added: `<string name="reset">Reset</string>`
+  - Added:save">Save</string>`
+  - `<string name=" Added: `<string name="ad_not_completed">Ad not completed</string>`
+  - Added: `<string name="ad_failed">Ad failed to load</string>`
+
+- `strings.xml` (Chinese):
+  - Added: `<string name="reset">重置</string>`
+  - Added: `<string name="save">保存</string>`
+  - Added: `<string name="ad_not_completed">广告未完成</string>`
+  - Added: `<string name="ad_failed">广告加载失败</string>`
+
+**5. NicknameSettingsScreen.kt - Fixed Toast calls**
+- Fixed: `Toast.makeText()` ambiguous overload error
+- Changed: Use `context.getString(R.string.xxx)` to explicitly pass string
+
+### Original Implementation Summary
+
+**DTO Layer**
+- `ClientMessages.kt`: `EnableNickname`, `SetNickname` message types
+- `ServerMessages.kt`: `HandshakeOk.yourNickname`, `NicknameEnabled`, `NicknameSet`
+
+**Repository Layer**
+- `GameRepository.kt`:
+  - `_nicknameEnabled` and `_userNickname` state flows
+  - `setNickname()` and `enableNickname()` methods
+  - Handle server nickname responses
+
+**ViewModel Layer**
+- `GameViewModel.kt`:
+  - `userNickname` state flow (from Preferences)
+  - `nicknameEnabled` state flow (from repository)
+  - `setNicknameWithSignature()` core functionality
+  - `setUserNickname()` save to local
+  - `observeNicknameEnabled()` and `observeUserNickname()` observers
+
+**UI Layer**
+- `NicknameSettingsScreen.kt`: Complete page
+  - Auto-connect to server
+  - Ad confirmation dialog
+  - Nickname input and validation
+  - Call signature on save
+
+- `ProfileScreen.kt`: Added nickname display and "Set Nickname" button
+
+**Navigation**
+- `Screen.kt`: `NicknameSettings` route
+- `NavGraph.kt`: Register NicknameSettingsScreen
+
+### Testing Expected Flow
+
+```
+User: Click "Set Nickname"
+      ↓
+NicknameSettingsScreen: Auto-connect to server
+      ↓
+Connection success → HandshakeComplete
+      ↓
+Ad dialog
+      ↓
+Watch ad → hasWatchedAd = true
+      ↓
+Enter nickname → Save
+      ↓
+setNicknameWithSignature():
+   - Wait for handshake complete
+   - Sign "nickname:$nickname"
+   - Send to server
+      ↓
+Server: Verify signature → Update nickname
+```
+
+### Key Functions
+
+```kotlin
+// GameViewModel.kt
+fun setNicknameWithSignature(nickname: String) {
+    Log.d(TAG, "setNicknameWithSignature: nickname=$nickname")
+
+    viewModelScope.launch {
+        try {
+            // Ensure connection and wait for handshake
+            if (player.value?.id.isNullOrEmpty()) {
+                if (connectionState.value.status != ConnectionStatus.CONNECTED) {
+                    Log.d(TAG, "Not connected, triggering connection...")
+                    val url = currentServerUrl.value
+                    connectToServerUseCase(url)
+                }
+
+                // Wait for handshake to complete
+                Log.d(TAG, "Waiting for handshake...")
+                connectionManager.connectionEvents
+                    .filter { it is ConnectionManager.ConnectionEvent.HandshakeComplete }
+                    .first()
+
+                Log.d(TAG, "Handshake complete!")
+            }
+
+            // Now send nickname
+            val signature = cryptoService.signMessage("nickname:$nickname")
+            Log.d(TAG, "Signature result: ${signature?.take(32)}...")
+            if (signature != null) {
+                Log.d(TAG, "Sending SetNickname to server...")
+                repository.setNickname(nickname, signature)
+            } else {
+                _uiEvents.emit(UiEvent.ShowMessage("签名失败", isError = true))
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Error: ${e.message}")
+            _uiEvents.emit(UiEvent.ShowMessage("发生错误", isError = true))
+        }
+    }
+}
+```

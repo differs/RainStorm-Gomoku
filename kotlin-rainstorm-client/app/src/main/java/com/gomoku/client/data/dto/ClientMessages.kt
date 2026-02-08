@@ -124,4 +124,18 @@ sealed class ClientMessage {
         @SerialName("game_id") val gameId: String,
         override val timestamp: Long? = null
     ) : ClientMessage()
+
+    @Serializable
+    @SerialName("enable_nickname")
+    data object EnableNickname : ClientMessage() {
+        @EncodeDefault(EncodeDefault.Mode.NEVER) override val timestamp: Long? = null
+    }
+
+    @Serializable
+    @SerialName("set_nickname")
+    data class SetNickname(
+        val nickname: String,
+        val signature: String,
+        override val timestamp: Long? = null
+    ) : ClientMessage()
 }
