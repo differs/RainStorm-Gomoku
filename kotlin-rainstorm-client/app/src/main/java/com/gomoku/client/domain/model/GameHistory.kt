@@ -18,7 +18,8 @@ data class GameHistoryItem(
     val opponentElo: Int?,
     val eloChange: Int?,
     val boardSize: Int = 15,
-    val boardState: List<Int> = emptyList()
+    val boardState: List<Int> = emptyList(),
+    val winningLine: List<Pair<Int, Int>> = emptyList()
 ) {
     val formattedTime: String
         get() {

@@ -78,6 +78,10 @@ class GameHistoryRepository @Inject constructor(
         }
         Log.d(TAG, "Saving boardState: size=${boardState.size}, boardState=$boardState")
 
+        val winningLineCoordinates = gameRoom.winningLine?.map { point ->
+            Pair(point.x, point.y)
+        } ?: emptyList()
+
         val historyItem = GameHistoryItemDto(
             id = "${gameRoom.id}_${System.currentTimeMillis()}",
             timestamp = System.currentTimeMillis(),
@@ -87,13 +91,12 @@ class GameHistoryRepository @Inject constructor(
             opponentId = gameRoom.opponentId,
             outcome = outcome.name.lowercase(),
             moveCount = gameRoom.moveNumber,
-            myElo = gameRoom.myColor.let {
-                if (it == Stone.BLACK) gameRoom.rules.boardSize else 0
-            } + 1000,
+            myElo = gameRoom.finalEloChanges?.first ?: 1000,
             opponentElo = gameRoom.opponentElo,
             eloChange = eloChange,
             boardSize = gameRoom.board.size,
-            boardState = boardState
+            boardState = boardState,
+            winningLine = winningLineCoordinates
         )
 
         Log.d(TAG, "Saving history item: $historyItem")
@@ -165,7 +168,8 @@ class GameHistoryRepository @Inject constructor(
         val opponentElo: Int?,
         val eloChange: Int?,
         val boardSize: Int = 15,
-        val boardState: List<Int> = emptyList()
+        val boardState: List<Int> = emptyList(),
+        val winningLine: List<Pair<Int, Int>> = emptyList()
     ) {
         fun toDomain() = GameHistoryItem(
             id = id,
@@ -180,7 +184,8 @@ class GameHistoryRepository @Inject constructor(
             opponentElo = opponentElo,
             eloChange = eloChange,
             boardSize = boardSize,
-            boardState = boardState
+            boardState = boardState,
+            winningLine = winningLine
         )
     }
 }
