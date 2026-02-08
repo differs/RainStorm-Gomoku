@@ -54,22 +54,22 @@ class SplashActivity : ComponentActivity() {
                     splashImage = randomImage,
                     onSplashFinished = {
                         Log.d(TAG, "onSplashFinished called")
-                        // Try to show splash interstitial ad, otherwise proceed to main
-                        if (AdManager.isSplashAdReady()) {
-                            Log.d(TAG, "Showing splash interstitial ad")
-                            AdManager.showSplashAd(
+                        // Try to show app open ad, otherwise proceed to main
+                        if (AdManager.isAppOpenAdReady()) {
+                            Log.d(TAG, "Showing app open ad")
+                            AdManager.showAppOpenAd(
                                 activity = this@SplashActivity,
                                 onAdDismissed = {
-                                    Log.d(TAG, "Splash ad dismissed, navigating to main")
+                                    Log.d(TAG, "App open ad dismissed, navigating to main")
                                     navigateToMain()
                                 },
                                 onAdFailed = {
-                                    Log.d(TAG, "Splash ad failed to show, navigating to main")
+                                    Log.d(TAG, "App open ad failed to show, navigating to main")
                                     navigateToMain()
                                 }
                             )
                         } else {
-                            Log.d(TAG, "Splash ad not ready, navigating to main")
+                            Log.d(TAG, "App open ad not ready, navigating to main")
                             navigateToMain()
                         }
                     }

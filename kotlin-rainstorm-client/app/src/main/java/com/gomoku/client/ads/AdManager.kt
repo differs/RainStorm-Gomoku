@@ -16,8 +16,7 @@ import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.appopen.AppOpenAd
-import com.google.android.gms.ads.interstitial.InterstitialAd
-import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
+import com.google.android.gms.ads.appopen.AppOpenAd.AppOpenAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import kotlinx.coroutines.CoroutineScope
@@ -29,8 +28,8 @@ import kotlinx.coroutines.launch
 object AdManager {
     private const val TAG = "AdManager"
     
-    // Splash/Opening screen interstitial ad
-    const val SPLASH_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
+    // Splash/Opening screen app open ad (开屏广告)
+    const val APP_OPEN_AD_UNIT_ID = "ca-app-pub-3940256099942544/5419468256"
     const val BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
     const val ADAPTIVE_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/9214589741"
     const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
@@ -42,11 +41,11 @@ object AdManager {
     private var isLoadingRewardedAd = false
     private var rewardedAdRetryCount = 0
     
-    // Changed from AppOpenAd to InterstitialAd for splash screen
-    private var splashInterstitialAd: InterstitialAd? = null
-    private var isLoadingSplashAd = false
-    private var splashAdLoadTime: Long = 0
-    private var splashAdRetryCount = 0
+    // App open ad for splash screen
+    private var appOpenAd: AppOpenAd? = null
+    private var isLoadingAppOpenAd = false
+    private var appOpenAdLoadTime: Long = 0
+    private var appOpenAdRetryCount = 0
     
     private var preloadJob: Job? = null
     private const val preloadIntervalMs = 30000L
@@ -70,7 +69,7 @@ object AdManager {
     
     fun preloadAllAds(context: Context) {
         loadRewardedAd(context, null, withRetry = false)
-        loadSplashAd(context, null, withRetry = false)
+        loadAppOpenAd(context, null, withRetry = false)
     }
     
     fun stopPeriodicPreload() {
@@ -78,48 +77,48 @@ object AdManager {
         preloadJob = null
     }
     
-    fun loadSplashAd(context: Context, onAdLoaded: ((Boolean) -> Unit)? = null, withRetry: Boolean = true) {
-        if (isLoadingSplashAd) {
-            onAdLoaded?.invoke(splashInterstitialAd != null)
+    fun loadAppOpenAd(context: Context, onAdLoaded: ((Boolean) -> Unit)? = null, withRetry: Boolean = true) {
+        if (isLoadingAppOpenAd) {
+            onAdLoaded?.invoke(appOpenAd != null)
             return
         }
         
-        if (splashInterstitialAd != null && isSplashAdNotOld()) {
+        if (appOpenAd != null && isAppOpenAdNotOld()) {
             onAdLoaded?.invoke(true)
             return
         }
         
-        isLoadingSplashAd = true
+        isLoadingAppOpenAd = true
         val request = AdRequest.Builder().build()
         
-        InterstitialAd.load(
+        AppOpenAd.load(
             context,
-            SPLASH_AD_UNIT_ID,
+            APP_OPEN_AD_UNIT_ID,
             request,
-            object : InterstitialAdLoadCallback() {
-                override fun onAdLoaded(ad: InterstitialAd) {
-                    Log.d(TAG, "Splash interstitial ad loaded")
-                    splashInterstitialAd = ad
-                    isLoadingSplashAd = false
-                    splashAdLoadTime = System.currentTimeMillis()
-                    splashAdRetryCount = 0
+            object : AppOpenAdLoadCallback() {
+                override fun onAdLoaded(ad: AppOpenAd) {
+                    Log.d(TAG, "App open ad loaded")
+                    appOpenAd = ad
+                    isLoadingAppOpenAd = false
+                    appOpenAdLoadTime = System.currentTimeMillis()
+                    appOpenAdRetryCount = 0
                     onAdLoaded?.invoke(true)
                 }
                 
                 override fun onAdFailedToLoad(loadAdError: LoadAdError) {
-                    Log.w(TAG, "Splash ad failed to load: ${loadAdError.message}")
-                    isLoadingSplashAd = false
-                    splashInterstitialAd = null
+                    Log.w(TAG, "App open ad failed to load: ${loadAdError.message}")
+                    isLoadingAppOpenAd = false
+                    appOpenAd = null
                     
-                    if (withRetry && splashAdRetryCount < 1) {
-                        splashAdRetryCount++
-                        Log.d(TAG, "Retrying splash ad load")
+                    if (withRetry && appOpenAdRetryCount < 1) {
+                        appOpenAdRetryCount++
+                        Log.d(TAG, "Retrying app open ad load")
                         CoroutineScope(Dispatchers.Main).launch {
                             delay(INITIAL_RETRY_DELAY_MS * 2)
-                            loadSplashAd(context, onAdLoaded, withRetry)
+                            loadAppOpenAd(context, onAdLoaded, withRetry)
                         }
                     } else {
-                        splashAdRetryCount = 0
+                        appOpenAdRetryCount = 0
                         onAdLoaded?.invoke(false)
                     }
                 }
@@ -127,38 +126,38 @@ object AdManager {
         )
     }
     
-    private fun isSplashAdNotOld(): Boolean {
+    private fun isAppOpenAdNotOld(): Boolean {
         val fourHoursInMillis: Long = 4 * 60 * 60 * 1000
-        return System.currentTimeMillis() - splashAdLoadTime < fourHoursInMillis
+        return System.currentTimeMillis() - appOpenAdLoadTime < fourHoursInMillis
     }
     
-    fun isSplashAdReady(): Boolean = splashInterstitialAd != null && isSplashAdNotOld()
+    fun isAppOpenAdReady(): Boolean = appOpenAd != null && isAppOpenAdNotOld()
     
-    fun showSplashAd(activity: Activity, onAdDismissed: () -> Unit, onAdFailed: (() -> Unit)? = null) {
-        if (!isSplashAdReady()) {
-            Log.d(TAG, "Splash ad not ready")
+    fun showAppOpenAd(activity: Activity, onAdDismissed: () -> Unit, onAdFailed: (() -> Unit)? = null) {
+        if (!isAppOpenAdReady()) {
+            Log.d(TAG, "App open ad not ready")
             onAdFailed?.invoke()
             onAdDismissed()
             return
         }
         
-        splashInterstitialAd?.fullScreenContentCallback = object : FullScreenContentCallback() {
+        appOpenAd?.fullScreenContentCallback = object : FullScreenContentCallback() {
             override fun onAdDismissedFullScreenContent() {
-                Log.d(TAG, "Splash ad dismissed")
-                splashInterstitialAd = null
-                loadSplashAd(activity)
+                Log.d(TAG, "App open ad dismissed")
+                appOpenAd = null
+                loadAppOpenAd(activity)
                 onAdDismissed()
             }
             
             override fun onAdFailedToShowFullScreenContent(adError: com.google.android.gms.ads.AdError) {
-                Log.w(TAG, "Splash ad failed to show: ${adError.message}")
-                splashInterstitialAd = null
+                Log.w(TAG, "App open ad failed to show: ${adError.message}")
+                appOpenAd = null
                 onAdFailed?.invoke()
                 onAdDismissed()
             }
         }
         
-        splashInterstitialAd?.show(activity)
+        appOpenAd?.show(activity)
     }
     
     fun loadRewardedAd(context: Context, onAdLoaded: ((Boolean) -> Unit)? = null, withRetry: Boolean = true) {

@@ -18,9 +18,9 @@ class GomokuApplication : Application() {
         // Initialize AdMob and preload ads
         AdManager.initialize(this)
         
-        // Preload splash interstitial ad immediately
-        Log.d("GomokuApplication", "Starting splash ad preload...")
-        AdManager.loadSplashAd(this)
+        // Preload app open ad immediately
+        Log.d("GomokuApplication", "Starting app open ad preload...")
+        AdManager.loadAppOpenAd(this)
         
         // Preload rewarded ad on main thread (must be called on main UI thread)
         // Use Handler with main looper to ensure main UI thread execution
