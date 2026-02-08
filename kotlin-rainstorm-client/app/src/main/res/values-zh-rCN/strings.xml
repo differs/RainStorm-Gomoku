@@ -169,10 +169,6 @@
     <string name="theme_ocean">海洋</string>
     <string name="theme_sakura">樱花</string>
     <string name="theme_monochrome">黑白</string>
-    <string name="theme_cat">猫咪</string>
-    <string name="theme_dog">狗狗</string>
-    <string name="theme_pisces">双鱼</string>
-    <string name="theme_glass">玻璃</string>
 
     <!-- Theme Descriptions -->
     <string name="theme_classic_desc">传统木质风格</string>
@@ -185,10 +181,6 @@
     <string name="theme_ocean_desc">深邃海洋蓝</string>
     <string name="theme_sakura_desc">樱花飘落</string>
     <string name="theme_monochrome_desc">极简黑白</string>
-    <string name="theme_cat_desc">可爱猫咪配色</string>
-    <string name="theme_dog_desc">快乐狗狗配色</string>
-    <string name="theme_pisces_desc">太极阴阳</string>
-    <string name="theme_glass_desc">磨砂玻璃质感</string>
 
     <!-- Mode Selection -->
     <string name="select_game_mode">选择游戏模式</string>

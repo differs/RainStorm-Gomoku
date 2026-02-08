@@ -170,10 +170,6 @@
     <string name="theme_ocean">Ocean</string>
     <string name="theme_sakura">Sakura</string>
     <string name="theme_monochrome">Monochrome</string>
-    <string name="theme_cat">Cat</string>
-    <string name="theme_dog">Dog</string>
-    <string name="theme_pisces">Pisces</string>
-    <string name="theme_glass">Glass</string>
 
     <!-- Theme Descriptions -->
     <string name="theme_classic_desc">Traditional wood look</string>
@@ -186,10 +182,6 @@
     <string name="theme_ocean_desc">Deep sea blue</string>
     <string name="theme_sakura_desc">Cherry blossoms</string>
     <string name="theme_monochrome_desc">Minimalist black &amp; white</string>
-    <string name="theme_cat_desc">Cute kitty colors</string>
-    <string name="theme_dog_desc">Happy puppy colors</string>
-    <string name="theme_pisces_desc">Taiji yin-yang</string>
-    <string name="theme_glass_desc">Frosted glass</string>
 
     <!-- Mode Selection -->
     <string name="select_game_mode">Select Game Mode</string>

@@ -254,10 +254,6 @@ fun ThemeSelectorDialog(
         ThemeOption(AppTheme.OCEAN, R.string.theme_ocean, R.string.theme_ocean_desc, Color(0xFF006064), Color(0xFF00BCD4)),
         ThemeOption(AppTheme.SAKURA, R.string.theme_sakura, R.string.theme_sakura_desc, Color(0xFFFF69B4), Color(0xFFFFB7C5)),
         ThemeOption(AppTheme.MONOCHROME, R.string.theme_monochrome, R.string.theme_monochrome_desc, Color(0xFF808080), Color(0xFFBDBDBD)),
-        ThemeOption(AppTheme.CAT, R.string.theme_cat, R.string.theme_cat_desc, Color(0xFFFFAB91), Color(0xFF8D6E63)),
-        ThemeOption(AppTheme.DOG, R.string.theme_dog, R.string.theme_dog_desc, Color(0xFF64B5F6), Color(0xFFFFB74D)),
-        ThemeOption(AppTheme.PISCES, R.string.theme_pisces, R.string.theme_pisces_desc, PiscesPrimary, PiscesSecondary),
-        ThemeOption(AppTheme.GLASS, R.string.theme_glass, R.string.theme_glass_desc, GlassPrimary, GlassSecondary),
     )
 
     AlertDialog(

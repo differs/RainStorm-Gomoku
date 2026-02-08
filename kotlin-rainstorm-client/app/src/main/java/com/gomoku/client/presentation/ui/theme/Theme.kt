@@ -282,86 +282,6 @@ private val MonoColorScheme = darkColorScheme(
     onError = Color.White
 )
 
-// ============ 猫猫主题 ============
-private val CatColorScheme = lightColorScheme(
-    primary = CatPrimary,
-    onPrimary = Color.Black,
-    primaryContainer = CatPrimaryLight,
-    onPrimaryContainer = Color.Black,
-    secondary = CatSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFD7CCC8),
-    onSecondaryContainer = Color(0xFF3E2723),
-    background = CatBoardBg,
-    onBackground = Color(0xFF3E2723),
-    surface = CatSurface,
-    onSurface = Color(0xFF3E2723),
-    surfaceVariant = Color(0xFFFFE0B2),
-    onSurfaceVariant = Color(0xFF5D4037),
-    error = Error,
-    onError = OnError
-)
-
-// ============ 狗狗主题 ============
-private val DogColorScheme = lightColorScheme(
-    primary = DogPrimary,
-    onPrimary = Color.White,
-    primaryContainer = DogPrimaryLight,
-    onPrimaryContainer = Color.Black,
-    secondary = DogSecondary,
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFFFFE0B2),
-    onSecondaryContainer = Color(0xFFE65100),
-    background = DogBoardBg,
-    onBackground = Color(0xFF1565C0),
-    surface = DogSurface,
-    onSurface = Color(0xFF1565C0),
-    surfaceVariant = Color(0xFFE3F2FD),
-    onSurfaceVariant = Color(0xFF1976D2),
-    error = Error,
-    onError = OnError
-)
-
-// ============ 双鱼主题 (太极/八卦) ============
-private val PiscesColorScheme = lightColorScheme(
-    primary = PiscesPrimary,
-    onPrimary = Color.White,
-    primaryContainer = PiscesPrimaryLight,
-    onPrimaryContainer = Color.White,
-    secondary = PiscesSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFFFCCBC),
-    onSecondaryContainer = Color(0xFFBF360C),
-    background = PiscesBoardBg,
-    onBackground = Color(0xFF1A237E),
-    surface = PiscesSurface,
-    onSurface = Color(0xFF1A237E),
-    surfaceVariant = Color(0xFFE8EAF6),
-    onSurfaceVariant = Color(0xFF303F9F),
-    error = Error,
-    onError = OnError
-)
-
-// ============ 玻璃主题 (通透冰蓝) ============
-private val GlassColorScheme = lightColorScheme(
-    primary = GlassPrimary,
-    onPrimary = Color.White,
-    primaryContainer = GlassPrimaryLight,
-    onPrimaryContainer = Color(0xFF006064),
-    secondary = GlassSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = Color(0xFFB388FF),
-    onSecondaryContainer = Color(0xFF311B92),
-    background = GlassBackground,
-    onBackground = Color(0xFF006064),
-    surface = GlassSurface,
-    onSurface = Color(0xFF006064),
-    surfaceVariant = GlassSurfaceVariant,
-    onSurfaceVariant = Color(0xFF00838F),
-    error = Error,
-    onError = OnError
-)
-
 @Composable
 fun GomokuClientTheme(
     theme: AppTheme = AppTheme.CLASSIC,
@@ -379,10 +299,6 @@ fun GomokuClientTheme(
         AppTheme.OCEAN -> OceanColorScheme
         AppTheme.SAKURA -> SakuraColorScheme
         AppTheme.MONOCHROME -> MonoColorScheme
-        AppTheme.CAT -> CatColorScheme
-        AppTheme.DOG -> DogColorScheme
-        AppTheme.PISCES -> PiscesColorScheme
-        AppTheme.GLASS -> GlassColorScheme
     }
 
     MaterialTheme(
@@ -405,10 +321,6 @@ fun getBoardBackground(theme: AppTheme): Color {
         AppTheme.OCEAN -> OceanBoardBg
         AppTheme.SAKURA -> SakuraBoardBg
         AppTheme.MONOCHROME -> MonoBoardBg
-        AppTheme.CAT -> CatBoardBg
-        AppTheme.DOG -> DogBoardBg
-        AppTheme.PISCES -> PiscesBoardBg
-        AppTheme.GLASS -> GlassBoardBg
     }
 }
 
@@ -425,10 +337,6 @@ fun getBoardLineColor(theme: AppTheme): Color {
         AppTheme.OCEAN -> OceanBoardLine
         AppTheme.SAKURA -> SakuraBoardLine
         AppTheme.MONOCHROME -> MonoBoardLine
-        AppTheme.CAT -> CatBoardLine
-        AppTheme.DOG -> DogBoardLine
-        AppTheme.PISCES -> PiscesBoardLine
-        AppTheme.GLASS -> GlassBoardLine
     }
 }
 
@@ -445,9 +353,5 @@ fun getStoneColors(theme: AppTheme): Pair<Color, Color> {
         AppTheme.OCEAN -> Pair(OceanStoneBlackNew, OceanStoneWhiteNew)
         AppTheme.SAKURA -> Pair(SakuraStoneBlackNew, SakuraStoneWhiteNew)
         AppTheme.MONOCHROME -> Pair(MonoStoneBlackNew, MonoStoneWhiteNew)
-        AppTheme.CAT -> Pair(CatStoneBlackNew, CatStoneWhiteNew)
-        AppTheme.DOG -> Pair(DogStoneBlackNew, DogStoneWhiteNew)
-        AppTheme.PISCES -> Pair(PiscesStoneBlackNew, PiscesStoneWhiteNew)
-        AppTheme.GLASS -> Pair(GlassStoneBlackNew, GlassStoneWhiteNew)
     }
 }

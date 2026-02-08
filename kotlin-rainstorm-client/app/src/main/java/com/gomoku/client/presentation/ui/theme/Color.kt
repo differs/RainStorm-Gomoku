@@ -122,55 +122,6 @@ val SakuraBoardLine = Color(0xFFFFB7C5)
 val SakuraStoneBlack = Color(0xFF1E1E1E)
 val SakuraStoneWhite = Color(0xFFF5F5F5)
 
-// ============ 猫猫主题 ============
-val CatPrimary = Color(0xFFFFAB91)
-val CatPrimaryDark = Color(0xFFFF8A65)
-val CatPrimaryLight = Color(0xFFFFCCBC)
-val CatSecondary = Color(0xFF8D6E63)
-val CatBackground = Color(0xFFFFF8E1)
-val CatSurface = Color(0xFFFFFFFF)
-val CatBoardBg = Color(0xFFFFE0B2)
-val CatBoardLine = Color(0xFFFF8A65)
-val CatStoneBlack = Color(0xFF1E1E1E)
-val CatStoneWhite = Color(0xFFF5F5F5)
-
-// ============ 狗狗主题 ============
-val DogPrimary = Color(0xFF64B5F6)
-val DogPrimaryDark = Color(0xFF2196F3)
-val DogPrimaryLight = Color(0xFF90CAF9)
-val DogSecondary = Color(0xFFFFB74D)
-val DogBackground = Color(0xFFE3F2FD)
-val DogSurface = Color(0xFFFFFFFF)
-val DogBoardBg = Color(0xFFBBDEFB)
-val DogBoardLine = Color(0xFF64B5F6)
-val DogStoneBlack = Color(0xFF1E1E1E)
-val DogStoneWhite = Color(0xFFF5F5F5)
-
-// ============ 双鱼主题 (太极/八卦 - 海洋配色) ============
-val PiscesPrimary = Color(0xFF00838F)
-val PiscesPrimaryDark = Color(0xFF006064)
-val PiscesPrimaryLight = Color(0xFF4FB3BF)
-val PiscesSecondary = Color(0xFFFF7043)
-val PiscesBackground = Color(0xFFE0F7FA)
-val PiscesSurface = Color(0xFFFFFFFF)
-val PiscesBoardBg = Color(0xFFB2EBF2)
-val PiscesBoardLine = Color(0xFF00838F)
-val PiscesStoneBlack = Color(0xFF1E1E1E)
-val PiscesStoneWhite = Color(0xFFF5F5F5)
-
-// ============ 玻璃主题 (通透冰蓝) ============
-val GlassPrimary = Color(0xFF00BCD4)
-val GlassPrimaryDark = Color(0xFF0097A7)
-val GlassPrimaryLight = Color(0xFF80DEEA)
-val GlassSecondary = Color(0xFF7C4DFF)
-val GlassBackground = Color(0xFFE0F7FA)
-val GlassSurface = Color(0xF0FFFFFF)
-val GlassSurfaceVariant = Color(0x80B2EBF2)
-val GlassBoardBg = Color(0xFFB2EBF2)
-val GlassBoardLine = Color(0xFF00ACC1)
-val GlassStoneBlack = Color(0xFF1E1E1E)
-val GlassStoneWhite = Color(0xFFF5F5F5)
-
 // ============ 黑白棋盘 (经典) ============
 val MonoBoardBg = Color(0xFF2D2D2D)
 val MonoBoardLine = Color(0xFF4D4D4D)
@@ -225,22 +176,6 @@ val SakuraStoneWhiteNew = Color(0xFFFFFFFF)
 val MonoStoneBlackNew = Color(0xFF000000)
 val MonoStoneWhiteNew = Color(0xFFFFFFFF)
 
-// 猫猫主题棋子
-val CatStoneBlackNew = Color(0xFF000000)
-val CatStoneWhiteNew = Color(0xFFFFFFFF)
-
-// 狗狗主题棋子
-val DogStoneBlackNew = Color(0xFF000000)
-val DogStoneWhiteNew = Color(0xFFFFFFFF)
-
-// 双鱼主题棋子
-val PiscesStoneBlackNew = Color(0xFF000000)
-val PiscesStoneWhiteNew = Color(0xFFFFFFFF)
-
-// 玻璃主题棋子 (青色背景，白子需要纯白)
-val GlassStoneBlackNew = Color(0xFF000000)
-val GlassStoneWhiteNew = Color(0xFFFFFFFF)
-
 val DarkPrimary = Color(0xFF90CAF9)
 val DarkPrimaryDark = Color(0xFF42A5F5)
 val DarkBackground = Color(0xFF121212)
@@ -257,11 +192,7 @@ enum class AppTheme {
     SUNSET,
     OCEAN,
     SAKURA,
-    MONOCHROME,
-    CAT,
-    DOG,
-    PISCES,
-    GLASS
+    MONOCHROME
 }
 
 enum class BoardStyle {

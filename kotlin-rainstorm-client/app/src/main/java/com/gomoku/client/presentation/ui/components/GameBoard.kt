@@ -119,65 +119,6 @@ fun GameBoard(
                     drawPreviewRing(point, floatCellSize, theme, isBlack = myColor == Stone.BLACK)
                 }
             }
-
-            // Emoji overlay for CAT and DOG themes
-            if (theme == com.gomoku.client.presentation.ui.theme.AppTheme.CAT || theme == com.gomoku.client.presentation.ui.theme.AppTheme.DOG) {
-                EmojiStonesOverlay(
-                    board = board,
-                    theme = theme,
-                    cellSize = cellSize
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EmojiStonesOverlay(
-    board: Board,
-    theme: com.gomoku.client.presentation.ui.theme.AppTheme,
-    cellSize: androidx.compose.ui.unit.Dp
-) {
-    Box(modifier = Modifier.fillMaxSize()) {
-        board.cells.forEachIndexed { rowIndex, row ->
-            row.forEachIndexed { colIndex, stone ->
-                if (stone != null && stone != Stone.EMPTY) {
-                    val (emoji, borderColor) = when (theme) {
-                        com.gomoku.client.presentation.ui.theme.AppTheme.CAT -> {
-                            // 猫和老鼠主题：黑色一方用黑猫🐈‍⬛，白色一方用老鼠🐭
-                            if (stone == Stone.BLACK) "🐈‍⬛" to Color.Black else "🐭" to Color.White
-                        }
-                        com.gomoku.client.presentation.ui.theme.AppTheme.DOG -> {
-                            // 狗和鸡主题：黑色一方用狗🐕，白色一方用鸡🐔
-                            if (stone == Stone.BLACK) "🐕" to Color.Black else "🐔" to Color.White
-                        }
-                        else -> "" to Color.Transparent
-                    }
-
-                    if (emoji.isNotEmpty()) {
-                        Box(
-                            modifier = Modifier
-                                .offset(
-                                    x = cellSize * colIndex,
-                                    y = cellSize * rowIndex
-                                )
-                                .size(cellSize)
-                                .background(Color.Transparent)
-                                .border(
-                                    width = 2.dp,
-                                    color = borderColor,
-                                    shape = CircleShape
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = emoji,
-                                fontSize = (cellSize.value * 0.7).sp
-                            )
-                        }
-                    }
-                }
-            }
         }
     }
 }
@@ -248,47 +189,39 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
                     }
                 }
 
-                when (theme) {
-                    com.gomoku.client.presentation.ui.theme.AppTheme.CAT,
-                    com.gomoku.client.presentation.ui.theme.AppTheme.DOG -> {
-                        // Skip - rendered as emoji overlay
-                    }
-                    else -> {
-                        if (stone == Stone.WHITE) {
-                            // 白子：先绘制深色描边，再绘制白色填充
-                            val radius = cellSize / 2 - 1f
-                            val borderWidth = 2f
-                            
-                            // 绘制深灰色描边
-                            drawCircle(
-                                color = Color(0xFF333333),
-                                radius = radius,
-                                center = Offset(centerX, centerY)
-                            )
-                            
-                            // 绘制白色填充（内圆）
-                            drawCircle(
-                                color = stoneColor,
-                                radius = radius - borderWidth,
-                                center = Offset(centerX, centerY)
-                            )
-                        } else {
-                            // 绘制黑子：填充 + 描边
-                            val radius = cellSize / 2 - 1f
-                            drawCircle(
-                                color = stoneColor,
-                                radius = radius,
-                                center = Offset(centerX, centerY)
-                            )
-                            // 添加描边增强清晰度
-                            drawCircle(
-                                color = Color(0xFF333333),  // 深灰色描边
-                                radius = radius,
-                                center = Offset(centerX, centerY),
-                                style = Stroke(width = 1.5f)
-                            )
-                        }
-                    }
+                if (stone == Stone.WHITE) {
+                    // 白子：先绘制深色描边，再绘制白色填充
+                    val radius = cellSize / 2 - 1f
+                    val borderWidth = 2f
+
+                    // 绘制深灰色描边
+                    drawCircle(
+                        color = Color(0xFF333333),
+                        radius = radius,
+                        center = Offset(centerX, centerY)
+                    )
+
+                    // 绘制白色填充（内圆）
+                    drawCircle(
+                        color = stoneColor,
+                        radius = radius - borderWidth,
+                        center = Offset(centerX, centerY)
+                    )
+                } else {
+                    // 绘制黑子：填充 + 描边
+                    val radius = cellSize / 2 - 1f
+                    drawCircle(
+                        color = stoneColor,
+                        radius = radius,
+                        center = Offset(centerX, centerY)
+                    )
+                    // 添加描边增强清晰度
+                    drawCircle(
+                        color = Color(0xFF333333),  // 深灰色描边
+                        radius = radius,
+                        center = Offset(centerX, centerY),
+                        style = Stroke(width = 1.5f)
+                    )
                 }
 
                 val moveNumber = moveNumbers[point]
@@ -333,117 +266,6 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
             )
         }
     }
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawCatHead(
-    centerX: Float,
-    centerY: Float,
-    radius: Float,
-    isBlack: Boolean
-) {
-    val faceColor = if (isBlack) Color(0xFF5D4037) else Color(0xFFFFAB91)
-    val earColor = if (isBlack) Color(0xFF3E2723) else Color(0xFFFF8A65)
-    val innerEarColor = if (isBlack) Color(0xFF8D6E63) else Color(0xFFFFCCBC)
-    val noseColor = if (isBlack) Color(0xFF3E2723) else Color(0xFFFF8A65)
-
-    val faceRadius = radius * 0.85f
-
-    drawCircle(color = faceColor, radius = faceRadius, center = Offset(centerX, centerY))
-
-    val earSize = radius * 0.5f
-    val earOffset = radius * 0.65f
-
-    val leftEar = listOf(
-        Offset(centerX - earOffset, centerY - faceRadius * 0.3f),
-        Offset(centerX - earOffset - earSize * 0.4f, centerY - faceRadius - earSize * 0.3f),
-        Offset(centerX - earOffset + earSize * 0.3f, centerY - faceRadius * 0.6f)
-    )
-    drawPolygon(color = earColor, points = leftEar)
-    drawPolygon(color = innerEarColor, points = leftEar.map { Offset(it.x + earSize * 0.1f, it.y + earSize * 0.15f) })
-
-    val rightEar = listOf(
-        Offset(centerX + earOffset, centerY - faceRadius * 0.3f),
-        Offset(centerX + earOffset + earSize * 0.4f, centerY - faceRadius - earSize * 0.3f),
-        Offset(centerX + earOffset - earSize * 0.3f, centerY - faceRadius * 0.6f)
-    )
-    drawPolygon(color = earColor, points = rightEar)
-    drawPolygon(color = innerEarColor, points = rightEar.map { Offset(it.x - earSize * 0.1f, it.y + earSize * 0.15f) })
-
-    val eyeRadius = radius * 0.18f
-    val eyeOffset = radius * 0.3f
-    val eyeY = centerY - radius * 0.1f
-    val eyeColor = if (isBlack) Color(0xFF90CAF9) else Color(0xFF1565C0)
-    val pupilColor = Color.Black
-
-    drawCircle(color = Color.White, radius = eyeRadius * 1.2f, center = Offset(centerX - eyeOffset, eyeY))
-    drawCircle(color = Color.White, radius = eyeRadius * 1.2f, center = Offset(centerX + eyeOffset, eyeY))
-    drawCircle(color = eyeColor, radius = eyeRadius, center = Offset(centerX - eyeOffset, eyeY))
-    drawCircle(color = eyeColor, radius = eyeRadius, center = Offset(centerX + eyeOffset, eyeY))
-    drawCircle(color = pupilColor, radius = eyeRadius * 0.5f, center = Offset(centerX - eyeOffset, eyeY))
-    drawCircle(color = pupilColor, radius = eyeRadius * 0.5f, center = Offset(centerX + eyeOffset, eyeY))
-
-    val noseRadius = radius * 0.12f
-    drawCircle(color = noseColor, radius = noseRadius, center = Offset(centerX, centerY + radius * 0.15f))
-
-    val mouthColor = if (isBlack) Color(0xFF3E2723) else Color(0xFFE65100)
-    drawLine(color = mouthColor, start = Offset(centerX, centerY + radius * 0.25f), end = Offset(centerX - radius * 0.2f, centerY + radius * 0.35f), strokeWidth = 2f)
-    drawLine(color = mouthColor, start = Offset(centerX, centerY + radius * 0.25f), end = Offset(centerX + radius * 0.2f, centerY + radius * 0.35f), strokeWidth = 2f)
-}
-
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawDogHead(
-    centerX: Float,
-    centerY: Float,
-    radius: Float,
-    isBlack: Boolean
-) {
-    val faceColor = if (isBlack) Color(0xFF1565C0) else Color(0xFF64B5F6)
-    val earColor = if (isBlack) Color(0xFF0D47A1) else Color(0xFF1976D2)
-    val innerEarColor = if (isBlack) Color(0xFF42A5F5) else Color(0xFFBBDEFB)
-    val noseColor = if (isBlack) Color(0xFF0D47A1) else Color(0xFF1565C0)
-
-    val faceRadius = radius * 0.9f
-
-    drawCircle(color = faceColor, radius = faceRadius, center = Offset(centerX, centerY))
-
-    val earWidth = radius * 0.45f
-    val earHeight = radius * 0.7f
-    val earOffset = radius * 0.55f
-
-    val leftEar = listOf(
-        Offset(centerX - earOffset, centerY - faceRadius * 0.2f),
-        Offset(centerX - earOffset - earWidth * 0.8f, centerY + earHeight * 0.3f),
-        Offset(centerX - earOffset + earWidth * 0.3f, centerY + earHeight * 0.5f)
-    )
-    drawPolygon(color = earColor, points = leftEar)
-    drawPolygon(color = innerEarColor, points = leftEar.map { Offset(it.x + earWidth * 0.15f, it.y - earHeight * 0.1f) })
-
-    val rightEar = listOf(
-        Offset(centerX + earOffset, centerY - faceRadius * 0.2f),
-        Offset(centerX + earOffset + earWidth * 0.8f, centerY + earHeight * 0.3f),
-        Offset(centerX + earOffset - earWidth * 0.3f, centerY + earHeight * 0.5f)
-    )
-    drawPolygon(color = earColor, points = rightEar)
-    drawPolygon(color = innerEarColor, points = rightEar.map { Offset(it.x - earWidth * 0.15f, it.y - earHeight * 0.1f) })
-
-    val eyeRadius = radius * 0.15f
-    val eyeOffset = radius * 0.25f
-    val eyeY = centerY - radius * 0.15f
-    val eyeColor = if (isBlack) Color(0xFF1A237E) else Color(0xFF0D47A1)
-    val pupilColor = Color.White
-
-    drawCircle(color = eyeColor, radius = eyeRadius, center = Offset(centerX - eyeOffset, eyeY))
-    drawCircle(color = eyeColor, radius = eyeRadius, center = Offset(centerX + eyeOffset, eyeY))
-    drawCircle(color = pupilColor, radius = eyeRadius * 0.4f, center = Offset(centerX - eyeOffset, eyeY))
-    drawCircle(color = pupilColor, radius = eyeRadius * 0.4f, center = Offset(centerX + eyeOffset, eyeY))
-
-    val noseWidth = radius * 0.25f
-    val noseHeight = radius * 0.18f
-    drawOval(color = noseColor, topLeft = Offset(centerX - noseWidth / 2, centerY + radius * 0.05f), size = androidx.compose.ui.geometry.Size(noseWidth, noseHeight))
-
-    val tongueColor = if (isBlack) Color(0xFFEF5350) else Color(0xFFFF8A80)
-    val tongueRadius = radius * 0.2f
-    drawCircle(color = tongueColor, radius = tongueRadius, center = Offset(centerX, centerY + radius * 0.55f))
-    drawLine(color = Color(0xFFE53935), start = Offset(centerX - tongueRadius * 0.3f, centerY + radius * 0.55f), end = Offset(centerX + tongueRadius * 0.3f, centerY + radius * 0.55f), strokeWidth = 1f)
 }
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawPolygon(color: Color, points: List<Offset>) {
@@ -532,38 +354,28 @@ fun StoneMarker(
             val radius = size.minDimension / 2 - 2f
             val isBlack = color == Stone.BLACK
 
-            when (theme) {
-                com.gomoku.client.presentation.ui.theme.AppTheme.CAT -> {
-                    drawCatHead(size.width / 2, size.height / 2, radius, isBlack)
-                }
-                com.gomoku.client.presentation.ui.theme.AppTheme.DOG -> {
-                    drawDogHead(size.width / 2, size.height / 2, radius, isBlack)
-                }
-                else -> {
-                    val stoneColor = when (color) {
-                        Stone.BLACK -> blackStone
-                        Stone.WHITE -> whiteStone
-                        else -> return@Canvas
-                    }
-                    if (color == Stone.WHITE) {
-                        val goldBorderColor = Color(0xFFFFD700)
-                        val borderWidth = 3f
-                        val outerRadius = radius
-                        val innerRadius = radius - borderWidth
-                        drawCircle(
-                            color = goldBorderColor,
-                            radius = outerRadius,
-                            center = Offset(size.width / 2, size.height / 2)
-                        )
-                        drawCircle(
-                            color = stoneColor,
-                            radius = innerRadius,
-                            center = Offset(size.width / 2, size.height / 2)
-                        )
-                    } else {
-                        drawCircle(color = stoneColor, radius = radius, center = Offset(size.width / 2, size.height / 2))
-                    }
-                }
+            val stoneColor = when (color) {
+                Stone.BLACK -> blackStone
+                Stone.WHITE -> whiteStone
+                else -> return@Canvas
+            }
+            if (color == Stone.WHITE) {
+                val goldBorderColor = Color(0xFFFFD700)
+                val borderWidth = 3f
+                val outerRadius = radius
+                val innerRadius = radius - borderWidth
+                drawCircle(
+                    color = goldBorderColor,
+                    radius = outerRadius,
+                    center = Offset(size.width / 2, size.height / 2)
+                )
+                drawCircle(
+                    color = stoneColor,
+                    radius = innerRadius,
+                    center = Offset(size.width / 2, size.height / 2)
+                )
+            } else {
+                drawCircle(color = stoneColor, radius = radius, center = Offset(size.width / 2, size.height / 2))
             }
         }
     }
