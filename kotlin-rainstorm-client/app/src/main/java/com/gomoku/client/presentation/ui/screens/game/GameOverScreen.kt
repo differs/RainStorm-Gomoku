@@ -286,10 +286,11 @@ fun GameOverScreen(
                         ) {
                             GameBoard(
                                 board = gameData.board,
-                                myColor = gameData.myColor,
-                                nextPlayer = gameData.nextPlayer,
+                                lastMoves = gameData.lastMovesHistory,
                                 moveNumbers = gameData.moveNumbers,
-                                lastMovesHistory = gameData.lastMovesHistory,
+                                myColor = gameData.myColor,
+                                isMyTurn = false,
+                                onCellClick = {},
                                 winningLine = gameData.winningLine,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -307,10 +308,11 @@ fun GameOverScreen(
                     ) {
                         GameBoard(
                             board = localGameState.board,
-                            myColor = localGameState.selectedColor ?: Stone.BLACK,
-                            nextPlayer = localGameState.currentPlayer,
+                            lastMoves = localGameState.lastMovesHistory,
                             moveNumbers = localGameState.moveNumbers,
-                            lastMovesHistory = localGameState.lastMovesHistory,
+                            myColor = localGameState.selectedColor ?: Stone.BLACK,
+                            isMyTurn = false,
+                            onCellClick = {},
                             winningLine = localGameState.winningLine,
                             modifier = Modifier.fillMaxSize()
                         )
@@ -328,10 +330,11 @@ fun GameOverScreen(
                         ) {
                             GameBoard(
                                 board = gameData.board,
-                                myColor = gameData.myColor,
-                                nextPlayer = gameData.nextPlayer,
+                                lastMoves = gameData.lastMovesHistory,
                                 moveNumbers = gameData.moveNumbers,
-                                lastMovesHistory = gameData.lastMovesHistory,
+                                myColor = gameData.myColor,
+                                isMyTurn = false,
+                                onCellClick = {},
                                 winningLine = gameData.winningLine,
                                 modifier = Modifier.fillMaxSize()
                             )
@@ -341,6 +344,8 @@ fun GameOverScreen(
             }
 
             Spacer(modifier = Modifier.height(24.dp))
+
+            Card(
                 modifier = Modifier.fillMaxWidth(),
                 colors = CardDefaults.cardColors(
                     containerColor = MaterialTheme.colorScheme.surfaceVariant
