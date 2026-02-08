@@ -32,6 +32,8 @@ fun GameScreen(
     val opponentInfo = viewModel.getOpponentInfo()
     val uiEvents = viewModel.uiEvents
     val currentTheme by viewModel.appTheme.collectAsState()
+    val timeRemaining by viewModel.turnTimeRemaining.collectAsState()
+    val timeLimit by viewModel.turnTimeLimit.collectAsState()
 
     var showResignDialog by remember { mutableStateOf(false) }
 
@@ -113,10 +115,12 @@ fun GameScreen(
 
                 Spacer(modifier = Modifier.height(16.dp))
 
-                // Turn indicator
+                // Turn indicator with countdown timer
                 TurnIndicator(
                     isMyTurn = game.isMyTurn,
-                    modifier = Modifier.padding(vertical = 8.dp)
+                    modifier = Modifier.padding(vertical = 8.dp),
+                    timeRemaining = timeRemaining,
+                    timeLimit = timeLimit
                 )
 
                 Spacer(modifier = Modifier.height(8.dp))

@@ -367,6 +367,7 @@ async fn handle_client_message(
                 state.redis.clone(),
                 state.config.room.cleanup_delay_seconds,
                 Some(state.metrics.clone()),
+                state.config.game.move_timeout_seconds,
             );
 
             let room_handle = RoomHandle::new(room_tx, room_id.clone());
@@ -1204,6 +1205,7 @@ async fn main() -> std::io::Result<()> {
         redis_service.clone(),
         config.room.cleanup_delay_seconds,
         Some(metrics.clone()),
+        config.game.move_timeout_seconds,
     );
     let room_manager_handle = RoomManagerHandle::new(room_manager_tx);
 

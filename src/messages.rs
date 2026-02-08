@@ -214,6 +214,10 @@ pub enum ServerMessage {
         your_color: String,
         /// Current board state
         board: Vec<u8>,
+        /// Time limit for this move in seconds (from server config)
+        time_limit: u32,
+        /// Remaining time in seconds (accounting for any server-side elapsed time)
+        remaining_time: f32,
     },
 
     /// Opponent made a move
@@ -232,6 +236,8 @@ pub enum ServerMessage {
         next_turn: String,
         /// Winner if game ended
         winner: Option<String>,
+        /// How long the opponent took for this move (in seconds)
+        move_time: f32,
     },
 
     /// Game ended

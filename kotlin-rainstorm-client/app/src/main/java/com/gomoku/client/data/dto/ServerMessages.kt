@@ -95,7 +95,9 @@ data class YourTurn(
     @SerialName("room_id") val roomId: String,
     @SerialName("move_number") val moveNumber: Int,
     @SerialName("your_color") val yourColor: String,
-    val board: List<Int>
+    val board: List<Int>,
+    @SerialName("time_limit") val timeLimit: Int = 60,
+    @SerialName("remaining_time") val remainingTime: Float = 60f
 ) : ServerMessage() {
     override val type: String = "your_turn"
 }
@@ -109,7 +111,8 @@ data class OpponentMoved(
     val y: Int,
     val board: List<Int>,
     @SerialName("next_turn") val nextTurn: String,
-    val winner: String? = null
+    val winner: String? = null,
+    @SerialName("move_time") val moveTime: Float = 0f
 ) : ServerMessage() {
     override val type: String = "opponent_moved"
 }

@@ -8,11 +8,8 @@ import com.gomoku.client.domain.model.MatchmakingStatus
 import com.gomoku.client.domain.model.Point
 import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.viewmodel.GameViewModel
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
-import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -44,6 +41,17 @@ class GameRepository @Inject constructor(
 
     private val _connectionState = MutableStateFlow(ConnectionState())
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
+
+    private val _turnTimeRemaining = MutableStateFlow<Float?>(null)
+    val turnTimeRemaining: StateFlow<Float?> = _turnTimeRemaining.asStateFlow()
+
+    private val _turnTimeLimit = MutableStateFlow(60)
+    val turnTimeLimit: StateFlow<Int> = _turnTimeLimit.asStateFlow()
+
+    private val _isMyTurnTimer = MutableStateFlow(false)
+    val isMyTurnTimer: StateFlow<Boolean> = _isMyTurnTimer.asStateFlow()
+
+    private var timerJob: Job? = null
 
     private val _handshakeOk = MutableSharedFlow<HandshakeOk>(extraBufferCapacity = 1)
     val handshakeOk: SharedFlow<HandshakeOk> = _handshakeOk.asSharedFlow()
@@ -202,13 +210,21 @@ class GameRepository @Inject constructor(
                     Log.d(TAG, "Created new game from GameStart: myColor=$myColor, nextPlayer=$nextPlayer")
                 }
                 _gameStatus.value = GameStatus.IN_PROGRESS
+                // Initialize timer on game start - first turn starts now
+                val startMyColor = Stone.fromString(start.yourColor)
+                val startNextPlayer = Stone.fromString(start.nextTurn)
+                if (startNextPlayer == startMyColor) {
+                    startTurnTimer(60f, 60, isMyTurn = true)
+                } else {
+                    startTurnTimer(60f, 60, isMyTurn = false)
+                }
             }
             .launchIn(scope)
 
         webSocketClient.serverMessages
             .filterIsInstance<YourTurn>()
             .onEach { turn ->
-                Log.d(TAG, "YourTurn: roomId=${turn.roomId}, moveNumber=${turn.moveNumber}")
+                Log.d(TAG, "YourTurn: roomId=${turn.roomId}, moveNumber=${turn.moveNumber}, timeLimit=${turn.timeLimit}, remainingTime=${turn.remainingTime}")
                 _currentGame.value?.let { current ->
                     // YourTurn 只是告诉我们该我们下了，棋盘已经是更新后的状态
                     // 我们下的棋已经在发送时记录了，所以这里只更新 nextPlayer
@@ -219,6 +235,8 @@ class GameRepository @Inject constructor(
                         // winningLine 保持不变
                     )
                     Log.d(TAG, "YourTurn updated: nextPlayer=${current.nextPlayer}, hasWinningLine=${current.winningLine != null}")
+                    // Start countdown timer for our turn
+                    startTurnTimer(turn.remainingTime, turn.timeLimit, isMyTurn = true)
                 }
                 scope.launch {
                     _uiEvents.emit(GameViewModel.UiEvent.YourTurn)
@@ -229,7 +247,7 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<OpponentMoved>()
             .onEach { moved ->
-                Log.d(TAG, "OpponentMoved: roomId=${moved.roomId}, x=${moved.x}, y=${moved.y}")
+                Log.d(TAG, "OpponentMoved: roomId=${moved.roomId}, x=${moved.x}, y=${moved.y}, moveTime=${moved.moveTime}")
                 _currentGame.value?.let { current ->
                     val board = Board.fromFlatList(moved.board, 15)
                     val nextPlayer = Stone.fromString(moved.nextTurn)
@@ -245,6 +263,14 @@ class GameRepository @Inject constructor(
                         lastMovesHistory = newHistory,
                         outcome = null
                     )
+                    
+                    // Opponent moved → it's now our turn, start our timer
+                    // Server will send YourTurn with the actual remaining time, but we can
+                    // optimistically start a full timer here (it will be overwritten by YourTurn)
+                    if (moved.winner == null) {
+                        // Don't start timer if game is over
+                        startTurnTimer(_turnTimeLimit.value.toFloat(), _turnTimeLimit.value, isMyTurn = true)
+                    }
                     
                     // Check if game is over
                     moved.winner?.let { winner ->
@@ -425,6 +451,9 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<GameOver>()
             .onEach { over ->
+                // Stop timer on game over
+                stopTurnTimer()
+                
                 // ========================================
                 // GAME OVER - 打印所有关键数据
                 // ========================================
@@ -729,6 +758,8 @@ class GameRepository @Inject constructor(
                 moveNumbers = current.moveNumbers + (point to newMoveNumber),
                 lastMovesHistory = (current.lastMovesHistory + point).takeLast(2)
             )
+            // We made our move → now waiting for opponent, start opponent's timer
+            startTurnTimer(_turnTimeLimit.value.toFloat(), _turnTimeLimit.value, isMyTurn = false)
         }
         webSocketClient.sendMessage(ClientMessage.MakeMove(roomId = roomId, x = x, y = y))
     }
@@ -783,6 +814,7 @@ class GameRepository @Inject constructor(
     }
 
     fun clearGame() {
+        stopTurnTimer()
         _currentGame.value = null
         _spectatorGame.value = null
         _gameStatus.value = GameStatus.IDLE
@@ -819,6 +851,30 @@ class GameRepository @Inject constructor(
                 nextPlayer = nextPlayer
             )
         }
+    }
+
+    private fun startTurnTimer(remainingTime: Float, timeLimit: Int, isMyTurn: Boolean) {
+        stopTurnTimer()
+        _turnTimeLimit.value = timeLimit
+        _turnTimeRemaining.value = remainingTime
+        _isMyTurnTimer.value = isMyTurn
+        Log.d(TAG, "startTurnTimer: remaining=${remainingTime}s, limit=${timeLimit}s, isMyTurn=$isMyTurn")
+
+        timerJob = scope.launch {
+            var remaining = remainingTime
+            while (remaining > 0f && isActive) {
+                delay(100L) // Update every 100ms for smooth countdown
+                remaining = (remaining - 0.1f).coerceAtLeast(0f)
+                _turnTimeRemaining.value = remaining
+            }
+        }
+    }
+
+    private fun stopTurnTimer() {
+        timerJob?.cancel()
+        timerJob = null
+        _turnTimeRemaining.value = null
+        _isMyTurnTimer.value = false
     }
 
     private fun findNewMove(previousBoard: Board, newBoard: Board): Point? {

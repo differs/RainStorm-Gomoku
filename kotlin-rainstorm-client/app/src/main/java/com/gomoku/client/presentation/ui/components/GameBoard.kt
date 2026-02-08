@@ -1,12 +1,16 @@
 package com.gomoku.client.presentation.ui.components
 
 import android.util.Log
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -569,7 +573,9 @@ fun StoneMarker(
 fun TurnIndicator(
     isMyTurn: Boolean,
     modifier: Modifier = Modifier,
-    theme: com.gomoku.client.presentation.ui.theme.AppTheme = com.gomoku.client.presentation.ui.theme.AppTheme.CLASSIC
+    theme: com.gomoku.client.presentation.ui.theme.AppTheme = com.gomoku.client.presentation.ui.theme.AppTheme.CLASSIC,
+    timeRemaining: Float? = null,
+    timeLimit: Int? = null
 ) {
     val (_, _) = getStoneColors(theme)
     val textColor = when (theme) {
@@ -577,11 +583,72 @@ fun TurnIndicator(
         else -> OnBackground
     }
 
-    Row(modifier = modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        androidx.compose.material3.Text(
-            text = if (isMyTurn) stringResource(R.string.turn_indicator) else stringResource(R.string.opponent_turn),
-            color = if (isMyTurn) Success else textColor
-        )
-        StoneMarker(color = if (isMyTurn) Stone.BLACK else Stone.WHITE, theme = theme)
+    // Timer color: green > 30s, yellow > 10s, red ≤ 10s
+    val timerColor by animateColorAsState(
+        targetValue = when {
+            timeRemaining == null -> textColor
+            timeRemaining > 30f -> Color(0xFF4CAF50) // Green
+            timeRemaining > 10f -> Color(0xFFFFC107) // Yellow/Amber
+            else -> Color(0xFFF44336) // Red
+        },
+        animationSpec = tween(durationMillis = 300),
+        label = "timerColor"
+    )
+
+    Column(
+        modifier = modifier,
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            androidx.compose.material3.Text(
+                text = if (isMyTurn) stringResource(R.string.turn_indicator) else stringResource(R.string.opponent_turn),
+                color = if (isMyTurn) Success else textColor
+            )
+            StoneMarker(color = if (isMyTurn) Stone.BLACK else Stone.WHITE, theme = theme)
+
+            // Show countdown timer if available
+            if (timeRemaining != null) {
+                val minutes = (timeRemaining / 60).toInt()
+                val seconds = (timeRemaining % 60).toInt()
+                val timeText = if (minutes > 0) {
+                    String.format("%d:%02d", minutes, seconds)
+                } else {
+                    String.format("0:%02d", seconds)
+                }
+
+                Spacer(modifier = Modifier.width(4.dp))
+                Box(
+                    modifier = Modifier
+                        .background(
+                            color = timerColor.copy(alpha = 0.15f),
+                            shape = RoundedCornerShape(12.dp)
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
+                ) {
+                    androidx.compose.material3.Text(
+                        text = timeText,
+                        color = timerColor,
+                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                    )
+                }
+            }
+        }
+
+        // Progress bar under the turn indicator
+        if (timeRemaining != null && timeLimit != null && timeLimit > 0) {
+            Spacer(modifier = Modifier.height(4.dp))
+            LinearProgressIndicator(
+                progress = { (timeRemaining / timeLimit.toFloat()).coerceIn(0f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth(0.6f)
+                    .height(4.dp),
+                color = timerColor,
+                trackColor = timerColor.copy(alpha = 0.15f)
+            )
+        }
     }
 }

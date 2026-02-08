@@ -64,6 +64,8 @@ pub struct RoomManagerService {
     command_rx: mpsc::UnboundedReceiver<RoomManagerCommand>,
     /// Metrics service
     metrics: Option<SharedMetrics>,
+    /// Move timeout in seconds (from game config)
+    move_timeout_seconds: u64,
 }
 
 impl RoomManagerService {
@@ -75,6 +77,7 @@ impl RoomManagerService {
         redis: Option<Arc<TokioMutex<RedisService>>>,
         cleanup_delay_seconds: u64,
         metrics: Option<SharedMetrics>,
+        move_timeout_seconds: u64,
     ) -> (Self, mpsc::UnboundedSender<RoomManagerCommand>) {
         let (command_tx, command_rx) = mpsc::unbounded_channel();
 
@@ -85,6 +88,7 @@ impl RoomManagerService {
             cleanup_delay_seconds,
             command_rx,
             metrics,
+            move_timeout_seconds,
         };
 
         (service, command_tx)
@@ -178,6 +182,7 @@ impl RoomManagerService {
             self.redis.clone(),
             self.cleanup_delay_seconds,
             self.metrics.clone(),
+            self.move_timeout_seconds,
         );
 
         let room_handle = RoomHandle::new(room_tx, room_id.clone());

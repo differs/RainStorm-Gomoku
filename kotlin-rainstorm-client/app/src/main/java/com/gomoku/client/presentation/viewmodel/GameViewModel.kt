@@ -53,6 +53,11 @@ class GameViewModel @Inject constructor(
     val connectionState: StateFlow<ConnectionState> = getConnectionStateUseCase()
     val gameHistory: StateFlow<List<GameHistoryItem>> = historyRepository.gameHistory
 
+    // Turn timer state from repository
+    val turnTimeRemaining: StateFlow<Float?> = repository.turnTimeRemaining
+    val turnTimeLimit: StateFlow<Int> = repository.turnTimeLimit
+    val isMyTurnTimer: StateFlow<Boolean> = repository.isMyTurnTimer
+
     private val _uiEvents = MutableSharedFlow<UiEvent>()
     val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
 

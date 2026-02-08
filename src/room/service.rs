@@ -162,6 +162,12 @@ pub struct RoomState {
     pub game_over: bool,
     /// Winner player ID or None
     pub winner: Option<String>,
+    /// Timestamp (Unix millis) when the current player's turn started, 0 if game hasn't started
+    pub turn_started_at: i64,
+    /// Time each player spent on their move (in seconds), indexed by move order
+    pub move_times: Vec<f32>,
+    /// Whether the game has actually started (both players connected, game_start sent)
+    pub game_started: bool,
 }
 
 impl RoomState {
@@ -183,6 +189,9 @@ impl RoomState {
             white_elo: 0,
             game_over: false,
             winner: None,
+            turn_started_at: 0,
+            move_times: Vec::new(),
+            game_started: false,
         }
     }
 
@@ -260,6 +269,8 @@ pub struct RoomService {
     command_rx: mpsc::UnboundedReceiver<RoomCommand>,
     /// Metrics service
     metrics: Option<SharedMetrics>,
+    /// Move timeout in seconds (from config, e.g. 60)
+    move_timeout_seconds: u64,
 }
 
 impl RoomService {
@@ -273,6 +284,7 @@ impl RoomService {
         redis: Option<Arc<TokioMutex<RedisService>>>,
         cleanup_delay_seconds: u64,
         metrics: Option<SharedMetrics>,
+        move_timeout_seconds: u64,
     ) -> (Self, mpsc::UnboundedSender<RoomCommand>) {
         let (command_tx, command_rx) = mpsc::unbounded_channel();
 
@@ -298,6 +310,7 @@ impl RoomService {
             cleanup_delay_seconds,
             command_rx,
             metrics,
+            move_timeout_seconds,
         };
 
         (service, command_tx)
@@ -310,64 +323,79 @@ impl RoomService {
     pub async fn run(mut self) {
         let mut both_players_connected = false;
 
-        // Command processing loop
-        while let Some(cmd) = self.command_rx.recv().await {
-            match cmd {
-                RoomCommand::TryAddPlayer { player_id, public_key, elo, tx, respond_to } => {
-                    let result = self.handle_try_add_player(player_id, public_key, elo, tx).await;
-                    let _ = respond_to.send(result);
-                },
-                RoomCommand::AddPlayer { player_id, public_key: _, elo, tx } => {
-                    self.handle_add_player(player_id, elo, tx).await;
+        // Timeout check interval (500ms for responsive timeout detection)
+        let timeout_check_interval = tokio::time::Duration::from_millis(500);
 
-                    // Check if both players are connected
-                    let black_tx = self.black_tx.read().await.is_some();
-                    let white_tx = self.white_tx.read().await.is_some();
-                    if black_tx && white_tx && !both_players_connected {
-                        both_players_connected = true;
-                        // Don't auto-start - caller will send StartGame command
-                        info!("Both players connected, waiting for StartGame command");
+        // Command processing loop with timeout checking
+        loop {
+            tokio::select! {
+                cmd = self.command_rx.recv() => {
+                    let Some(cmd) = cmd else {
+                        // Channel closed, exit
+                        break;
+                    };
+                    match cmd {
+                        RoomCommand::TryAddPlayer { player_id, public_key, elo, tx, respond_to } => {
+                            let result = self.handle_try_add_player(player_id, public_key, elo, tx).await;
+                            let _ = respond_to.send(result);
+                        },
+                        RoomCommand::AddPlayer { player_id, public_key: _, elo, tx } => {
+                            self.handle_add_player(player_id, elo, tx).await;
+
+                            // Check if both players are connected
+                            let black_tx = self.black_tx.read().await.is_some();
+                            let white_tx = self.white_tx.read().await.is_some();
+                            if black_tx && white_tx && !both_players_connected {
+                                both_players_connected = true;
+                                // Don't auto-start - caller will send StartGame command
+                                info!("Both players connected, waiting for StartGame command");
+                            }
+                        },
+                        RoomCommand::StartGame => {
+                            self.handle_start_game().await;
+                        },
+                        RoomCommand::GetFullState { player_id, respond_to } => {
+                            let response = self.handle_get_full_state(&player_id).await;
+                            let _ = respond_to.send(response);
+                        },
+                        RoomCommand::AddSpectator { spectator_id, tx } => {
+                            self.handle_add_spectator(spectator_id, tx).await;
+                        },
+                        RoomCommand::RemoveSpectator { spectator_id } => {
+                            self.handle_remove_spectator(&spectator_id).await;
+                        },
+                        RoomCommand::MakeMove { player_id, x, y } => {
+                            self.handle_make_move(player_id, x, y).await;
+                        },
+                        RoomCommand::Resign { player_id } => {
+                            self.handle_resign(player_id).await;
+                        },
+                        RoomCommand::GetState { player_id: _ } => {
+                            self.broadcast_game_state().await;
+                        },
+                        RoomCommand::QueryTurn { player_id, respond_to } => {
+                            let response = self.handle_query_turn(player_id).await;
+                            let _ = respond_to.send(response);
+                        },
+                        RoomCommand::QueryRoomInfo { respond_to } => {
+                            let info = self.handle_query_room_info().await;
+                            let _ = respond_to.send(info);
+                        },
+                        RoomCommand::QueryRoomDetail { respond_to } => {
+                            let detail = self.handle_query_room_detail().await;
+                            let _ = respond_to.send(detail);
+                        },
+                        RoomCommand::Stop => {
+                            info!("Room {} received stop command", self.state.read().await.id);
+                            self.cleanup().await;
+                            break;
+                        },
                     }
-                },
-                RoomCommand::StartGame => {
-                    self.handle_start_game().await;
-                },
-                RoomCommand::GetFullState { player_id, respond_to } => {
-                    let response = self.handle_get_full_state(&player_id).await;
-                    let _ = respond_to.send(response);
-                },
-                RoomCommand::AddSpectator { spectator_id, tx } => {
-                    self.handle_add_spectator(spectator_id, tx).await;
-                },
-                RoomCommand::RemoveSpectator { spectator_id } => {
-                    self.handle_remove_spectator(&spectator_id).await;
-                },
-                RoomCommand::MakeMove { player_id, x, y } => {
-                    self.handle_make_move(player_id, x, y).await;
-                },
-                RoomCommand::Resign { player_id } => {
-                    self.handle_resign(player_id).await;
-                },
-                RoomCommand::GetState { player_id: _ } => {
-                    self.broadcast_game_state().await;
-                },
-                RoomCommand::QueryTurn { player_id, respond_to } => {
-                    let response = self.handle_query_turn(player_id).await;
-                    let _ = respond_to.send(response);
-                },
-                RoomCommand::QueryRoomInfo { respond_to } => {
-                    let info = self.handle_query_room_info().await;
-                    let _ = respond_to.send(info);
-                },
-                RoomCommand::QueryRoomDetail { respond_to } => {
-                    let detail = self.handle_query_room_detail().await;
-                    let _ = respond_to.send(detail);
-                },
-                RoomCommand::Stop => {
-                    info!("Room {} received stop command", self.state.read().await.id);
-                    self.cleanup().await;
-                    break;
-                },
+                }
+                _ = tokio::time::sleep(timeout_check_interval) => {
+                    // Periodically check if the current player has timed out
+                    self.check_move_timeout().await;
+                }
             }
         }
 
@@ -515,6 +543,13 @@ impl RoomService {
 
     /// Handle game start - send game_start to both players and notify whose turn it is.
     async fn handle_start_game(&self) {
+        // Set game_started and turn_started_at
+        {
+            let mut state = self.state.write().await;
+            state.game_started = true;
+            state.turn_started_at = chrono::Utc::now().timestamp_millis();
+        }
+
         let state = self.state.read().await;
 
         let black_player = state.black_player.clone().unwrap_or_default();
@@ -595,22 +630,40 @@ impl RoomService {
                 "white"
             };
 
+        // Calculate remaining time from turn_started_at
+        let time_limit = self.move_timeout_seconds as u32;
+        let remaining_time = if state.turn_started_at > 0 {
+            let elapsed_ms = chrono::Utc::now().timestamp_millis() - state.turn_started_at;
+            let elapsed_secs = elapsed_ms as f32 / 1000.0;
+            (time_limit as f32 - elapsed_secs).max(0.0)
+        } else {
+            time_limit as f32
+        };
+
         let msg = ServerMessage::YourTurn {
             room_id: state.id.clone(),
             move_number: state.move_number,
             your_color: your_color.to_string(),
             board: state.board.clone(),
+            time_limit,
+            remaining_time,
         };
 
         if next_turn == "black" {
             if let Some(tx) = &*self.black_tx.read().await {
                 let _ = tx.send(msg);
-                info!("Notified black player it's their turn");
+                info!(
+                    "Notified black player it's their turn (time_limit={}s, remaining={:.1}s)",
+                    time_limit, remaining_time
+                );
             }
         } else {
             if let Some(tx) = &*self.white_tx.read().await {
                 let _ = tx.send(msg);
-                info!("Notified white player it's their turn");
+                info!(
+                    "Notified white player it's their turn (time_limit={}s, remaining={:.1}s)",
+                    time_limit, remaining_time
+                );
             }
         }
     }
@@ -797,6 +850,31 @@ impl RoomService {
             return;
         }
 
+        // Check if this move arrived after the timeout (with 2s network buffer)
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let move_time_secs = if state.turn_started_at > 0 {
+            (now_ms - state.turn_started_at) as f32 / 1000.0
+        } else {
+            0.0
+        };
+        let timeout_with_buffer = self.move_timeout_seconds as f32 + 2.0; // 2s network buffer
+        if state.turn_started_at > 0 && move_time_secs > timeout_with_buffer {
+            warn!(
+                "Player {} move arrived {:.1}s after turn start, timeout is {}s (+2s buffer). Rejecting.",
+                player_id, move_time_secs, self.move_timeout_seconds
+            );
+            // Don't reject here - the timeout checker will handle game over.
+            // Just log it. The check_move_timeout will fire and end the game.
+            if let Some(tx) = player_tx {
+                let _ = tx.send(ServerMessage::Error {
+                    code: 408,
+                    message: "Move timeout - your time has expired".to_string(),
+                    hint: Some("You ran out of time for this move".to_string()),
+                });
+            }
+            return;
+        }
+
         if x >= 15 || y >= 15 {
             warn!("Player {} made invalid move at {}, {}", player_id, x, y);
             if let Some(tx) = player_tx {
@@ -830,6 +908,10 @@ impl RoomService {
         let mover_id =
             if is_black { state.black_player.clone() } else { state.white_player.clone() };
 
+        // Record move time and reset timer for next player
+        state.move_times.push(move_time_secs);
+        state.turn_started_at = chrono::Utc::now().timestamp_millis();
+
         state.board[idx] = state.next_player;
         state.move_numbers[idx] = state.move_number as u8 + 1;
         state.move_number += 1;
@@ -849,16 +931,17 @@ impl RoomService {
         let move_number = state.move_number;
         let room_id = state.id.clone();
         let next_turn = if state.next_player == 1 { "black" } else { "white" };
+        let time_limit = self.move_timeout_seconds as u32;
 
         drop(state);
 
         info!(
-            "[MakeMove] Player {} ({}) moved to ({}, {}), next_turn: {}",
-            mover_id_str, mover_color_str, x, y, next_turn
+            "[MakeMove] Player {} ({}) moved to ({}, {}), move_time={:.1}s, next_turn: {}",
+            mover_id_str, mover_color_str, x, y, move_time_secs, next_turn
         );
 
         // ========== NEW PROTOCOL ==========
-        // Send opponent_moved to the opponent
+        // Send opponent_moved to the opponent (with move_time)
         let opponent_msg = ServerMessage::OpponentMoved {
             room_id: room_id.clone(),
             move_number,
@@ -867,6 +950,7 @@ impl RoomService {
             board: board.clone(),
             next_turn: next_turn.to_string(),
             winner: None,
+            move_time: move_time_secs,
         };
 
         let white_tx_available = self.white_tx.read().await.is_some();
@@ -909,7 +993,8 @@ impl RoomService {
             drop(state);
             self.handle_game_over(String::new(), "draw".to_string()).await;
         } else {
-            // Notify the next player it's their turn using next_turn variable
+            // Notify the next player it's their turn (with time_limit and remaining_time)
+            let remaining_time = time_limit as f32; // Fresh turn, full time
             if next_turn == "black" {
                 if let Some(black_tx) = &*self.black_tx.read().await {
                     let your_turn_msg = ServerMessage::YourTurn {
@@ -917,6 +1002,8 @@ impl RoomService {
                         move_number,
                         your_color: "black".to_string(),
                         board: board.clone(),
+                        time_limit,
+                        remaining_time,
                     };
                     let _ = black_tx.send(your_turn_msg);
                 }
@@ -927,6 +1014,8 @@ impl RoomService {
                         move_number,
                         your_color: "white".to_string(),
                         board: board.clone(),
+                        time_limit,
+                        remaining_time,
                     };
                     let _ = white_tx.send(your_turn_msg);
                 }
@@ -934,12 +1023,13 @@ impl RoomService {
         }
 
         info!(
-            "Player {} ({}) made move {} at ({}, {})",
+            "Player {} ({}) made move {} at ({}, {}), took {:.1}s",
             mover_id.unwrap_or_default(),
             mover_color,
             move_number,
             x,
-            y
+            y,
+            move_time_secs
         );
     }
 
@@ -1356,6 +1446,61 @@ impl RoomService {
                 warn!("Failed to send SpectatorGameOver to spectator");
             }
         }
+    }
+
+    /// Check if the current player has exceeded the move time limit.
+    ///
+    /// Called periodically (every 500ms) from the run loop.
+    /// If a timeout is detected, the opponent wins automatically.
+    async fn check_move_timeout(&self) {
+        let state = self.state.read().await;
+
+        // Only check if game is active and started
+        if state.game_over || !state.game_started || state.turn_started_at == 0 {
+            return;
+        }
+
+        let now_ms = chrono::Utc::now().timestamp_millis();
+        let elapsed_ms = now_ms - state.turn_started_at;
+        let elapsed_secs = elapsed_ms as f64 / 1000.0;
+        let timeout_secs = self.move_timeout_seconds as f64;
+
+        if elapsed_secs <= timeout_secs {
+            return; // Not timed out yet
+        }
+
+        // Player has timed out!
+        let timed_out_player = if state.next_player == 1 {
+            state.black_player.clone()
+        } else {
+            state.white_player.clone()
+        };
+        let winner = if state.next_player == 1 {
+            state.white_player.clone()
+        } else {
+            state.black_player.clone()
+        };
+        let timed_out_color = if state.next_player == 1 { "black" } else { "white" };
+        let room_id = state.id.clone();
+
+        drop(state);
+
+        let winner_id = winner.unwrap_or_default();
+        let timed_out_id = timed_out_player.unwrap_or_default();
+
+        warn!(
+            "Move timeout in room {}: {} player ({}) exceeded {}s limit ({:.1}s elapsed). Winner: {}",
+            room_id, timed_out_color, timed_out_id, self.move_timeout_seconds, elapsed_secs, winner_id
+        );
+
+        // Set game_over before calling handle_game_over
+        {
+            let mut state = self.state.write().await;
+            state.game_over = true;
+            state.winner = Some(winner_id.clone());
+        }
+
+        self.handle_game_over(winner_id, "move_timeout".to_string()).await;
     }
 
     /// Clean up the room by removing it from the registry.
