@@ -36,13 +36,13 @@ fun GameScreen(
     val timeLimit by viewModel.turnTimeLimit.collectAsState()
 
     var showResignDialog by remember { mutableStateOf(false) }
+    var gameResult by remember { mutableStateOf<com.gomoku.client.domain.model.GameOutcome?>(null) }
 
     LaunchedEffect(gameStatus) {
         android.util.Log.d("GameScreen", "gameStatus changed to: $gameStatus")
         if (gameStatus == GameStatus.GAME_OVER) {
-            android.util.Log.d("GameScreen", "Game over! Showing final board for 3 seconds before navigating...")
-            delay(3000)
-            android.util.Log.d("GameScreen", "Triggering onGameOver()")
+            // Game is over, result will be shown in GameOverScreen
+            android.util.Log.d("GameScreen", "Game over! Navigating to GameOverScreen...")
             onGameOver()
         }
     }
@@ -51,6 +51,15 @@ fun GameScreen(
         uiEvents.collect { event ->
             when (event) {
                 is GameViewModel.UiEvent.GameResigned -> { showResignDialog = false }
+                is GameViewModel.UiEvent.GameWon -> {
+                    gameResult = com.gomoku.client.domain.model.GameOutcome.WIN
+                }
+                is GameViewModel.UiEvent.GameLost -> {
+                    gameResult = com.gomoku.client.domain.model.GameOutcome.LOSE
+                }
+                is GameViewModel.UiEvent.GameDraw -> {
+                    gameResult = com.gomoku.client.domain.model.GameOutcome.DRAW
+                }
                 else -> {}
             }
         }

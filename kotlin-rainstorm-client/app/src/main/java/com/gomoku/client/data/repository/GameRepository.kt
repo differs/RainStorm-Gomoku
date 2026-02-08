@@ -284,7 +284,19 @@ class GameRepository @Inject constructor(
                     val nextPlayer = Stone.fromString(moved.nextTurn)
                     val lastMovePoint = Point(moved.x, moved.y)
                     val newHistory = (current.lastMovesHistory + lastMovePoint).takeLast(2)
-                    
+
+                    // Calculate winning line if game is over
+                    val winningLine = if (moved.winner != null && moved.winner != "draw") {
+                        val winnerColor = when (moved.winner) {
+                            "black" -> Stone.BLACK
+                            "white" -> Stone.WHITE
+                            else -> null
+                        }
+                        winnerColor?.let { findWinningLine(board, it) }
+                    } else {
+                        null
+                    }
+
                     _currentGame.value = current.copy(
                         board = board,
                         nextPlayer = nextPlayer,
@@ -292,9 +304,10 @@ class GameRepository @Inject constructor(
                         lastMove = lastMovePoint,
                         moveNumbers = current.moveNumbers + (lastMovePoint to moved.moveNumber),
                         lastMovesHistory = newHistory,
-                        outcome = null
+                        outcome = null,
+                        winningLine = winningLine
                     )
-                    
+
                     // Opponent moved → it's now our turn, start our timer
                     // Server will send YourTurn with the actual remaining time, but we can
                     // optimistically start a full timer here (it will be overwritten by YourTurn)
@@ -302,7 +315,7 @@ class GameRepository @Inject constructor(
                         // Don't start timer if game is over
                         startTurnTimer(_turnTimeLimit.value.toFloat(), _turnTimeLimit.value, isMyTurn = true)
                     }
-                    
+
                     // Check if game is over
                     moved.winner?.let { winner ->
                         Log.d(TAG, "  OpponentMoved: game over detected, winner=$winner, myColor=${current.myColor}")
@@ -323,11 +336,13 @@ class GameRepository @Inject constructor(
                             }
                             else -> null
                         }
-                        
+
                         _currentGame.value = _currentGame.value?.copy(outcome = gameOutcome)
                         if (gameOutcome != null) {
                             Log.d(TAG, "Setting gameStatus to GAME_OVER from OpponentMoved")
                             _gameStatus.value = GameStatus.GAME_OVER
+                            // Stop timer when game is over
+                            stopTurnTimer()
                         }
                     }
                 }
@@ -913,25 +928,34 @@ class GameRepository @Inject constructor(
     }
 
     private fun startTurnTimer(remainingTime: Float, timeLimit: Int, isMyTurn: Boolean) {
-        stopTurnTimer()
+        // First, stop any existing timer completely
+        val existingJob = timerJob
+        timerJob = null
+        existingJob?.cancel()
+
+        // Update values atomically
         _turnTimeLimit.value = timeLimit
         _turnTimeRemaining.value = remainingTime
         _isMyTurnTimer.value = isMyTurn
         Log.d(TAG, "startTurnTimer: remaining=${remainingTime}s, limit=${timeLimit}s, isMyTurn=$isMyTurn")
 
-        timerJob = scope.launch {
-            var remaining = remainingTime
-            while (remaining > 0f && isActive) {
-                delay(100L) // Update every 100ms for smooth countdown
-                remaining = (remaining - 0.1f).coerceAtLeast(0f)
-                _turnTimeRemaining.value = remaining
+        // Start new timer only if there's time remaining and it's active
+        if (remainingTime > 0f) {
+            timerJob = scope.launch {
+                var remaining = remainingTime
+                while (remaining > 0f && isActive) {
+                    delay(100L) // Update every 100ms for smooth countdown
+                    remaining = (remaining - 0.1f).coerceAtLeast(0f)
+                    _turnTimeRemaining.value = remaining
+                }
             }
         }
     }
 
     private fun stopTurnTimer() {
-        timerJob?.cancel()
+        val existingJob = timerJob
         timerJob = null
+        existingJob?.cancel()
         _turnTimeRemaining.value = null
         _isMyTurnTimer.value = false
     }
