@@ -195,7 +195,6 @@ class GameRepository @Inject constructor(
                         opponentRankName = "Opponent",
                         opponentCountry = null,
                         moveNumbers = emptyMap(),
-                        moveHistory = emptyList(),
                         lastMovesHistory = emptyList(),
                         winningLine = null
                     )
@@ -237,26 +236,13 @@ class GameRepository @Inject constructor(
                     val lastMovePoint = Point(moved.x, moved.y)
                     val newHistory = (current.lastMovesHistory + lastMovePoint).takeLast(2)
                     
-                    // 对手下了一手棋，我们的本地编号 = 已有历史 + 1
-                    val newMoveNumber = current.moveHistory.size + 1
-                    Log.d(TAG, "  OpponentMoved: our local move number for opponent = $newMoveNumber")
-                    
-                    // 实时检测 winningLine（如果已有则保留）
-                    val opponentColor = if (current.myColor == Stone.BLACK) Stone.WHITE else Stone.BLACK
-                    val (_, realTimeWinningLine) = checkWin(board, lastMovePoint, opponentColor, GameVariant.FREESTYLE)
-                    
-                    // 优先使用已有的 winningLine（说明已经赢了）
-                    val finalWinningLine = current.winningLine ?: realTimeWinningLine
-                    
                     _currentGame.value = current.copy(
                         board = board,
                         nextPlayer = nextPlayer,
                         moveNumber = moved.moveNumber,
                         lastMove = lastMovePoint,
-                        moveNumbers = current.moveNumbers + (lastMovePoint to newMoveNumber),
-                        moveHistory = current.moveHistory + lastMovePoint,
+                        moveNumbers = current.moveNumbers + (lastMovePoint to moved.moveNumber),
                         lastMovesHistory = newHistory,
-                        winningLine = finalWinningLine,
                         outcome = null
                     )
                     
@@ -313,10 +299,6 @@ class GameRepository @Inject constructor(
                     playerWhite = start.playerWhite,
                     eloBlack = start.eloBlack,
                     eloWhite = start.eloWhite,
-                    rankNameBlack = "",
-                    rankNameWhite = "",
-                    countryBlack = null,
-                    countryWhite = null,
                     nextPlayer = nextPlayer,
                     moveNumber = start.moveNumber,
                     gameOver = start.gameOver,
@@ -387,29 +369,13 @@ class GameRepository @Inject constructor(
                         current.lastMovesHistory
                     }
                     
-                    // 使用我们本地的编号（按顺序）
-                    val newMoveNumber = current.moveHistory.size + 1
                     val newMoveNumbers = if (newLastMove != null && !current.moveNumbers.containsKey(newLastMove)) {
-                        Log.d(TAG, "  GameState: adding opponent move with local number $newMoveNumber")
-                        current.moveNumbers + (newLastMove to newMoveNumber)
+                        Log.d(TAG, "  GameState: adding opponent move")
+                        current.moveNumbers + (newLastMove to state.moveNumber)
                     } else {
                         current.moveNumbers
                     }
                     Log.d(TAG, "  GameState: newMoveNumbers.size=${newMoveNumbers.size}")
-
-                    // 实时检测 winningLine（检测最后一手棋的颜色）
-                    val lastMovePlayer = when (state.nextPlayer) {
-                        1 -> Stone.WHITE  // 下一手是黑棋，说明刚下的是白棋
-                        2 -> Stone.BLACK  // 下一手是白棋，说明刚下的是黑棋
-                        else -> null
-                    }
-                    val (_, realTimeWinningLine) = if (newLastMove != null && lastMovePlayer != null) {
-                        checkWin(board, newLastMove, lastMovePlayer, GameVariant.FREESTYLE)
-                    } else {
-                        Pair(null, null)
-                    }
-                    // 优先使用已有的 winningLine（说明已经赢了）
-                    val finalWinningLine = current.winningLine ?: realTimeWinningLine
 
                     val newOutcome = if (state.gameOver) {
                         Log.d(TAG, "  GameState: gameOver=true, winner=${state.winner}, myColor=${current.myColor}")
@@ -442,10 +408,8 @@ class GameRepository @Inject constructor(
                         nextPlayer = nextPlayer,
                         moveNumber = state.moveNumber,
                         moveNumbers = newMoveNumbers,
-                        moveHistory = if (newLastMove != null) current.moveHistory + newLastMove else current.moveHistory,
                         lastMove = newLastMove,
                         lastMovesHistory = newHistory,
-                        winningLine = finalWinningLine,
                         outcome = newOutcome
                     )
                     Log.d(TAG, "  Updated board from server, isMyTurn=${nextPlayer == current.myColor}, gameOver=${newOutcome != null}")
@@ -636,8 +600,6 @@ class GameRepository @Inject constructor(
                     val dtoLastMove = state.getLastMovePoint()
                     val newLastMove = dtoLastMove?.let { Point(it.x, it.y) }
                     
-                    // 重建 moveHistory 和 moveNumbers
-                    val newMoveHistory = mutableListOf<Point>()
                     val newMoveNumbers = mutableMapOf<Point, Int>()
                     var moveNum = 1
                     for (y in 0 until boardSize) {
@@ -645,22 +607,9 @@ class GameRepository @Inject constructor(
                             val stone = board.cells[y][x]
                             if (stone != Stone.EMPTY) {
                                 val point = Point(x, y)
-                                newMoveHistory.add(point)
                                 newMoveNumbers[point] = moveNum++
                             }
                         }
-                    }
-                    
-                    // 重建 winningLine
-                    val winnerStone = when (state.winner) {
-                        "black" -> Stone.BLACK
-                        "white" -> Stone.WHITE
-                        else -> null
-                    }
-                    val (_, reconnectWinningLine) = if (newLastMove != null && winnerStone != null) {
-                        checkWin(board, newLastMove, winnerStone, GameVariant.FREESTYLE)
-                    } else {
-                        Pair(null, null)
                     }
                     
                     _currentGame.value = _currentGame.value?.copy(
@@ -668,12 +617,10 @@ class GameRepository @Inject constructor(
                         nextPlayer = nextPlayer,
                         moveNumber = state.moveNumber,
                         lastMove = newLastMove,
-                        moveHistory = newMoveHistory,
                         moveNumbers = newMoveNumbers,
-                        lastMovesHistory = (newMoveHistory.takeLast(2)),
-                        winningLine = reconnectWinningLine
+                        lastMovesHistory = emptyList()
                     )
-                    Log.d(TAG, "Reconnected: game state updated with ${newMoveHistory.size} moves")
+                    Log.d(TAG, "Reconnected: game state updated with ${newMoveNumbers.size} moves")
                 }
             }
             .launchIn(scope)
@@ -694,39 +641,7 @@ class GameRepository @Inject constructor(
             }
             .launchIn(scope)
 
-        webSocketClient.serverMessages
-            .filterIsInstance<OpponentDisconnected>()
-            .onEach { disconnected ->
-                Log.d(TAG, "Opponent disconnected: gameId=${disconnected.gameId}, remainingSeconds=${disconnected.remainingSeconds}")
-                _currentGame.value?.let { game ->
-                    if (game.id == disconnected.gameId) {
-                        _currentGame.value = game.copy(
-                            isOpponentDisconnected = true,
-                            disconnectedRemainingSeconds = disconnected.remainingSeconds?.toLong()
-                        )
-                        _uiEvents.emit(GameViewModel.UiEvent.OpponentDisconnected(disconnected.remainingSeconds ?: 0))
-                    }
-                }
-            }
-            .launchIn(scope)
-
-        webSocketClient.serverMessages
-            .filterIsInstance<OpponentReconnected>()
-            .onEach { reconnected ->
-                Log.d(TAG, "Opponent reconnected: gameId=${reconnected.gameId}")
-                _currentGame.value?.let { game ->
-                    if (game.id == reconnected.gameId) {
-                        _currentGame.value = game.copy(
-                            isOpponentDisconnected = false,
-                            disconnectedRemainingSeconds = null
-                        )
-                        _uiEvents.emit(GameViewModel.UiEvent.OpponentReconnected)
-                    }
-                }
-            }
-            .launchIn(scope)
-
-        webSocketClient.serverMessages
+         webSocketClient.serverMessages
             .filterIsInstance<ErrorMessage>()
             .onEach { error ->
                 Log.e(TAG, "Error from server: code=${error.code}, message=${error.message}")
@@ -777,18 +692,16 @@ class GameRepository @Inject constructor(
     }
 
     fun makeMove(roomId: String, x: Int, y: Int) {
-        // 下棋时立即更新本地状态，使用本地编号
+        // 下棋时立即更新本地状态
         _currentGame.value?.let { current ->
             if (current.id != roomId) return
             
             val point = Point(x, y)
-            val newMoveNumber = current.moveHistory.size + 1
+            val newMoveNumber = current.moveNumber + 1
             
             Log.d(TAG, "makeMove: adding local move $newMoveNumber at ($x, $y)")
             
-            // 实时检测 winningLine
             val newBoard = current.board.placeStone(point, current.myColor)
-            val (_, realTimeWinningLine) = checkWin(newBoard, point, current.myColor, GameVariant.FREESTYLE)
             
             _currentGame.value = current.copy(
                 board = newBoard,
@@ -796,9 +709,7 @@ class GameRepository @Inject constructor(
                 moveNumber = newMoveNumber,
                 lastMove = point,
                 moveNumbers = current.moveNumbers + (point to newMoveNumber),
-                moveHistory = current.moveHistory + point,
-                lastMovesHistory = (current.lastMovesHistory + point).takeLast(2),
-                winningLine = realTimeWinningLine
+                lastMovesHistory = (current.lastMovesHistory + point).takeLast(2)
             )
         }
         webSocketClient.sendMessage(ClientMessage.MakeMove(roomId = roomId, x = x, y = y))
