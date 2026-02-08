@@ -302,7 +302,7 @@ class GameViewModel @Inject constructor(
             android.util.Log.d("GAME", "AI bestMove=$bestMove")
 
             // 如果最佳移动无效，尝试找到有效移动
-            if (currentState.board.getStone(bestMove) != null) {
+            if (currentState.board.getStone(bestMove) != Stone.EMPTY) {
                 android.util.Log.d("GAME", "Best move invalid, searching for valid move...")
                 val size = currentState.board.size
                 for (y in 0 until size) {
@@ -438,7 +438,7 @@ class GameViewModel @Inject constructor(
             android.util.Log.d("GAME", "AI bestMove=$bestMove")
 
             // 如果最佳移动无效，尝试找到有效移动
-            if (currentState.board.getStone(bestMove) != null) {
+            if (currentState.board.getStone(bestMove) != Stone.EMPTY) {
                 android.util.Log.d("GAME", "Best move invalid, searching for valid move...")
                 val size = currentState.board.size
                 for (y in 0 until size) {
