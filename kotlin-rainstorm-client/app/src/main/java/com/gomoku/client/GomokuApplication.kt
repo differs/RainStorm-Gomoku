@@ -1,6 +1,8 @@
 package com.gomoku.client
 
 import android.app.Application
+import android.os.Handler
+import android.os.Looper
 import android.util.Log
 import com.gomoku.client.ads.AdManager
 import dagger.hilt.android.HiltAndroidApp
@@ -21,7 +23,8 @@ class GomokuApplication : Application() {
         AdManager.loadSplashAd(this)
         
         // Preload rewarded ad on main thread (must be called on main UI thread)
-        Thread {
+        // Use Handler with main looper to ensure main UI thread execution
+        Handler(Looper.getMainLooper()).post {
             try {
                 Log.d("GomokuApplication", "Starting rewarded ad preload...")
                 AdManager.loadRewardedAd(this)
@@ -29,7 +32,7 @@ class GomokuApplication : Application() {
             } catch (e: Exception) {
                 Log.e("GomokuApplication", "Error preloading rewarded ad: ${e.message}", e)
             }
-        }.start()
+        }
         
         // Preload banner ads in the background
         preloadBannerAds()
