@@ -15,6 +15,8 @@
     <string name="select_variant">选择规则</string>
     <string name="freestyle_mode">自由棋</string>
     <string name="renju_mode">有禁手</string>
+    <string name="freestyle_desc">黑白双方均可随意落子，先连成五子者获胜。</string>
+    <string name="renju_desc">黑方有开局禁手限制，白方有先行之利。经典有禁手规则。</string>
     <string name="board_size">棋盘 %1$d×%1$d</string>
 
     <!-- Matchmaking -->

@@ -466,7 +466,7 @@ private fun PlayerInfoCard(
                         Text(
                             text = if (streak > 0) "+$streak" else "0",
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = stringResource(R.string.win_streak),
@@ -478,7 +478,7 @@ private fun PlayerInfoCard(
                         Text(
                             text = maxStreak.toString(),
                             style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.tertiary
+                            color = MaterialTheme.colorScheme.onSurface
                         )
                         Text(
                             text = stringResource(R.string.max_win_streak),
@@ -498,7 +498,7 @@ private fun StatItem(label: String, value: String) {
         Text(
             text = value,
             style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.primary
+            color = MaterialTheme.colorScheme.onSurface
         )
         Text(
             text = label,
@@ -530,7 +530,14 @@ private fun VariantSelector(
                     FilterChip(
                         selected = selectedVariant == variant,
                         onClick = { onVariantSelected(variant) },
-                        label = { Text(variant.name) },
+                        label = {
+                            Text(
+                                when (variant) {
+                                    GameVariant.FREESTYLE -> stringResource(R.string.freestyle_mode)
+                                    GameVariant.RENJU -> stringResource(R.string.renju_mode)
+                                }
+                            )
+                        },
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -539,8 +546,8 @@ private fun VariantSelector(
             Spacer(modifier = Modifier.height(12.dp))
 
             val description = when (selectedVariant) {
-                GameVariant.FREESTYLE -> "Black and white can place stones anywhere. First to get 5 in a row wins."
-                GameVariant.RENJU -> "Black has opening restrictions. White has advantage. Classic Renju rules."
+                GameVariant.FREESTYLE -> stringResource(R.string.freestyle_desc)
+                GameVariant.RENJU -> stringResource(R.string.renju_desc)
             }
             Text(
                 text = description,

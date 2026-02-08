@@ -16,6 +16,8 @@
     <string name="select_variant">Select Variant</string>
     <string name="freestyle_mode">Freestyle</string>
     <string name="renju_mode">Renju</string>
+    <string name="freestyle_desc">Black and white can place stones anywhere. First to get 5 in a row wins.</string>
+    <string name="renju_desc">Black has opening restrictions. White has advantage. Classic Renju rules.</string>
     <string name="board_size">Board %1$d×%1$d</string>
 
     <!-- Matchmaking -->
