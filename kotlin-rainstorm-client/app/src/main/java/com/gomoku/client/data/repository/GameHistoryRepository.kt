@@ -63,11 +63,10 @@ class GameHistoryRepository @Inject constructor(
     suspend fun addGameResult(
         gameRoom: GameRoom,
         outcome: GameOutcome,
-        eloChange: Int?
+        eloChange: Int?,
+        gameMode: com.gomoku.client.domain.model.GameMode
     ) {
-        Log.d(TAG, "addGameResult called: gameMode=${determineGameMode(gameRoom)}, outcome=$outcome")
-
-        val gameMode = determineGameMode(gameRoom)
+        Log.d(TAG, "addGameResult called: gameMode=$gameMode, outcome=$outcome")
 
         val boardState = gameRoom.board.cells.flatten().map { stone ->
             when (stone) {
@@ -85,7 +84,7 @@ class GameHistoryRepository @Inject constructor(
         val historyItem = GameHistoryItemDto(
             id = "${gameRoom.id}_${System.currentTimeMillis()}",
             timestamp = System.currentTimeMillis(),
-            gameMode = gameMode,
+            gameMode = gameMode.name,
             variant = gameRoom.rules.variant.name,
             myColor = gameRoom.myColor.name,
             opponentId = gameRoom.opponentId,
@@ -121,15 +120,6 @@ class GameHistoryRepository @Inject constructor(
             val newJson = json.encodeToString(currentList)
             preferences[HISTORY_KEY] = newJson
             Log.d(TAG, "Saved new history JSON: $newJson")
-        }
-    }
-
-    private fun determineGameMode(gameRoom: GameRoom): String {
-        return when {
-            gameRoom.playerBlack == "me" && gameRoom.playerWhite == "me" -> "LOCAL_PVP"
-            gameRoom.opponentId == "AI" -> "LOCAL_AI"
-            gameRoom.opponentId == "player2" -> "LOCAL_PVP"
-            else -> "ONLINE"
         }
     }
 

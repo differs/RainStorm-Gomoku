@@ -3,8 +3,10 @@ package com.gomoku.client.presentation.ui.components
 import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -136,16 +138,16 @@ private fun EmojiStonesOverlay(
         board.cells.forEachIndexed { rowIndex, row ->
             row.forEachIndexed { colIndex, stone ->
                 if (stone != null && stone != Stone.EMPTY) {
-                    val emoji = when (theme) {
+                    val (emoji, borderColor) = when (theme) {
                         com.gomoku.client.presentation.ui.theme.AppTheme.CAT -> {
-                            // 黑猫用🐈‍⬛ (black cat)，白猫用😸 (smiling cat face)
-                            if (stone == Stone.BLACK) "🐈‍⬛" else "😸"
+                            // 猫和老鼠主题：黑色一方用黑猫🐈‍⬛，白色一方用老鼠🐭
+                            if (stone == Stone.BLACK) "🐈‍⬛" to Color.Black else "🐭" to Color.White
                         }
                         com.gomoku.client.presentation.ui.theme.AppTheme.DOG -> {
-                            // 黑狗用🐕 (dog)，白狗用🐩 (poodle)
-                            if (stone == Stone.BLACK) "🐕" else "🐩"
+                            // 狗和鸡主题：黑色一方用狗🐕，白色一方用鸡🐔
+                            if (stone == Stone.BLACK) "🐕" to Color.Black else "🐔" to Color.White
                         }
-                        else -> ""
+                        else -> "" to Color.Transparent
                     }
 
                     if (emoji.isNotEmpty()) {
@@ -156,7 +158,12 @@ private fun EmojiStonesOverlay(
                                     y = cellSize * rowIndex
                                 )
                                 .size(cellSize)
-                                .background(Color.Transparent),
+                                .background(Color.Transparent)
+                                .border(
+                                    width = 2.dp,
+                                    color = borderColor,
+                                    shape = CircleShape
+                                ),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(

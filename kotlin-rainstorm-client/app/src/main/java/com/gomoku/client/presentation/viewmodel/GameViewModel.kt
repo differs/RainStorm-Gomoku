@@ -712,7 +712,7 @@ class GameViewModel @Inject constructor(
         eloChange: Int?
     ) {
         viewModelScope.launch {
-            historyRepository.addGameResult(gameRoom, outcome, eloChange)
+            historyRepository.addGameResult(gameRoom, outcome, eloChange, _currentGameMode.value)
         }
     }
 
