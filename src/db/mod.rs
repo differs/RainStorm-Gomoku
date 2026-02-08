@@ -563,8 +563,7 @@ impl PlayerDatabase {
             r#"
             UPDATE player_stats
             SET nickname = $2, updated_at = NOW()
-            WHERE player_id = $1 AND nickname_set = TRUE
-            AND (nickname IS NULL OR nickname != $2)
+            WHERE player_id = $1 AND (nickname IS NULL OR nickname != $2)
             "#,
         )
         .bind(player_id)

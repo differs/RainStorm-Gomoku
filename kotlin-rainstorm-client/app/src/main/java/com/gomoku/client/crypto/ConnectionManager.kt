@@ -19,6 +19,7 @@ class ConnectionManager(
 ) {
     private var serverUrl: String = ""
     private var isConnecting = false
+    private var isReady = false
     private var timeoutJob: Job? = null
 
     private val _connectionEvents = MutableSharedFlow<ConnectionEvent>(extraBufferCapacity = 4)
@@ -123,8 +124,15 @@ class ConnectionManager(
         cancelTimeout()
         isConnecting = false
 
+        // Set isReady based on result
         val finalResult = result ?: Result.failure(IllegalStateException("Handshake cancelled"))
-        Log.d(TAG, "connect() returning: $finalResult")
+        if (finalResult.isSuccess) {
+            isReady = true
+        } else {
+            isReady = false
+        }
+
+        Log.d(TAG, "connect() returning: $finalResult, isReady=$isReady")
         return finalResult
     }
 
@@ -137,6 +145,7 @@ class ConnectionManager(
         Log.d(TAG, "Disconnecting")
         cancelTimeout()
         isConnecting = false
+        isReady = false
         repository.disconnect()
         CoroutineScope(Dispatchers.Main).launch {
             _connectionEvents.emit(ConnectionEvent.Disconnected)
@@ -152,27 +161,25 @@ class ConnectionManager(
         return connect(serverUrl)
     }
 
-    suspend fun ensureConnected(): Result<Unit> {
+    suspend fun ensureReady(): Result<Unit> {
         val currentStatus = getConnectionStatus()
-        Log.d(TAG, "ensureConnected: currentStatus=$currentStatus")
+        Log.d(TAG, "ensureReady: currentStatus=$currentStatus")
 
         return when (currentStatus) {
-            ConnectionStatus.CONNECTED -> {
-                Log.d(TAG, "Already connected")
+            ConnectionStatus.READY -> {
+                Log.d(TAG, "Already ready")
                 Result.success(Unit)
             }
-            ConnectionStatus.CONNECTING, ConnectionStatus.RECONNECTING -> {
-                Log.d(TAG, "Already connecting, waiting for connection...")
-                waitForConnection()
-            }
-            ConnectionStatus.DISCONNECTED, ConnectionStatus.ERROR -> {
-                Log.d(TAG, "Not connected, connecting...")
+            else -> {
+                Log.d(TAG, "Not ready, connecting...")
                 val urlToConnect = serverUrl.ifBlank { DEFAULT_SERVER_URL }
                 Log.d(TAG, "Using URL: $urlToConnect")
                 connect(urlToConnect)
             }
         }
     }
+
+    suspend fun ensureConnected(): Result<Unit> = ensureReady()
 
     private suspend fun waitForConnection(): Result<Unit> {
         var result: Result<Unit>? = null
@@ -208,15 +215,12 @@ class ConnectionManager(
 
     fun getConnectionStatus(): ConnectionStatus {
         return when {
-            isConnecting -> ConnectionStatus.CONNECTING
-            repository.connectionState.value.status == com.gomoku.client.domain.model.ConnectionStatus.CONNECTED -> ConnectionStatus.CONNECTED
+            this.isReady() -> ConnectionStatus.READY
             else -> ConnectionStatus.DISCONNECTED
         }
     }
 
-    fun isConnected(): Boolean {
-        return repository.connectionState.value.status == com.gomoku.client.domain.model.ConnectionStatus.CONNECTED
-    }
+    fun isReady(): Boolean = isReady
 
     fun isConnecting(): Boolean = isConnecting
 

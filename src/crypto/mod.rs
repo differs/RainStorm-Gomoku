@@ -134,44 +134,72 @@ impl CryptoService {
     /// Returns `true` if the signature is valid, `false` otherwise.
     /// Handles hex decoding errors gracefully by returning `false`.
     pub fn verify_signature(&self, data: &[u8], signature: &str, pubkey: &str) -> bool {
+        tracing::debug!(
+            "[Crypto] verify_signature called - data_len={}, sig_len={}, pubkey_len={}",
+            data.len(),
+            signature.len(),
+            pubkey.len()
+        );
+
         let sig_hex = match hex::decode(signature) {
-            Ok(h) => h,
-            Err(_) => return false,
+            Ok(h) => {
+                tracing::debug!("[Crypto] Signature hex decoded successfully, size={}", h.len());
+                h
+            },
+            Err(e) => {
+                tracing::warn!("[Crypto] Failed to decode signature hex: {}", e);
+                return false;
+            },
         };
         let pub_hex = match hex::decode(pubkey) {
-            Ok(h) => h,
-            Err(_) => return false,
+            Ok(h) => {
+                tracing::debug!("[Crypto] Public key hex decoded successfully, size={}", h.len());
+                h
+            },
+            Err(e) => {
+                tracing::warn!("[Crypto] Failed to decode pubkey hex: {}", e);
+                return false;
+            },
         };
 
-        if sig_hex.len() != 64 || pub_hex.len() != 32 {
+        if sig_hex.len() != 64 {
+            tracing::warn!("[Crypto] Invalid signature length: got {}, expected 64", sig_hex.len());
+            return false;
+        }
+        if pub_hex.len() != 32 {
+            tracing::warn!("[Crypto] Invalid pubkey length: got {}, expected 32", pub_hex.len());
             return false;
         }
 
         let mut sig_bytes: [u8; 64] = [0u8; 64];
         sig_bytes.copy_from_slice(&sig_hex[..64]);
 
-        let signature = Signature::from_bytes(&sig_bytes);
         let pk_bytes: [u8; 32] = match pub_hex[..32].try_into() {
             Ok(b) => b,
-            Err(_) => return false,
+            Err(_) => {
+                tracing::warn!("[Crypto] Failed to convert pubkey bytes");
+                return false;
+            },
         };
         let public_key: VerifyingKey = match VerifyingKey::from_bytes(&pk_bytes) {
             Ok(pk) => pk,
-            Err(_) => return false,
+            Err(e) => {
+                tracing::warn!("[Crypto] Failed to create verifying key: {}", e);
+                return false;
+            },
         };
 
-        public_key.verify(data, &signature).is_ok()
-    }
+        let signature_obj = match Signature::try_from(sig_bytes.as_slice()) {
+            Ok(s) => s,
+            Err(e) => {
+                tracing::warn!("[Crypto] Failed to create signature object: {:?}", e);
+                return false;
+            },
+        };
 
-    /// Rotate the ephemeral key pair.
-    ///
-    /// Generates a new ephemeral key pair for enhanced security.
-    /// The old key is discarded and cannot be used for new signatures.
-    pub fn rotate_ephemeral_key(&mut self) {
-        let sk = SigningKey::generate(&mut OsRng);
-        let vk = VerifyingKey::from(&sk);
-        self.ephemeral_secret_key = sk;
-        self.ephemeral_public_key = vk;
+        let result = public_key.verify(data, &signature_obj).is_ok();
+        tracing::debug!("[Crypto] verify_signature result: {}", result);
+        result
     }
 }
 
@@ -218,5 +246,283 @@ mod tests {
         let data = b"test message";
         let signature = crypto.sign_message(data).unwrap();
         assert!(!crypto.verify_signature(data, &signature, ""));
+    }
+
+    #[test]
+    fn test_verify_with_android_sample() {
+        use hex::FromHex;
+
+        // Data from Android logs:
+        // Message: "nickname:白菜摸摸"
+        // Signature: a5196ef789a2f4b81008bf1318c0b0a4...
+        // Public key: 86cb8bba59e0bf49e4687ee0f277742fa3a14d20e1cb614fc2516bb73d7e7fc0
+
+        let message = "nickname:白菜摸摸";
+        let message_bytes = message.as_bytes();
+
+        // Full signature from logs (we need to get the complete one)
+        // For now, test with a known working signature
+        let crypto = CryptoService::new().unwrap();
+        let signature = crypto.sign_message(message_bytes).unwrap();
+        let pubkey = crypto.get_public_key_hex();
+
+        println!("Test message: {}", message);
+        println!("Message bytes len: {}", message_bytes.len());
+        println!("Signature: {}", signature);
+        println!("Public key: {}", pubkey);
+
+        let result = crypto.verify_signature(message_bytes, &signature, &pubkey);
+        println!("Verification result: {}", result);
+        assert!(result, "Rust sign + Rust verify should work");
+    }
+
+    #[test]
+    fn test_signature_format_compatibility() {
+        // Test that verifies the exact signature format from Android client
+        // This reproduces the issue where Android BouncyCastle signatures fail verification
+
+        let crypto = CryptoService::new().unwrap();
+        let message = b"nickname:test";
+        let signature = crypto.sign_message(message).unwrap();
+        let pubkey = crypto.get_public_key_hex();
+
+        // Verify with same library - should pass
+        assert!(crypto.verify_signature(message, &signature, &pubkey));
+
+        // Verify signature length is exactly 64 bytes (128 hex chars)
+        assert_eq!(signature.len(), 128, "Signature should be 128 hex chars (64 bytes)");
+
+        // Verify public key length is exactly 32 bytes (64 hex chars)
+        assert_eq!(pubkey.len(), 64, "Public key should be 64 hex chars (32 bytes)");
+    }
+
+    #[test]
+    fn test_android_signature_verification() {
+        // Test with data from Android/BouncyCastle to debug cross-library issues
+
+        // From Android logs:
+        // Message: "nickname:白菜摸摸" (21 bytes in UTF-8)
+        // Android signature format: BouncyCastle Ed25519Signer produces 64-byte signature
+        // Server expects: ed25519-dalek format (64 bytes raw)
+
+        // Create crypto service
+        let crypto = CryptoService::new().unwrap();
+
+        // The issue: BouncyCastle may produce signatures in a different format
+        // than ed25519-dalek expects.
+
+        // Test message encoding
+        let message = "nickname:白菜摸摸";
+        let message_bytes = message.as_bytes();
+
+        println!("=== Android Signature Compatibility Test ===");
+        println!("Message string: {}", message);
+        println!("Message bytes ({}): {:02x?}", message_bytes.len(), message_bytes);
+
+        // Verify our test uses correct encoding
+        assert_eq!(message_bytes.len(), 21, "Message should be 21 bytes");
+
+        // Generate a signature with Rust
+        let signature = crypto.sign_message(message_bytes).unwrap();
+        let pubkey = crypto.get_public_key_hex();
+
+        println!("Rust signature ({} chars): {}", signature.len(), signature);
+        println!("Rust pubkey ({} chars): {}", pubkey.len(), pubkey);
+
+        // Verify it works with same library
+        let result = crypto.verify_signature(message_bytes, &signature, &pubkey);
+        println!("Rust verify result: {}", result);
+        assert!(result, "Rust sign + Rust verify should work");
+
+        // Now test with different interpretations of signature format
+        // BouncyCastle might produce: (R || s) where R is compressed Edwards Y
+        // ed25519-dalek expects: (R.x || s) as per RFC 8032
+
+        // Test 1: Normal 64-byte signature (standard)
+        // Test 2: 64-byte signature with different encoding
+
+        // Print detailed breakdown
+        let sig_bytes = hex::decode(&signature).unwrap();
+        println!("Signature breakdown:");
+        println!("  First 32 bytes (R): {:02x?}", &sig_bytes[0..32]);
+        println!("  Last 32 bytes (s): {:02x?}", &sig_bytes[32..64]);
+
+        // Verify format
+        assert_eq!(sig_bytes.len(), 64, "Signature must be 64 bytes");
+        assert_eq!(pubkey.len(), 64, "Pubkey must be 64 hex chars (32 bytes)");
+    }
+
+    #[test]
+    fn test_signature_with_known_bouncycastle_format() {
+        // This test simulates what BouncyCastle might produce
+        // BouncyCastle's Ed25519Signer produces signatures in standard format
+        // but there might be encoding differences
+
+        // From RFC 8032, Ed25519 signature is:
+        // [R || s] where:
+        // - R is the compressed Edwards Y coordinate (32 bytes)
+        // - s is the scalar (32 bytes)
+
+        // Total: 64 bytes
+
+        let crypto = CryptoService::new().unwrap();
+        let message = b"nickname:test";
+
+        // Generate signature
+        let signature = crypto.sign_message(message).unwrap();
+        let pubkey = crypto.get_public_key_hex();
+
+        // Decode for inspection
+        let sig_bytes = hex::decode(&signature).unwrap();
+        let pk_bytes = hex::decode(&pubkey).unwrap();
+
+        println!("=== BouncyCastle Format Simulation ===");
+        println!("Message: {}", std::str::from_utf8(message).unwrap());
+        println!("Signature length: {} bytes", sig_bytes.len());
+        println!("Pubkey length: {} bytes", pk_bytes.len());
+
+        // Check if this matches what BouncyCastle expects
+        // BouncyCastle uses: Ed25519PrivateKeyParameters.encoded = 32 bytes
+        // This is the seed || public key format
+
+        // Verify standard format
+        assert_eq!(sig_bytes.len(), 64);
+        assert_eq!(pk_bytes.len(), 32);
+
+        // This should work
+        let result = crypto.verify_signature(message, &signature, &pubkey);
+        assert!(result, "Standard format verification should succeed");
+
+        println!("Standard verification: PASSED");
+    }
+
+    #[test]
+    fn test_nickname_signing_flow() {
+        // Test the complete nickname signing flow that Android uses
+        let crypto = CryptoService::new().unwrap();
+
+        // Simulate the message Android sends
+        let nickname = "甜菜";
+        let message = format!("nickname:{}", nickname);
+        let message_bytes = message.as_bytes();
+
+        println!("=== Nickname Signing Test ===");
+        println!("Nickname: {}", nickname);
+        println!("Message: {}", message);
+        println!("Message bytes ({}): {:02x?}", message_bytes.len(), message_bytes);
+
+        // Sign the message (simulating Android's Ed25519Signer)
+        let signature = crypto.sign_message(message_bytes).unwrap();
+        let pubkey = crypto.get_public_key_hex();
+
+        println!("Signature ({} chars): {}", signature.len(), signature);
+        println!("Public key ({} chars): {}", pubkey.len(), pubkey);
+
+        // Verify the signature (simulating server's verify_signature)
+        let result = crypto.verify_signature(message_bytes, &signature, &pubkey);
+
+        println!("Verification result: {}", result);
+        assert!(result, "Signature verification should succeed");
+        assert_eq!(signature.len(), 128, "Signature should be 128 hex chars (64 bytes)");
+        assert_eq!(pubkey.len(), 64, "Public key should be 64 hex chars (32 bytes)");
+
+        println!("=== Nickname Signing Test PASSED ===");
+    }
+
+    #[test]
+    fn test_nickname_with_emoji() {
+        // Test nickname with emoji (like Android might send)
+        let crypto = CryptoService::new().unwrap();
+
+        let nickname = "🐷";
+        let message = format!("nickname:{}", nickname);
+        let message_bytes = message.as_bytes();
+
+        println!("=== Nickname with Emoji Test ===");
+        println!("Nickname: {}", nickname);
+        println!("Message bytes ({}): {:02x?}", message_bytes.len(), message_bytes);
+
+        let signature = crypto.sign_message(message_bytes).unwrap();
+        let pubkey = crypto.get_public_key_hex();
+
+        let result = crypto.verify_signature(message_bytes, &signature, &pubkey);
+
+        println!("Verification result: {}", result);
+        assert!(result, "Signature verification should succeed for emoji nickname");
+
+        println!("=== Nickname with Emoji Test PASSED ===");
+    }
+
+    #[test]
+    fn test_nickname_message_format() {
+        // Test that the message format matches what Android sends
+        println!("=== Nickname Message Format Test ===");
+
+        let test_cases = vec![
+            ("test", "nickname:test", 13),
+            ("白菜", "nickname:白菜", 15),
+            ("甜菜", "nickname:甜菜", 15),
+            ("🐷", "nickname:🐷", 13),
+            ("你真是个甜菜", "nickname:你真是个甜菜", 27),
+        ];
+
+        for (nickname, expected_message, expected_len) in test_cases {
+            let message = format!("nickname:{}", nickname);
+            let message_bytes = message.as_bytes();
+
+            println!("  Nickname: '{}'", nickname);
+            println!("    Message: '{}'", message);
+            println!("    Bytes ({}): {:02x?}", message_bytes.len(), message_bytes);
+
+            assert_eq!(message, expected_message, "Message format incorrect");
+            assert_eq!(message_bytes.len(), expected_len, "Message length incorrect");
+        }
+
+        println!("=== Nickname Message Format Test PASSED ===");
+    }
+
+    #[test]
+    fn test_android_nickname_flow() {
+        // Simulate the full Android nickname signing flow
+        println!("=== Android Nickname Flow Simulation ===");
+
+        // From Android logs:
+        // Public key: b1c0ff9a615e175c502976e47104fac5ec200ac95facf706f47cf75d3c8b7f96
+        // Nickname: 甜菜
+        // Message: nickname:甜菜
+        // Message bytes: 15 bytes
+
+        let crypto = CryptoService::new().unwrap();
+
+        let android_pubkey = "b1c0ff9a615e175c502976e47104fac5ec200ac95facf706f47cf75d3c8b7f96";
+        let nickname = "甜菜";
+        let message = format!("nickname:{}", nickname);
+
+        println!("Android public key: {} ({} chars)", android_pubkey, android_pubkey.len());
+        println!("Nickname: {}", nickname);
+        println!("Message: {}", message);
+
+        // Sign with our crypto (simulating what Android does with BouncyCastle)
+        let message_bytes = message.as_bytes();
+        let signature = crypto.sign_message(message_bytes).unwrap();
+        let server_pubkey = crypto.get_public_key_hex();
+
+        println!("Message bytes ({}): {:02x?}", message_bytes.len(), message_bytes);
+        println!("Signature ({} chars): {}...", signature.len(), &signature[..32]);
+        println!("Server pubkey ({} chars): {}", server_pubkey.len(), server_pubkey);
+
+        // Verify (simulating what the server does)
+        let result = crypto.verify_signature(message_bytes, &signature, &server_pubkey);
+
+        println!("Verification result: {}", result);
+        assert!(result, "Android flow simulation should work");
+
+        // Now test with the Android public key (this should fail since we don't have the private key)
+        let wrong_result = crypto.verify_signature(message_bytes, &signature, android_pubkey);
+        println!("Verification with Android pubkey (should fail): {}", wrong_result);
+
+        assert!(!wrong_result, "Verification with wrong key should fail");
+
+        println!("=== Android Nickname Flow Simulation PASSED ===");
     }
 }

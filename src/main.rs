@@ -94,6 +94,14 @@ async fn handle_ws_session(
                                 let start = std::time::Instant::now();
                                 if let Ok(client_msg) = serde_json::from_str::<ClientMessage>(&text) {
                                     debug!("Parsed [session]: {:?}", client_msg);
+                                    info!("[DEBUG] Successfully parsed client_msg type: {}",
+                                        match &client_msg {
+                                            ClientMessage::Handshake { .. } => "Handshake",
+                                            ClientMessage::SetNickname { .. } => "SetNickname",
+                                            ClientMessage::EnableNickname { .. } => "EnableNickname",
+                                            _ => "Other"
+                                        });
+                                    info!("[DEBUG] player_id before handle: {:?}", player_id);
                                     let latency = start.elapsed().as_secs_f64();
                                     state.metrics.record_message_latency(latency).await;
                                     match handle_client_message(
@@ -106,6 +114,7 @@ async fn handle_ws_session(
                                         &ip,
                                     ).await {
                                         Ok(Some(response)) => {
+                                            info!("[DEBUG] handle_client_message returned Ok(Some)");
                                             let msg_type = match &response {
                                                 ServerMessage::AdBonusApplied { .. } => "AdBonusApplied",
                                                 ServerMessage::Error { code, message, .. } => {
@@ -120,7 +129,9 @@ async fn handle_ws_session(
                                                 break;
                                             }
                                         }
-                                        Ok(None) => {}
+                                        Ok(None) => {
+                                            info!("[DEBUG] handle_client_message returned Ok(None) - no response to send");
+                                        }
                                         Err(e) => {
                                             let _ = tx.send(ServerMessage::Error {
                                                 code: 500,
@@ -1251,25 +1262,57 @@ async fn handle_client_message(
                 },
             };
 
-            if !nickname_set {
-                return Ok(Some(ServerMessage::NicknameSet {
-                    success: false,
-                    nickname: None,
-                    message: "Nickname feature not enabled. Watch an ad first.".to_string(),
-                }));
-            }
+            // Removed nickname_set check - users can set nickname directly
 
             // Get player's public key for signature verification
             let player_info = state.get_player_hot(pid).ok_or("Player not found")?;
             let public_key_hex = &player_info.public_key;
 
+            // Log comparison - player_id from message vs public_key from hot cache
+            tracing::info!("[Nickname] Player ID (from message): {}", pid);
+            tracing::info!("[Nickname] Public key from hot cache: {}", public_key_hex);
+            tracing::info!("[Nickname] Are they equal? {}", pid == public_key_hex);
+            tracing::info!(
+                "[Nickname] PID len: {}, PubKey len: {}",
+                pid.len(),
+                public_key_hex.len()
+            );
+
+            // DEBUG: Log first/last 16 chars of each for comparison
+            let pid_preview = if pid.len() > 16 {
+                format!("{}...{}", &pid[..8], &pid[pid.len() - 8..])
+            } else {
+                pid.clone()
+            };
+            let pk_preview = if public_key_hex.len() > 16 {
+                format!(
+                    "{}...{}",
+                    &public_key_hex[..8],
+                    &public_key_hex[public_key_hex.len() - 8..]
+                )
+            } else {
+                public_key_hex.clone()
+            };
+            tracing::info!("[Nickname] PID preview: {}", pid_preview);
+            tracing::info!("[Nickname] PubKey preview: {}", pk_preview);
+
             // Verify signature: signature should be sign("nickname:{nickname}")
             let message_to_verify = format!("nickname:{}", nickname);
-            if !state.crypto.verify_signature(
+            tracing::info!("[Nickname] Message to verify: '{}'", message_to_verify);
+            tracing::info!(
+                "[Nickname] Message bytes length: {}",
+                message_to_verify.as_bytes().len()
+            );
+
+            let is_valid = state.crypto.verify_signature(
                 message_to_verify.as_bytes(),
                 &signature,
                 public_key_hex,
-            ) {
+            );
+
+            tracing::info!("[Nickname] Signature verification result: {}", is_valid);
+
+            if !is_valid {
                 return Ok(Some(ServerMessage::NicknameSet {
                     success: false,
                     nickname: None,
