@@ -776,10 +776,9 @@ class GameRepository @Inject constructor(
 
     fun requestPlayerStats(playerId: String? = null) {
         // Only send if connected and authenticated (playerId is set after handshake)
-        if (_connectionState.value.status == ConnectionStatus.CONNECTED && this.playerId != null) {
+        if (webSocketClient.connectionState.value.status == ConnectionStatus.READY && this.playerId != null) {
             webSocketClient.sendMessage(ClientMessage.GetStats(playerId = playerId))
         }
-        // Note: If not connected, stats will be fetched automatically after handshake completes
     }
 
     fun getLeaderboard(limit: Int? = null) {

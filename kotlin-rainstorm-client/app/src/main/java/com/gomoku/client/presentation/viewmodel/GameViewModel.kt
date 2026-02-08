@@ -108,31 +108,29 @@ class GameViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 // Ensure connection and wait for handshake
-                if (player.value?.id.isNullOrEmpty()) {
-                    if (connectionState.value.status != ConnectionStatus.CONNECTED) {
-                        Log.d(TAG, "Not connected, triggering connection...")
-                        val url = currentServerUrl.value
-                        connectToServerUseCase(url)
-                    }
-
-                    // Wait for handshake to complete
-                    Log.d(TAG, "Waiting for handshake...")
-                    connectionManager.connectionEvents
-                        .filter { it is ConnectionManager.ConnectionEvent.HandshakeComplete }
-                        .first()
-
-                    Log.d(TAG, "Handshake complete!")
+                val result = connectionManager.ensureReady()
+                if (result.isFailure) {
+                    Log.e(TAG, "Connection failed: ${result.exceptionOrNull()?.message}")
+                    _uiEvents.emit(UiEvent.ShowError("Connection failed: ${result.exceptionOrNull()?.message}"))
+                    return@launch
                 }
 
-                // Now send nickname
+                val currentPlayerId = player.value?.id
+                Log.d(TAG, "Ready, playerId=$currentPlayerId")
+
+                if (currentPlayerId == null) {
+                    _uiEvents.emit(UiEvent.ShowError("Player ID not available"))
+                    return@launch
+                }
+
                 val signature = cryptoService.signMessage("nickname:$nickname")
-                Log.d(TAG, "Signature result: ${signature?.take(32)}...")
-                if (signature != null) {
-                    Log.d(TAG, "Sending SetNickname to server...")
-                    repository.setNickname(nickname, signature)
-                } else {
-                    _uiEvents.emit(UiEvent.ShowMessage("签名失败", isError = true))
+                if (signature == null) {
+                    _uiEvents.emit(UiEvent.ShowError("Failed to sign message"))
+                    return@launch
                 }
+
+                Log.d(TAG, "Signature: ${signature.take(32)}...")
+                repository.setNickname(nickname, signature)
             } catch (e: Exception) {
                 Log.e(TAG, "Error: ${e.message}")
                 _uiEvents.emit(UiEvent.ShowMessage("发生错误", isError = true))
@@ -215,28 +213,16 @@ class GameViewModel @Inject constructor(
             connectionManager.connectionEvents.collect { event ->
                 Log.d(TAG, "Connection event: $event")
                 when (event) {
-                    is ConnectionManager.ConnectionEvent.Connected -> {
-                        _connectionStatus.value = ConnectionStatus.CONNECTED
-                    }
-                    is ConnectionManager.ConnectionEvent.Connecting -> {
-                        _connectionStatus.value = ConnectionStatus.CONNECTING
+                    is ConnectionManager.ConnectionEvent.Ready -> {
+                        _connectionStatus.value = ConnectionStatus.READY
+                        _uiEvents.emit(UiEvent.Connected)
                     }
                     is ConnectionManager.ConnectionEvent.Disconnected -> {
                         _connectionStatus.value = ConnectionStatus.DISCONNECTED
                     }
-                    is ConnectionManager.ConnectionEvent.Reconnecting -> {
-                        _connectionStatus.value = ConnectionStatus.RECONNECTING
-                    }
-                    is ConnectionManager.ConnectionEvent.HandshakeComplete -> {
-                        _connectionStatus.value = ConnectionStatus.CONNECTED
-                        _uiEvents.emit(UiEvent.Connected)
-                    }
                     is ConnectionManager.ConnectionEvent.Error -> {
-                        _connectionStatus.value = ConnectionStatus.ERROR
+                        _connectionStatus.value = ConnectionStatus.DISCONNECTED
                         _uiEvents.emit(UiEvent.ShowError(event.message))
-                    }
-                    is ConnectionManager.ConnectionEvent.WaitingForHandshake -> {
-                        _connectionStatus.value = ConnectionStatus.CONNECTING
                     }
                 }
             }
@@ -652,17 +638,17 @@ class GameViewModel @Inject constructor(
         viewModelScope.launch {
             Log.d(TAG, "requestMatch: variant=$variant, currentStatus=${_connectionStatus.value}")
 
-            if (_connectionStatus.value == ConnectionStatus.CONNECTED) {
-                Log.d(TAG, "Already handshake complete, sending match request")
+            if (_connectionStatus.value == ConnectionStatus.READY) {
+                Log.d(TAG, "Already ready, sending match request")
                 quickMatchUseCase(variant)
                 return@launch
             }
 
-            Log.d(TAG, "Ensuring connection before match request...")
-            val result = connectionManager.ensureConnected()
+            Log.d(TAG, "Ensuring ready before match request...")
+            val result = connectionManager.ensureReady()
             result.fold(
                 onSuccess = {
-                    Log.d(TAG, "Connection ensured, sending match request")
+                    Log.d(TAG, "Ready, sending match request")
                     quickMatchUseCase(variant)
                 },
                 onFailure = { error ->
@@ -714,10 +700,10 @@ class GameViewModel @Inject constructor(
         viewModelScope.launch {
             val url = currentServerUrl.value
             Log.d(TAG, "connect: url=$url")
-            val result = connectionManager.ensureConnected()
+            val result = connectionManager.ensureReady()
             result.fold(
                 onSuccess = {
-                    Log.d(TAG, "connect: success")
+                    Log.d(TAG, "connect: ready")
                 },
                 onFailure = { error ->
                     Log.e(TAG, "connect: failed - ${error.message}")
@@ -730,15 +716,15 @@ class GameViewModel @Inject constructor(
     fun connectIfNeeded() {
         viewModelScope.launch {
             val currentStatus = _connectionStatus.value
-            if (currentStatus == ConnectionStatus.CONNECTED) {
+            if (currentStatus == ConnectionStatus.READY) {
                 return@launch
             }
 
-            Log.d(TAG, "connectIfNeeded: currentStatus=$currentStatus, ensuring connection...")
-            val result = connectionManager.ensureConnected()
+            Log.d(TAG, "connectIfNeeded: currentStatus=$currentStatus, ensuring ready...")
+            val result = connectionManager.ensureReady()
             result.fold(
                 onSuccess = {
-                    Log.d(TAG, "connectIfNeeded: success")
+                    Log.d(TAG, "connectIfNeeded: ready")
                 },
                 onFailure = { error ->
                     Log.e(TAG, "connectIfNeeded: failed - ${error.message}")

@@ -37,7 +37,8 @@ class GomokuWebSocketClient @Inject constructor(
 
     suspend fun connect(url: String): Result<Unit> = suspendCancellableCoroutine { continuation ->
         serverUrl = url
-        _connectionState.value = ConnectionState(status = ConnectionStatus.CONNECTING, serverUrl = url)
+        // Don't set intermediate state - only set DISCONNECTED initially
+        _connectionState.value = ConnectionState(status = ConnectionStatus.DISCONNECTED, serverUrl = url)
 
         val request = Request.Builder()
             .url(url)
@@ -46,7 +47,10 @@ class GomokuWebSocketClient @Inject constructor(
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 Logger.d(TAG, "WebSocket connected")
-                _connectionState.value = ConnectionState(status = ConnectionStatus.CONNECTED, serverUrl = url)
+                // Set READY immediately on WebSocket open
+                // Note: This doesn't mean handshake is complete, just TCP connected
+                // Real READY state is set by ConnectionManager after handshake
+                _connectionState.value = ConnectionState(status = ConnectionStatus.READY, serverUrl = url)
                 continuation.resume(Result.success(Unit))
             }
 
@@ -68,7 +72,7 @@ class GomokuWebSocketClient @Inject constructor(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Logger.e(TAG, "WebSocket failure", t)
                 _connectionState.value = ConnectionState(
-                    status = ConnectionStatus.ERROR,
+                    status = ConnectionStatus.DISCONNECTED,
                     lastError = t.message ?: "Unknown error",
                     serverUrl = serverUrl
                 )

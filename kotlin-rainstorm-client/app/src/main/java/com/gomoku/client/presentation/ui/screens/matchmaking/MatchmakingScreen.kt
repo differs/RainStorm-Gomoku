@@ -229,9 +229,9 @@ private fun MatchmakingIdleContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
-                enabled = connectionStatus != ConnectionStatus.CONNECTING
+                enabled = connectionStatus == ConnectionStatus.READY
             ) {
-                if (connectionStatus == ConnectionStatus.CONNECTING) {
+                if (connectionStatus != ConnectionStatus.READY) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         color = MaterialTheme.colorScheme.onPrimary
@@ -311,19 +311,12 @@ private fun MatchmakingSearchingContent(
 private fun ConnectionStatusCard(
     connectionStatus: ConnectionStatus
 ) {
-    val isConnected = connectionStatus == ConnectionStatus.CONNECTED
-    val isConnecting = connectionStatus == ConnectionStatus.CONNECTING ||
-            connectionStatus == ConnectionStatus.RECONNECTING
+    val isReady = connectionStatus == ConnectionStatus.READY
 
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = when {
-                isConnected -> MaterialTheme.colorScheme.primaryContainer
-                isConnecting -> MaterialTheme.colorScheme.secondaryContainer
-                connectionStatus == ConnectionStatus.ERROR -> MaterialTheme.colorScheme.errorContainer
-                else -> MaterialTheme.colorScheme.surfaceVariant
-            }
+            containerColor = if (isReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
         )
     ) {
         Row(
@@ -334,19 +327,9 @@ private fun ConnectionStatusCard(
             horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Icon(
-                imageVector = when {
-                    isConnected -> Icons.Default.CloudDone
-                    isConnecting -> Icons.Default.CloudSync
-                    connectionStatus == ConnectionStatus.ERROR -> Icons.Default.CloudOff
-                    else -> Icons.Default.Cloud
-                },
+                imageVector = if (isReady) Icons.Default.CloudDone else Icons.Default.CloudSync,
                 contentDescription = null,
-                tint = when {
-                    isConnected -> MaterialTheme.colorScheme.primary
-                    isConnecting -> MaterialTheme.colorScheme.secondary
-                    connectionStatus == ConnectionStatus.ERROR -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.onSurfaceVariant
-                }
+                tint = if (isReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
             )
 
             Column(modifier = Modifier.weight(1f)) {
@@ -356,15 +339,9 @@ private fun ConnectionStatusCard(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
                 Text(
-                    text = when {
-                        connectionStatus == ConnectionStatus.CONNECTED -> stringResource(R.string.connected_server)
-                        connectionStatus == ConnectionStatus.CONNECTING -> stringResource(R.string.connecting_server)
-                        connectionStatus == ConnectionStatus.RECONNECTING -> stringResource(R.string.reconnecting)
-                        connectionStatus == ConnectionStatus.ERROR -> stringResource(R.string.connection_failed)
-                        connectionStatus == ConnectionStatus.DISCONNECTED -> stringResource(R.string.disconnected)
-                        else -> "Unknown"
-                    },
-                    style = MaterialTheme.typography.bodyMedium
+                    text = if (isReady) stringResource(R.string.connected_server) else stringResource(R.string.connecting_server),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (isReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
                 )
             }
         }

@@ -43,13 +43,13 @@ fun NicknameSettingsScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (connectionStatus.status != ConnectionStatus.CONNECTED) {
+        if (connectionStatus.status != ConnectionStatus.READY) {
             Log.d("NicknameSettings", "Auto-connecting...")
             viewModel.connectToServer()
         }
     }
 
-    if (connectionStatus.status != ConnectionStatus.CONNECTED) {
+    if (connectionStatus.status != ConnectionStatus.READY) {
         AlertDialog(
             onDismissRequest = { },
             containerColor = MaterialTheme.colorScheme.surface,

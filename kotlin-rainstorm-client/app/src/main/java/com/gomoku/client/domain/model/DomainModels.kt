@@ -201,16 +201,8 @@ data class ConnectionState(
 )
 
 enum class ConnectionStatus {
-    /// WebSocket connected AND handshake complete, player_id is valid
+    /// Connected AND handshake complete, player_id is valid
     READY,
-    /// WebSocket TCP connection established, waiting for handshake
-    CONNECTED,
-    /// Currently connecting
-    CONNECTING,
-    /// Disconnected
-    DISCONNECTED,
-    /// Reconnecting
-    RECONNECTING,
-    /// Connection error
-    ERROR
+    /// Disconnected (including connecting, error states)
+    DISCONNECTED
 }
