@@ -499,142 +499,62 @@ class GameRepository @Inject constructor(
             .onEach { over ->
                 // Stop timer on game over
                 stopTurnTimer()
-                
-                // ========================================
-                // GAME OVER - 打印所有关键数据
-                // ========================================
-                Log.d(TAG, "========================================")
-                Log.d(TAG, "GAME_OVER_RECEIVED")
-                Log.d(TAG, "winner: ${over.winner}")
-                Log.d(TAG, "reason: ${over.reason}")
-                Log.d(TAG, "newEloBlack: ${over.newEloBlack}")
-                Log.d(TAG, "newEloWhite: ${over.newEloWhite}")
-                Log.d(TAG, "========================================")
-                
+
+                Log.d(TAG, "GAME_OVER_RECEIVED: winner=${over.winner}, base=${over.baseChange}, bonus=${over.bonus}")
+
                 val currentGame = _currentGame.value
                 if (currentGame?.outcome != null) {
                     Log.d(TAG, "  Game already processed, skipping")
                     return@onEach
                 }
 
-                // ========== 本地记录的数据 ==========
-                val myOldElo = _player.value?.elo ?: 1000
-                val myPublicKey = _player.value?.publicKey ?: ""
-                val opponentPublicKey = currentGame?.opponentId ?: ""
+                // 判断输赢 - 使用 playerId 与服务器发送的 winner 比较
+                val myPlayerId = playerId ?: ""
+                val opponentPlayerId = currentGame?.opponentId ?: ""
                 val myColor = currentGame?.myColor ?: return@onEach
-                val opponentColor = when (myColor) {
-                    Stone.BLACK -> Stone.WHITE
-                    Stone.WHITE -> Stone.BLACK
-                    else -> Stone.EMPTY
-                }
-
-                Log.d(TAG, "[LOCAL] myPublicKey: ${myPublicKey.take(16)}...")
-                Log.d(TAG, "[LOCAL] opponentPublicKey: ${opponentPublicKey.take(16)}...")
-                Log.d(TAG, "[LOCAL] myColor: $myColor (opponent: $opponentColor)")
-                Log.d(TAG, "[LOCAL] myOldElo: $myOldElo")
-
-                // ========== 判断输赢 ==========
-                // 比较 winner 公钥
-                val isIWin = myPublicKey.isNotEmpty() && over.winner == myPublicKey
-                val isOpponentWin = opponentPublicKey.isNotEmpty() && over.winner == opponentPublicKey
-                val isIDraw = over.winner == "draw"
-
-                Log.d(TAG, "[COMPARE] winner == me? $isIWin")
-                Log.d(TAG, "[COMPARE] winner == opponent? $isOpponentWin")
 
                 val playerOutcome = when {
-                    isIWin -> GameOutcome.WIN
-                    isOpponentWin -> GameOutcome.LOSE
-                    isIDraw -> GameOutcome.DRAW
-                    else -> {
-                        Log.w(TAG, "[WARN] Unknown winner, checking ELO...")
-                        GameOutcome.LOSE
+                    myPlayerId.isNotEmpty() && over.winner == myPlayerId -> GameOutcome.WIN
+                    opponentPlayerId.isNotEmpty() && over.winner == opponentPlayerId -> GameOutcome.LOSE
+                    over.winner == "draw" -> GameOutcome.DRAW
+                    else -> GameOutcome.LOSE
+                }
+
+                // finalBoard 是 ByteArray，需要转换为 List<Int>
+                val finalBoardIntList = over.finalBoard.map { it.toInt() }
+                val finalBoard = Board.fromFlatList(finalBoardIntList, 15)
+
+                // 使用服务端发送的 winningLine (4 个坐标点: startX, startY, endX, endY)
+                val winningLine = if (over.winningLine != null && over.winningLine.size >= 4) {
+                    val line = over.winningLine
+                    val x1 = line[0]; val y1 = line[1]
+                    val x2 = line[2]; val y2 = line[3]
+                    val dx = if (x2 > x1) 1 else if (x2 < x1) -1 else 0
+                    val dy = if (y2 > y1) 1 else if (y2 < y1) -1 else 0
+
+                    val points = mutableListOf<Point>()
+                    var cx = x1; var cy = y1
+                    while (true) {
+                        points.add(Point(cx, cy))
+                        if (cx == x2 && cy == y2) break
+                        cx += dx; cy += dy
                     }
-                }
-
-                // ========== ELO 变化计算 ==========
-                val myNewElo = when (myColor) {
-                    Stone.BLACK -> over.newEloBlack
-                    Stone.WHITE -> over.newEloWhite
-                    else -> myOldElo
-                }
-                val opponentNewElo = when (opponentColor) {
-                    Stone.BLACK -> over.newEloBlack
-                    Stone.WHITE -> over.newEloWhite
-                    else -> myNewElo
-                }
-                val eloChange = myNewElo - myOldElo
-
-                Log.d(TAG, "========================================")
-                Log.d(TAG, "[GAME START DATA]")
-                Log.d(TAG, "  myPublicKey: $myPublicKey")
-                Log.d(TAG, "  opponentPublicKey: $opponentPublicKey")
-                Log.d(TAG, "  myColor: $myColor (opponent: $opponentColor)")
-                Log.d(TAG, "  myOldElo: $myOldElo")
-                Log.d(TAG, "[GAME END DATA]")
-                Log.d(TAG, "  winner: ${over.winner}")
-                Log.d(TAG, "  reason: ${over.reason}")
-                Log.d(TAG, "  newEloBlack: ${over.newEloBlack}")
-                Log.d(TAG, "  newEloWhite: ${over.newEloWhite}")
-                Log.d(TAG, "[WIN/LOSE BY KEY]")
-                Log.d(TAG, "  winner == me? $isIWin")
-                Log.d(TAG, "  winner == opponent? $isOpponentWin")
-                Log.d(TAG, "  outcome: $playerOutcome")
-                Log.d(TAG, "[ELO CALCULATION]")
-                Log.d(TAG, "  myColor=$myColor -> selected from ${if (myColor == Stone.BLACK) "newEloBlack" else "newEloWhite"}")
-                Log.d(TAG, "  myNewElo selected: $myNewElo")
-                Log.d(TAG, "  opponentNewElo: $opponentNewElo")
-                Log.d(TAG, "[ELO CHANGE VALIDATION]")
-                Log.d(TAG, "  myOldElo: $myOldElo → myNewElo: $myNewElo")
-                Log.d(TAG, "  eloChange: ${if (eloChange >= 0) "+" else ""}$eloChange")
-                Log.d(TAG, "  outcome: $playerOutcome")
-                
-                // Validate ELO change matches outcome
-                val eloLogicValid = when (playerOutcome) {
-                    GameOutcome.WIN -> eloChange > 0
-                    GameOutcome.LOSE -> eloChange < 0
-                    GameOutcome.DRAW -> eloChange == 0
-                    else -> true
-                }
-                
-                if (!eloLogicValid) {
-                    Log.e(TAG, "  ⚠️ WARNING: ELO change doesn't match outcome!")
-                    Log.e(TAG, "     outcome=$playerOutcome but eloChange=$eloChange")
-                    Log.e(TAG, "     This indicates a server-side issue with ELO calculation")
+                    points
                 } else {
-                    Log.d(TAG, "  ✓ ELO change matches outcome correctly")
-                }
-                
-                Log.d(TAG, "========================================")
-
-
-                // ========== 最终输赢 ==========
-                val finalBoard = Board.fromFlatList(over.finalBoard, 15)
-                
-                // 计算胜利的连线
-                val winningLine = if (playerOutcome == GameOutcome.DRAW) {
                     null
-                } else {
-                    val winnerColor = when {
-                        isIWin -> myColor
-                        isOpponentWin -> opponentColor
-                        else -> null
-                    }
-                    if (winnerColor != null) {
-                        findWinningLine(finalBoard, winnerColor)
-                    } else {
-                        null
-                    }
                 }
-                
+
+                // 直接使用服务器发送的 ELO 数据
+                val totalChange = over.baseChange + over.bonus
                 _currentGame.value = currentGame.copy(
                     board = finalBoard,
                     outcome = playerOutcome,
-                    finalEloChanges = Pair(myOldElo, myNewElo),
-                    winningLine = winningLine
+                    finalEloChanges = Pair(over.eloBefore, over.eloAfter),
+                    eloChange = totalChange,
+                    adBonusUsed = over.bonus > 0,
+                    adBonus = over.bonus
                 )
-                _player.value = _player.value?.copy(elo = myNewElo)
-
+                _player.value = _player.value?.copy(elo = over.eloAfter)
                 _gameStatus.value = GameStatus.GAME_OVER
             }
             .launchIn(scope)
@@ -642,29 +562,21 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<AdBonusApplied>()
             .onEach { bonus ->
-                Log.d(TAG, ">>> AdBonusApplied RECEIVED: gameId=${bonus.gameId}, multiplier=${bonus.multiplier}, eloChange=${bonus.eloChange}, outcome=${bonus.outcome}")
+                Log.d(TAG, "AdBonusApplied: base=${bonus.baseChange}, bonus=${bonus.bonus}, ${bonus.eloBefore} → ${bonus.eloAfter}")
+
+                // 更新玩家 ELO
+                _player.value = _player.value?.copy(elo = bonus.eloAfter)
+                requestPlayerStats()
+
                 _currentGame.value?.let { game ->
-                    // eloChange is the DIFFERENCE to apply: (bonus_change - original_change)
-                    // Current ELO is already the new ELO from game_over
-                    // Final ELO = current_elo + elo_change
-                    val currentElo = _player.value?.elo ?: 0
-                    val newEloAfterBonus = currentElo + bonus.eloChange
-                    _player.value = _player.value?.copy(elo = newEloAfterBonus)
-                    Log.d(TAG, "  Updated player ELO to $newEloAfterBonus after ad bonus (base=$currentElo, diff=${bonus.eloChange})")
-
-                    // finalEloChanges 格式: (oldElo, newElo)
-                    val oldElo = game.finalEloChanges?.first ?: 1000
-                    val originalChange = game.finalEloChanges?.second?.minus(oldElo) ?: bonus.eloChange
-                    val bonusAppliedChange = (originalChange * bonus.multiplier).toInt()
-                    val finalNewElo = oldElo + bonusAppliedChange
-
                     _currentGame.value = game.copy(
-                        finalEloChanges = Pair(oldElo, finalNewElo),
+                        finalEloChanges = Pair(bonus.eloBefore, bonus.eloAfter),
+                        eloChange = bonus.baseChange + bonus.bonus,
                         adBonusUsed = true,
-                        adBonusMultiplier = bonus.multiplier
+                        adBonusMultiplier = bonus.multiplier,
+                        adBonus = bonus.bonus
                     )
-                    Log.d(TAG, "  Ad bonus APPLIED: multiplier=${bonus.multiplier}, originalChange=$originalChange, bonusAppliedChange=$bonusAppliedChange, finalNewElo=$finalNewElo")
-                } ?: Log.w(TAG, "  currentGame is null, cannot apply bonus")
+                }
             }
             .launchIn(scope)
 

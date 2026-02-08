@@ -507,6 +507,16 @@ impl Board {
             return None;
         }
 
+        Self::find_winning_line_from_board(&self.cells, last_x, last_y, player)
+    }
+
+    /// Find winning line from board cells (Vec<u8>) given last move position
+    pub fn find_winning_line_from_board(
+        cells: &Vec<u8>,
+        last_x: u8,
+        last_y: u8,
+        player: u8,
+    ) -> Option<WinningLine> {
         let directions = [(1, 0), (0, 1), (1, 1), (1, -1)];
 
         for (dx, dy) in directions {
@@ -518,7 +528,8 @@ impl Board {
             x += dx;
             y += dy;
             while x >= 0 && x < BOARD_SIZE as i32 && y >= 0 && y < BOARD_SIZE as i32 {
-                if self.get(x as u8, y as u8) == player {
+                let idx = (y as usize) * BOARD_SIZE + (x as usize);
+                if cells[idx] == player {
                     line.push((x as u8, y as u8));
                     x += dx;
                     y += dy;
@@ -531,7 +542,8 @@ impl Board {
             x = last_x as i32 - dx;
             y = last_y as i32 - dy;
             while x >= 0 && x < BOARD_SIZE as i32 && y >= 0 && y < BOARD_SIZE as i32 {
-                if self.get(x as u8, y as u8) == player {
+                let idx = (y as usize) * BOARD_SIZE + (x as usize);
+                if cells[idx] == player {
                     line.insert(0, (x as u8, y as u8));
                     x -= dx;
                     y -= dy;

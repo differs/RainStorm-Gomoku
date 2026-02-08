@@ -275,12 +275,18 @@ pub enum ServerMessage {
         reason: String,
         /// Final board state
         final_board: Vec<u8>,
+        /// Winning line (start and end points) - None for draw
+        winning_line: Option<(u8, u8, u8, u8)>,
         /// Whether ad bonus is available for this game
         ad_bonus_available: bool,
-        /// New ELO for black player (after game and ad bonus)
-        new_elo_black: i32,
-        /// New ELO for white player (after game and ad bonus)
-        new_elo_white: i32,
+        /// Player's ELO before the game
+        elo_before: i32,
+        /// Base ELO change from game (without ad bonus)
+        base_change: i32,
+        /// Bonus ELO from watching ad (0 if not watched yet)
+        bonus: i32,
+        /// Final ELO after game and bonus
+        elo_after: i32,
     },
 
     /// ========== END NEW PROTOCOL ==========
@@ -404,6 +410,8 @@ pub enum ServerMessage {
         reason: String,
         /// Final board state
         final_board: Vec<u8>,
+        /// Winning line (start and end points) - None for draw
+        winning_line: Option<(u8, u8, u8, u8)>,
         /// Black player final ELO
         new_elo_black: i32,
         /// White player final ELO
@@ -426,8 +434,15 @@ pub enum ServerMessage {
         game_id: String,
         /// ELO multiplier applied
         multiplier: f64,
-        /// ELO change amount
-        elo_change: i32,
+        /// Base ELO change from game (without ad bonus)
+        base_change: i32,
+        /// Bonus ELO change (additional, not total)
+        /// Win: base_change * 2, Loss: base_change / 2 (abs value)
+        bonus: i32,
+        /// ELO before this game (original ELO before game)
+        elo_before: i32,
+        /// Final ELO after bonus applied
+        elo_after: i32,
         /// Game outcome ("win", "loss", "draw")
         outcome: String,
     },

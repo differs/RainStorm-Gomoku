@@ -3,6 +3,8 @@ package com.gomoku.client.presentation.ui.screens.game
 import android.app.Activity
 import android.util.Log
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Refresh
@@ -109,26 +111,36 @@ fun GameOverScreen(
             }
 
             val infoMap = game?.let { g ->
-                listOf(
+                val rows = mutableListOf(
                     "Moves" to g.moveNumber.toString(),
                     "Variant" to g.rules.variant.name,
                     "Your Color" to g.myColor.name
                 )
+                // 显示 ELO 变化信息
+                val (oldElo, newElo) = g.finalEloChanges ?: (0 to 0)
+                val totalChange = newElo - oldElo
+                val totalSign = if (totalChange >= 0) "+" else ""
+                rows.add("Total" to "$totalSign$totalChange")
+
+                // 显示基础变化和奖励
+                g.adBonus?.let { bonus ->
+                    val baseSign = if (g.eloChange!! - bonus >= 0) "+" else ""
+                    rows.add("Base" to "$baseSign${g.eloChange!! - bonus}")
+                    rows.add("Bonus" to "+$bonus")
+                }
+                // 显示 ELO 变化：原始 → 最终
+                rows.add("ELO" to "$oldElo → $newElo")
+                rows
             } ?: emptyList()
 
-            val (eloText, canShowAd, currentMultiplier) = game?.let { g ->
-                // finalEloChanges 格式: (oldElo, newElo)
-                g.finalEloChanges?.let { (oldElo, newElo) ->
-                    val displayChange = newElo - oldElo
-                    val sign = if (displayChange >= 0) "+" else ""
-                    val text = "$sign$displayChange $oldElo → $newElo"
-                    // 只在有 ELO 变化且不是平局时才显示 "Watch Ad" 按钮
-                    val canShow = displayChange != 0 && g.outcome != GameOutcome.DRAW && !g.adBonusUsed
-                    Triple(text, canShow, g.adBonusMultiplier)
-                } ?: Triple(null, false, 1.0)
-            } ?: Triple(null, false, 1.0)
+            // 计算是否显示广告按钮
+            val canShowAd = game?.let { g ->
+                val (oldElo, newElo) = g.finalEloChanges ?: (0 to 0)
+                val totalChange = newElo - oldElo
+                totalChange != 0 && g.outcome != GameOutcome.DRAW && !g.adBonusUsed
+            } ?: false
 
-            OnlineGameResult(title.first, title.second, infoMap, eloText, canShowAd, currentMultiplier)
+            OnlineGameResult(title.first, title.second, infoMap, canShowAd, game?.adBonusMultiplier ?: 1.0)
         }
         GameMode.LOCAL_PVP, GameMode.LOCAL_AI -> {
             val localResult = localGameState.gameResult
@@ -223,9 +235,10 @@ fun GameOverScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(24.dp),
+                .padding(24.dp)
+                .verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text(
                 text = gameResult.title,
@@ -233,15 +246,6 @@ fun GameOverScreen(
                 color = gameResult.color,
                 textAlign = TextAlign.Center
             )
-
-            if (gameResult is OnlineGameResult && gameResult.eloText != null) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "ELO: ${gameResult.eloText}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = if (gameResult.eloText.startsWith("+")) Success else Error
-                )
-            }
 
             if (gameResult is OnlineGameResult && gameResult.canShowAd) {
                 Spacer(modifier = Modifier.height(8.dp))
@@ -411,7 +415,6 @@ private class OnlineGameResult(
     title: String,
     color: androidx.compose.ui.graphics.Color,
     info: List<Pair<String, String>>,
-    val eloText: String?,
     val canShowAd: Boolean,
     val currentMultiplier: Double
 ) : GameResult(title, color, info)

@@ -134,12 +134,17 @@ data class GameOver(
     @SerialName("room_id") val roomId: String,
     val winner: String,
     val reason: String,
-    @SerialName("final_board") val finalBoard: List<Int>,
+    @SerialName("final_board") val finalBoard: ByteArray,
+    @SerialName("winning_line") val winningLine: List<Int>?,
     @SerialName("ad_bonus_available") val adBonusAvailable: Boolean,
-    @SerialName("new_elo_black") val newEloBlack: Int,
-    @SerialName("new_elo_white") val newEloWhite: Int
+    @SerialName("elo_before") val eloBefore: Int,
+    @SerialName("base_change") val baseChange: Int,
+    val bonus: Int,
+    @SerialName("elo_after") val eloAfter: Int,
 ) : ServerMessage() {
     override val type: String = "game_over"
+
+    fun toIntList(): List<Int> = finalBoard.map { it.toInt() }
 }
 
 @Serializable
@@ -305,7 +310,10 @@ data class TurnInfo(
 data class AdBonusApplied(
     @SerialName("game_id") val gameId: String,
     val multiplier: Double,
-    @SerialName("elo_change") val eloChange: Int,
+    @SerialName("base_change") val baseChange: Int,
+    val bonus: Int,
+    @SerialName("elo_before") val eloBefore: Int,
+    @SerialName("elo_after") val eloAfter: Int,
     val outcome: String
 ) : ServerMessage() {
     override val type: String = "ad_bonus_applied"

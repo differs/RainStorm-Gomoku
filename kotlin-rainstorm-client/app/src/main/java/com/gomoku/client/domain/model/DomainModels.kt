@@ -37,8 +37,10 @@ data class GameRoom(
     val disconnectedRemainingSeconds: Long? = null,
     val outcome: GameOutcome? = null,
     val finalEloChanges: Pair<Int, Int>? = null,
+    val eloChange: Int? = null,
     val adBonusUsed: Boolean = false,
     val adBonusMultiplier: Double = 1.0,
+    val adBonus: Int? = null,
     val moveNumbers: Map<Point, Int> = emptyMap(),
     val lastMovesHistory: List<Point> = emptyList(),
     val winningLine: List<Point>? = null

@@ -1,6 +1,6 @@
 use crate::db::PlayerDatabaseArc;
 use crate::elo::EloCalculator;
-use crate::game::Ruleset;
+use crate::game::{Board, Ruleset};
 use crate::metrics::SharedMetrics;
 use crate::redis::{GameOutcome, RedisService};
 use crate::{ServerMessage, WsSessionTx};
@@ -707,8 +707,11 @@ impl RoomService {
                 reason: "game_ended".to_string(),
                 final_board: state.board.clone(),
                 ad_bonus_available: false, // Not applicable in resume context
-                new_elo_black: if your_color == "black" { your_elo } else { 0 },
-                new_elo_white: if your_color == "white" { your_elo } else { 0 },
+                winning_line: None,        // Not available in resume context
+                elo_before: your_elo,
+                base_change: 0,
+                bonus: 0,
+                elo_after: your_elo,
             };
         }
 
@@ -1180,6 +1183,10 @@ impl RoomService {
         // 在 drop(state) 之前获取需要的数据
         let rules_str = state._rules.as_str().to_string();
         let move_count = state.move_number;
+        let board_clone = state.board.clone();
+        let last_move_clone = state.last_move;
+        let white_elo = state.white_elo;
+        let black_elo = state.black_elo;
         drop(state);
 
         // 保存游戏结果到 Redis (同步等待完成，确保玩家可以立即领取广告奖励)
@@ -1262,6 +1269,22 @@ impl RoomService {
         let winner_str = if winner.is_empty() { "draw".to_string() } else { winner.clone() };
         let ad_bonus_available = !winner.is_empty();
 
+        // 获取胜利连线
+        let winning_line = if winner.is_empty() {
+            None
+        } else {
+            // 使用 Board::find_winning_line_from_board 替代 get_winning_line
+            last_move_clone.and_then(|(lx, ly)| {
+                let player = board_clone[(ly as usize) * 15 + (lx as usize)];
+                if player == 0 {
+                    None
+                } else {
+                    Board::find_winning_line_from_board(&board_clone, lx, ly, player)
+                        .map(|wl| (wl.start.0, wl.start.1, wl.end.0, wl.end.1))
+                }
+            })
+        };
+
         // 分别向黑白双方发送游戏结束消息（只包含各自的 ELO）
         // 黑方消息
         if let Some(black_tx) = &*self.black_tx.read().await {
@@ -1269,10 +1292,13 @@ impl RoomService {
                 room_id: room_id.clone(),
                 winner: winner_str.clone(),
                 reason: reason.clone(),
-                final_board: self.state.read().await.board.clone(),
+                final_board: board_clone.clone(),
+                winning_line: winning_line.clone(),
                 ad_bonus_available,
-                new_elo_black: new_black_elo as i32,
-                new_elo_white: 0, // 不向黑方发送白方 ELO
+                elo_before: black_elo as i32,
+                base_change: black_elo_change as i32,
+                bonus: 0, // No bonus yet, will be updated when user watches ad
+                elo_after: new_black_elo as i32,
             };
             let _ = black_tx.send(black_msg);
         }
@@ -1282,10 +1308,13 @@ impl RoomService {
                 room_id: room_id.clone(),
                 winner: winner_str.clone(),
                 reason: reason.clone(),
-                final_board: self.state.read().await.board.clone(),
+                final_board: board_clone.clone(),
+                winning_line: winning_line.clone(),
                 ad_bonus_available,
-                new_elo_black: 0, // 不向白方发送黑方 ELO
-                new_elo_white: new_white_elo as i32,
+                elo_before: white_elo as i32,
+                base_change: white_elo_change as i32,
+                bonus: 0, // No bonus yet, will be updated when user watches ad
+                elo_after: new_white_elo as i32,
             };
             let _ = white_tx.send(white_msg);
         }
@@ -1295,6 +1324,8 @@ impl RoomService {
             &reason,
             new_black_elo as i32,
             new_white_elo as i32,
+            &board_clone,
+            last_move_clone,
         )
         .await;
 
@@ -1445,12 +1476,31 @@ impl RoomService {
         reason: &str,
         new_elo_black: i32,
         new_elo_white: i32,
+        board: &Vec<u8>,
+        last_move: Option<(u8, u8)>,
     ) {
+        // 获取胜利连线
+        let winning_line = if winner.is_empty() {
+            None
+        } else {
+            // 使用 Board::find_winning_line_from_board 替代 get_winning_line
+            last_move.and_then(|(lx, ly)| {
+                let player = board[(ly as usize) * 15 + (lx as usize)];
+                if player == 0 {
+                    None
+                } else {
+                    Board::find_winning_line_from_board(board, lx, ly, player)
+                        .map(|wl| (wl.start.0, wl.start.1, wl.end.0, wl.end.1))
+                }
+            })
+        };
+
         let msg = ServerMessage::SpectatorGameOver {
             room_id: self.state.read().await.id.clone(),
             winner: winner.to_string(),
             reason: reason.to_string(),
-            final_board: self.state.read().await.board.clone(),
+            final_board: board.clone(),
+            winning_line,
             new_elo_black,
             new_elo_white,
         };

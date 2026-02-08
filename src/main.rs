@@ -962,43 +962,69 @@ async fn handle_client_message(
                 state.db.get_elo(&game_outcome.player_white).await
             };
 
-            let (white_change, black_change) = if is_player_white {
-                let (winner_change, loser_change) = EloCalculator::calculate_with_ad_bonus(
-                    current_elo,
-                    opponent_elo,
-                    game_outcome.outcome == "draw",
-                    state.config.game.ad_bonus_winner_multiplier,
-                    state.config.game.ad_bonus_loser_multiplier,
-                );
-                if player_is_winner {
-                    (winner_change, loser_change)
-                } else {
-                    (loser_change, winner_change)
-                }
+            // Step 1: Calculate BASE change (without ad bonus)
+            // calculate_new_ratings expects: (winner_elo, loser_elo, winner_score, loser_score)
+            let (base_winner_change, base_loser_change) = if player_is_winner {
+                // Player is winner: pass player as winner
+                EloCalculator::calculate_new_ratings(
+                    current_elo as f64,
+                    opponent_elo as f64,
+                    1.0,
+                    0.0,
+                )
+            } else if game_outcome.outcome == "draw" {
+                // Draw
+                EloCalculator::calculate_new_ratings(
+                    current_elo as f64,
+                    opponent_elo as f64,
+                    0.5,
+                    0.5,
+                )
             } else {
-                let (winner_change, loser_change) = EloCalculator::calculate_with_ad_bonus(
-                    opponent_elo,
-                    current_elo,
-                    game_outcome.outcome == "draw",
-                    state.config.game.ad_bonus_winner_multiplier,
-                    state.config.game.ad_bonus_loser_multiplier,
-                );
-                if player_is_winner {
-                    (loser_change, winner_change)
-                } else {
-                    (winner_change, loser_change)
-                }
+                // Player is loser: pass opponent as winner
+                EloCalculator::calculate_new_ratings(
+                    opponent_elo as f64,
+                    current_elo as f64,
+                    1.0,
+                    0.0,
+                )
             };
 
-            let adjusted_change = if is_player_white { white_change } else { black_change };
+            // Step 2: Calculate base change for this player
+            let base_change = if player_is_winner {
+                base_winner_change
+            } else if game_outcome.outcome == "draw" {
+                0
+            } else {
+                base_loser_change // Player lost, use loser change (negative)
+            };
+
+            // Step 3: Calculate BONUS (additional ELO from ad, always positive for display)
+            // Win: bonus = base_change (extra, positive)
+            // Loss: bonus = |base_change| / 2 (half of absolute value, positive)
+            let bonus = if game_outcome.outcome == "draw" {
+                0
+            } else if player_is_winner {
+                // For winner: base_change is positive, bonus = base_change (doubling)
+                base_change
+            } else {
+                // For loser: use absolute value of half
+                base_change.abs() / 2
+            };
+
+            // Step 4: Calculate TOTAL change (base + bonus)
+            // Win: +12 + 12 = +24
+            // Loss: -12 + 6 = -18
+            let total_change = base_change + bonus;
+            let elo_before = current_elo;
+            let elo_after = current_elo + total_change;
+
+            info!("Ad bonus: player={}, game={}, multiplier={}, base_change={}, bonus={}, total_change={}, {} -> {}",
+                pid, game_id_str, multiplier, base_change, bonus, total_change, elo_before, elo_after);
 
             let _ = state
                 .db
-                .update_stats(
-                    pid,
-                    rainstorm::db::GameResult::from_str(result_type),
-                    adjusted_change,
-                )
+                .update_stats(pid, rainstorm::db::GameResult::from_str(result_type), total_change)
                 .await;
 
             let claimed = match state.db.claim_ad_bonus(&game_id_str, pid).await {
@@ -1031,7 +1057,10 @@ async fn handle_client_message(
             Ok(Some(ServerMessage::AdBonusApplied {
                 game_id: game_id_str,
                 multiplier,
-                elo_change: adjusted_change,
+                base_change,
+                bonus,
+                elo_before,
+                elo_after,
                 outcome: result_type.to_string(),
             }))
         },
@@ -1134,9 +1163,12 @@ async fn handle_client_message(
                             winner,
                             reason,
                             final_board,
+                            winning_line,
                             ad_bonus_available,
-                            new_elo_black,
-                            new_elo_white,
+                            elo_before,
+                            base_change,
+                            bonus,
+                            elo_after,
                         } => {
                             // 返回个性化的 GameOver 消息（只包含玩家自己的 ELO）
                             let game_over_msg = Box::new(ServerMessage::GameOver {
@@ -1144,9 +1176,12 @@ async fn handle_client_message(
                                 winner,
                                 reason,
                                 final_board,
+                                winning_line,
                                 ad_bonus_available,
-                                new_elo_black,
-                                new_elo_white,
+                                elo_before,
+                                base_change,
+                                bonus,
+                                elo_after,
                             });
                             Ok(Some(ServerMessage::ReconnectResponse {
                                 game_id: game_id.clone(),
