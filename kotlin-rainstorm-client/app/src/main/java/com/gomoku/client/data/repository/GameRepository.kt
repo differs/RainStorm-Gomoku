@@ -541,12 +541,33 @@ class GameRepository @Inject constructor(
                 Log.d(TAG, "  winner == me? $isIWin")
                 Log.d(TAG, "  winner == opponent? $isOpponentWin")
                 Log.d(TAG, "  outcome: $playerOutcome")
-                Log.d(TAG, "[ELO CHANGE]")
-                Log.d(TAG, "  myNewElo: $myNewElo (myColor=$myColor)")
-                Log.d(TAG, "  opponentNewElo: $opponentNewElo (opponentColor=$opponentColor)")
-                Log.d(TAG, "  eloChange: $eloChange")
-                Log.d(TAG, "  expected: WIN if >0, LOSE if <0, DRAW if =0")
+                Log.d(TAG, "[ELO CALCULATION]")
+                Log.d(TAG, "  myColor=$myColor -> selected from ${if (myColor == Stone.BLACK) "newEloBlack" else "newEloWhite"}")
+                Log.d(TAG, "  myNewElo selected: $myNewElo")
+                Log.d(TAG, "  opponentNewElo: $opponentNewElo")
+                Log.d(TAG, "[ELO CHANGE VALIDATION]")
+                Log.d(TAG, "  myOldElo: $myOldElo → myNewElo: $myNewElo")
+                Log.d(TAG, "  eloChange: ${if (eloChange >= 0) "+" else ""}$eloChange")
+                Log.d(TAG, "  outcome: $playerOutcome")
+                
+                // Validate ELO change matches outcome
+                val eloLogicValid = when (playerOutcome) {
+                    GameOutcome.WIN -> eloChange > 0
+                    GameOutcome.LOSE -> eloChange < 0
+                    GameOutcome.DRAW -> eloChange == 0
+                    else -> true
+                }
+                
+                if (!eloLogicValid) {
+                    Log.e(TAG, "  ⚠️ WARNING: ELO change doesn't match outcome!")
+                    Log.e(TAG, "     outcome=$playerOutcome but eloChange=$eloChange")
+                    Log.e(TAG, "     This indicates a server-side issue with ELO calculation")
+                } else {
+                    Log.d(TAG, "  ✓ ELO change matches outcome correctly")
+                }
+                
                 Log.d(TAG, "========================================")
+
 
                 // ========== 最终输赢 ==========
                 _currentGame.value = currentGame.copy(
