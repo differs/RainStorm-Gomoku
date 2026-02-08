@@ -16,13 +16,20 @@ class GomokuApplication : Application() {
         // Initialize AdMob and preload ads
         AdManager.initialize(this)
         
-        // Preload all ads immediately
-        AdManager.loadAppOpenAd(this, onAdLoaded = { loaded: Boolean ->
-            Log.d("GomokuApplication", "App open ad preloaded: $loaded")
-        })
-        AdManager.loadRewardedAd(this, onAdLoaded = { loaded: Boolean ->
-            Log.d("GomokuApplication", "Rewarded ad preloaded: $loaded")
-        })
+        // Preload app open ad immediately (don't wait for callback, just load)
+        Log.d("GomokuApplication", "Starting app open ad preload...")
+        AdManager.loadAppOpenAd(this)
+        
+        // Preload rewarded ad on main thread (must be called on main UI thread)
+        Thread {
+            try {
+                Log.d("GomokuApplication", "Starting rewarded ad preload...")
+                AdManager.loadRewardedAd(this)
+                Log.d("GomokuApplication", "Rewarded ad preload completed")
+            } catch (e: Exception) {
+                Log.e("GomokuApplication", "Error preloading rewarded ad: ${e.message}", e)
+            }
+        }.start()
         
         // Preload banner ads in the background
         preloadBannerAds()

@@ -24,7 +24,7 @@ import kotlinx.coroutines.delay
 import kotlin.random.Random
 
 private const val TAG = "SplashActivity"
-private const val MIN_SPLASH_DELAY_MS = 800L
+private const val MIN_SPLASH_DELAY_MS = 2000L  // Increased to 2 seconds to allow ads to load
 
 @SuppressLint("CustomSplashScreen")
 @AndroidEntryPoint
