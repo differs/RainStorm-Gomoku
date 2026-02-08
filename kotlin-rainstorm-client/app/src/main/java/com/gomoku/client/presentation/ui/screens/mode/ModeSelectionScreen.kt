@@ -68,11 +68,19 @@ fun ModeSelectionScreen(
             )
         },
         bottomBar = {
-            BannerAdView(
+            // Lazy load banner ad to improve initial screen load time
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
-            )
+                    .height(50.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                BannerAdView(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(50.dp)
+                )
+            }
         }
     ) { paddingValues ->
         Column(

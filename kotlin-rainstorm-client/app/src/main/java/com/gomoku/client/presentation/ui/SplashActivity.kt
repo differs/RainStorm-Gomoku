@@ -3,18 +3,18 @@ package com.gomoku.client.presentation.ui
 import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import com.gomoku.client.ads.AdManager
@@ -24,40 +24,13 @@ import kotlinx.coroutines.delay
 import kotlin.random.Random
 
 private const val TAG = "SplashActivity"
-private const val MIN_SPLASH_DELAY_MS = 1000L
+private const val MIN_SPLASH_DELAY_MS = 800L
 
 @SuppressLint("CustomSplashScreen")
 @AndroidEntryPoint
 class SplashActivity : ComponentActivity() {
 
-    private val handler = Handler(Looper.getMainLooper())
-
     private val splashImages = listOf(
-        com.gomoku.client.R.drawable.splash_neon_night_pos0,
-        com.gomoku.client.R.drawable.splash_neon_night_pos_30,
-        com.gomoku.client.R.drawable.splash_neon_night_pos_60,
-        com.gomoku.client.R.drawable.splash_neon_night_pos_80,
-        com.gomoku.client.R.drawable.splash_neon_night_pos_100,
-        com.gomoku.client.R.drawable.splash_cosmic_purple_pos0,
-        com.gomoku.client.R.drawable.splash_cosmic_purple_pos_30,
-        com.gomoku.client.R.drawable.splash_cosmic_purple_pos_60,
-        com.gomoku.client.R.drawable.splash_cosmic_purple_pos_80,
-        com.gomoku.client.R.drawable.splash_cosmic_purple_pos_100,
-        com.gomoku.client.R.drawable.splash_ocean_blue_pos0,
-        com.gomoku.client.R.drawable.splash_ocean_blue_pos_30,
-        com.gomoku.client.R.drawable.splash_ocean_blue_pos_60,
-        com.gomoku.client.R.drawable.splash_ocean_blue_pos_80,
-        com.gomoku.client.R.drawable.splash_ocean_blue_pos_100,
-        com.gomoku.client.R.drawable.splash_forest_green_pos0,
-        com.gomoku.client.R.drawable.splash_forest_green_pos_30,
-        com.gomoku.client.R.drawable.splash_forest_green_pos_60,
-        com.gomoku.client.R.drawable.splash_forest_green_pos_80,
-        com.gomoku.client.R.drawable.splash_forest_green_pos_100,
-        com.gomoku.client.R.drawable.splash_sunset_warm_pos0,
-        com.gomoku.client.R.drawable.splash_sunset_warm_pos_30,
-        com.gomoku.client.R.drawable.splash_sunset_warm_pos_60,
-        com.gomoku.client.R.drawable.splash_sunset_warm_pos_80,
-        com.gomoku.client.R.drawable.splash_sunset_warm_pos_100,
         com.gomoku.client.R.drawable.splash_warm_cream_pos0,
         com.gomoku.client.R.drawable.splash_warm_cream_pos_30,
         com.gomoku.client.R.drawable.splash_warm_cream_pos_60,
@@ -67,25 +40,26 @@ class SplashActivity : ComponentActivity() {
         com.gomoku.client.R.drawable.splash_soft_gray_pos_30,
         com.gomoku.client.R.drawable.splash_soft_gray_pos_60,
         com.gomoku.client.R.drawable.splash_soft_gray_pos_80,
-        com.gomoku.client.R.drawable.splash_soft_gray_pos_100,
-        com.gomoku.client.R.drawable.splash_aurora_borealis_pos0,
-        com.gomoku.client.R.drawable.splash_aurora_borealis_pos_30,
-        com.gomoku.client.R.drawable.splash_aurora_borealis_pos_60,
-        com.gomoku.client.R.drawable.splash_aurora_borealis_pos_80,
-        com.gomoku.client.R.drawable.splash_aurora_borealis_pos_100
+        com.gomoku.client.R.drawable.splash_soft_gray_pos_100
     )
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Log.d(TAG, "SplashActivity onCreate")
 
-        // Ensure app open ad is loading (it should already be loading from Application)
-        AdManager.loadAppOpenAd(this)
+        // Preload ads in background (non-blocking)
+        Thread {
+            try {
+                AdManager.loadAppOpenAd(this@SplashActivity)
+            } catch (e: Exception) {
+                Log.e(TAG, "Failed to load app open ad: ${e.message}")
+            }
+        }.start()
 
         setContent {
             GomokuClientTheme {
                 val randomImage = splashImages[Random.nextInt(splashImages.size)]
-                SplashScreen(
+                SimpleSplashScreen(
                     splashImage = randomImage,
                     onSplashFinished = {
                         Log.d(TAG, "onSplashFinished called")
@@ -98,11 +72,6 @@ class SplashActivity : ComponentActivity() {
 
     private fun navigateToMain() {
         Log.d(TAG, "Navigating to main")
-        proceedToMain()
-    }
-    
-    private fun proceedToMain() {
-        Log.d(TAG, "proceedToMain called")
         try {
             val intent = Intent(this, MainActivity::class.java)
             Log.d(TAG, "Starting MainActivity")
@@ -113,15 +82,10 @@ class SplashActivity : ComponentActivity() {
         }
         finish()
     }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        handler.removeCallbacksAndMessages(null)
-    }
 }
 
 @Composable
-private fun SplashScreen(
+private fun SimpleSplashScreen(
     splashImage: Int,
     onSplashFinished: () -> Unit
 ) {
@@ -131,7 +95,9 @@ private fun SplashScreen(
     }
 
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.White),
         contentAlignment = Alignment.Center
     ) {
         Image(

@@ -51,7 +51,9 @@
         <activity
             android:name=".presentation.ui.SplashActivity"
             android:exported="true"
-            android:theme="@style/Theme.GomokuClient">
+            android:theme="@style/Theme.GomokuClient"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
@@ -60,7 +62,9 @@
 
         <activity
             android:name=".presentation.ui.MainActivity"
-            android:exported="false" />
+            android:exported="false"
+            android:screenOrientation="portrait"
+            android:configChanges="orientation|screenSize" />
     </application>
 
 </manifest>
