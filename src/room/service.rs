@@ -1067,7 +1067,7 @@ impl RoomService {
                     1.0,
                     0.0,
                 );
-                (w_change, l_change)
+                (l_change, w_change) // 修正：黑方赢，所以 w_change 给 black_elo_change，l_change 给 white_elo_change
             }
         };
 
