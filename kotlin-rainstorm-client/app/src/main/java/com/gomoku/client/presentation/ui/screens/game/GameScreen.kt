@@ -169,6 +169,7 @@ fun GameScreen(
     if (showResignDialog) {
         AlertDialog(
             onDismissRequest = { showResignDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.end_game)) },
             text = { Text(stringResource(R.string.confirm_resign)) },
             confirmButton = {

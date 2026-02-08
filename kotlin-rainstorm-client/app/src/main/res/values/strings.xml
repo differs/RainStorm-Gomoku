@@ -172,7 +172,7 @@
     <string name="theme_monochrome">Monochrome</string>
 
     <!-- Theme Descriptions -->
-    <string name="theme_classic_desc">Traditional wood look</string>
+    <string name="theme_classic_desc">Pure white</string>
     <string name="theme_neon_desc">Cyberpunk glow</string>
     <string name="theme_tropical_desc">Vibrant sunset</string>
     <string name="theme_space_desc">Cosmic universe</string>

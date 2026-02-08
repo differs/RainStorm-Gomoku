@@ -3,14 +3,19 @@ package com.gomoku.client.presentation.ui.screens.game
 import android.app.Activity
 import kotlinx.coroutines.delay
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -224,17 +229,31 @@ fun LocalGameScreen(
                         },
                         enabled = localGameState.moveHistory.isNotEmpty()
                     ) {
-                        Icon(Icons.Default.Undo, contentDescription = null)
+                        Icon(
+                            Icons.Default.Undo,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.undo_with_ad))
+                        Text(
+                            stringResource(R.string.undo_with_ad),
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
-                    
+
                     // Pass button (LOCAL_PVP only)
                     if (gameMode == GameMode.LOCAL_PVP) {
                         TextButton(onClick = { viewModel.passTurnLocal() }) {
-                            Icon(Icons.Default.SkipNext, contentDescription = null)
+                            Icon(
+                                Icons.Default.SkipNext,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurface
+                            )
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text(stringResource(R.string.pass_turn))
+                            Text(
+                                stringResource(R.string.pass_turn),
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
                         }
                     }
                 }
@@ -245,6 +264,7 @@ fun LocalGameScreen(
     if (showResignDialog) {
         AlertDialog(
             onDismissRequest = { showResignDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.end_game)) },
             text = {
                 Text(
@@ -278,6 +298,7 @@ fun LocalGameScreen(
     if (showPauseDialog) {
         AlertDialog(
             onDismissRequest = { showPauseDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.game_paused)) },
             text = { Text(stringResource(R.string.pause_question)) },
             confirmButton = {
@@ -304,29 +325,76 @@ fun LocalGameScreen(
     if (showColorSelectionDialog) {
         AlertDialog(
             onDismissRequest = { showColorSelectionDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.select_color)) },
-            text = { Text(stringResource(R.string.select_color_message)) },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.selectLocalPlayerColor(Stone.BLACK)
-                        showColorSelectionDialog = false
-                    }
+            text = {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
-                    Text(stringResource(R.string.black_first))
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable {
+                            viewModel.selectLocalPlayerColor(Stone.BLACK)
+                            showColorSelectionDialog = false
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(Color.Black),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "①",
+                                color = Color.White,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.black_first),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        modifier = Modifier.clickable {
+                            viewModel.selectLocalPlayerColor(Stone.WHITE)
+                            showColorSelectionDialog = false
+                            if (gameMode == GameMode.LOCAL_AI) {
+                                viewModel.setAIFirstMove()
+                            }
+                        }
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(64.dp)
+                                .clip(CircleShape)
+                                .background(Color.White)
+                                .border(1.dp, Color.Gray, CircleShape),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = "②",
+                                color = Color.Black,
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                        }
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.white_second),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
             },
-            dismissButton = {
-                TextButton(
-                    onClick = {
-                        viewModel.selectLocalPlayerColor(Stone.WHITE)
-                        showColorSelectionDialog = false
-                        if (gameMode == GameMode.LOCAL_AI) {
-                            viewModel.setAIFirstMove()
-                        }
-                    }
-                ) {
-                    Text(stringResource(R.string.white_second))
+            confirmButton = {
+                TextButton(onClick = { showColorSelectionDialog = false }) {
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -335,6 +403,7 @@ fun LocalGameScreen(
     if (showRewardedAdDialog) {
         AlertDialog(
             onDismissRequest = { showRewardedAdDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = {
                 Text(
                     when (rewardedAdAction) {

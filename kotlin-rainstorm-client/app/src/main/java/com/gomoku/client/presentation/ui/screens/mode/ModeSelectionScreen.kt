@@ -57,13 +57,13 @@ fun ModeSelectionScreen(
                         Icon(
                             imageVector = Icons.Default.Palette,
                             contentDescription = stringResource(R.string.theme),
-                            tint = MaterialTheme.colorScheme.onPrimary
+                            tint = MaterialTheme.colorScheme.onSurface
                         )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface
                 )
             )
         },
@@ -86,6 +86,7 @@ fun ModeSelectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
+                .background(MaterialTheme.colorScheme.background)  // 确保背景色应用
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp)
@@ -101,9 +102,8 @@ fun ModeSelectionScreen(
                 Card(
                     onClick = { showAIDifficultyDialog = true },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -112,28 +112,36 @@ fun ModeSelectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.SmartToy,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.SmartToy,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.player_vs_ai),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = stringResource(R.string.ai_description),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -143,9 +151,8 @@ fun ModeSelectionScreen(
                 Card(
                     onClick = onPlayLocal,
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.primaryContainer
-                    )
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -154,28 +161,36 @@ fun ModeSelectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.People,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.People,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.local_pvp),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = stringResource(R.string.local_description),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -196,9 +211,8 @@ fun ModeSelectionScreen(
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.tertiaryContainer
-                    )
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -207,28 +221,36 @@ fun ModeSelectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Wifi,
-                            contentDescription = null,
-                            modifier = Modifier.size(40.dp),
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Wifi,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.online_pvp),
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = if (hasKeyPair) stringResource(R.string.online_description) else stringResource(R.string.key_required),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.7f)
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Icon(
                             imageVector = Icons.Default.ChevronRight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onTertiaryContainer
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -245,7 +267,9 @@ fun ModeSelectionScreen(
             item {
                 Card(
                     onClick = { showThemeDialog = true },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -254,15 +278,25 @@ fun ModeSelectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Palette,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Palette,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.theme),
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = currentTheme.name.lowercase().replaceFirstChar { it.uppercase() },
@@ -282,7 +316,9 @@ fun ModeSelectionScreen(
             item {
                 Card(
                     onClick = onAccountSettings,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -291,15 +327,25 @@ fun ModeSelectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.Person,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Person,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.account_settings),
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = stringResource(R.string.account_description),
@@ -319,7 +365,9 @@ fun ModeSelectionScreen(
             item {
                 Card(
                     onClick = onViewHistory,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                 ) {
                     Row(
                         modifier = Modifier
@@ -328,15 +376,25 @@ fun ModeSelectionScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Default.History,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.History,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = stringResource(R.string.game_history),
-                                style = MaterialTheme.typography.titleSmall
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
                             )
                             Text(
                                 text = stringResource(R.string.history_description),
@@ -371,6 +429,7 @@ fun ModeSelectionScreen(
     if (showKeyGenerationDialog) {
         AlertDialog(
             onDismissRequest = { },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.generating_identity_key)) },
             text = {
                 when (val state = keyGenerationState) {
@@ -442,16 +501,16 @@ fun ThemeSelectorDialog(
     onDismiss: () -> Unit
 ) {
     val themes = listOf(
-        ThemeOption(AppTheme.CLASSIC, R.string.theme_classic, R.string.theme_classic_desc, ClassicPrimary, ClassicSecondary),
-        ThemeOption(AppTheme.NEON, R.string.theme_neon, R.string.theme_neon_desc, NeonPrimary, NeonSecondary),
-        ThemeOption(AppTheme.TROPICAL, R.string.theme_tropical, R.string.theme_tropical_desc, TropicalPrimary, TropicalSecondary),
-        ThemeOption(AppTheme.SPACE, R.string.theme_space, R.string.theme_space_desc, SpacePrimary, SpaceSecondary),
-        ThemeOption(AppTheme.CANDY, R.string.theme_candy, R.string.theme_candy_desc, CandyPrimary, CandySecondary),
-        ThemeOption(AppTheme.FOREST, R.string.theme_forest, R.string.theme_forest_desc, ForestPrimary, ForestSecondary),
-        ThemeOption(AppTheme.SUNSET, R.string.theme_sunset, R.string.theme_sunset_desc, Color(0xFFFF6B6B), Color(0xFF4ECDC4)),
-        ThemeOption(AppTheme.OCEAN, R.string.theme_ocean, R.string.theme_ocean_desc, Color(0xFF006064), Color(0xFF00BCD4)),
-        ThemeOption(AppTheme.SAKURA, R.string.theme_sakura, R.string.theme_sakura_desc, Color(0xFFFF69B4), Color(0xFFFFB7C5)),
-        ThemeOption(AppTheme.MONOCHROME, R.string.theme_monochrome, R.string.theme_monochrome_desc, Color(0xFF808080), Color(0xFFBDBDBD)),
+        ThemeOption(AppTheme.CLASSIC, R.string.theme_classic, R.string.theme_classic_desc),
+        ThemeOption(AppTheme.NEON, R.string.theme_neon, R.string.theme_neon_desc),
+        ThemeOption(AppTheme.TROPICAL, R.string.theme_tropical, R.string.theme_tropical_desc),
+        ThemeOption(AppTheme.SPACE, R.string.theme_space, R.string.theme_space_desc),
+        ThemeOption(AppTheme.CANDY, R.string.theme_candy, R.string.theme_candy_desc),
+        ThemeOption(AppTheme.FOREST, R.string.theme_forest, R.string.theme_forest_desc),
+        ThemeOption(AppTheme.SUNSET, R.string.theme_sunset, R.string.theme_sunset_desc),
+        ThemeOption(AppTheme.OCEAN, R.string.theme_ocean, R.string.theme_ocean_desc),
+        ThemeOption(AppTheme.SAKURA, R.string.theme_sakura, R.string.theme_sakura_desc),
+        ThemeOption(AppTheme.MONOCHROME, R.string.theme_monochrome, R.string.theme_monochrome_desc),
     )
 
     AlertDialog(
@@ -484,9 +543,7 @@ fun ThemeSelectorDialog(
 data class ThemeOption(
     val appTheme: AppTheme,
     val nameResId: Int,
-    val descriptionResId: Int,
-    val primaryColor: Color,
-    val secondaryColor: Color
+    val descriptionResId: Int
 )
 
 @Composable
@@ -495,6 +552,32 @@ fun ThemeCard(
     isSelected: Boolean,
     onClick: () -> Unit
 ) {
+    // 根据主题类型获取对应的颜色
+    val primaryColor = when (theme.appTheme) {
+        AppTheme.CLASSIC -> ClassicPrimary
+        AppTheme.NEON -> NeonPrimary
+        AppTheme.TROPICAL -> TropicalPrimary
+        AppTheme.SPACE -> SpacePrimary
+        AppTheme.CANDY -> CandyPrimary
+        AppTheme.FOREST -> ForestPrimary
+        AppTheme.SUNSET -> Color(0xFFFF6B6B)
+        AppTheme.OCEAN -> Color(0xFF006064)
+        AppTheme.SAKURA -> Color(0xFFFF69B4)
+        AppTheme.MONOCHROME -> Color(0xFF808080)
+    }
+    val secondaryColor = when (theme.appTheme) {
+        AppTheme.CLASSIC -> ClassicSecondary
+        AppTheme.NEON -> NeonSecondary
+        AppTheme.TROPICAL -> TropicalSecondary
+        AppTheme.SPACE -> SpaceSecondary
+        AppTheme.CANDY -> CandySecondary
+        AppTheme.FOREST -> ForestSecondary
+        AppTheme.SUNSET -> Color(0xFF4ECDC4)
+        AppTheme.OCEAN -> Color(0xFF00BCD4)
+        AppTheme.SAKURA -> Color(0xFFFFB7C5)
+        AppTheme.MONOCHROME -> Color(0xFFBDBDBD)
+    }
+
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -503,8 +586,11 @@ fun ThemeCard(
             containerColor = if (isSelected) {
                 MaterialTheme.colorScheme.primaryContainer
             } else {
-                MaterialTheme.colorScheme.surfaceVariant
+                MaterialTheme.colorScheme.surface
             }
+        ),
+        elevation = CardDefaults.cardElevation(
+            defaultElevation = if (isSelected) 8.dp else 4.dp
         ),
         border = if (isSelected) {
             androidx.compose.foundation.BorderStroke(2.dp, MaterialTheme.colorScheme.primary)
@@ -525,19 +611,20 @@ fun ThemeCard(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(theme.primaryColor)
+                        .background(primaryColor),
                 )
                 Box(
                     modifier = Modifier
                         .size(24.dp)
                         .clip(CircleShape)
-                        .background(theme.secondaryColor)
+                        .background(secondaryColor),
                 )
             }
             Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = stringResource(theme.nameResId),
-                style = MaterialTheme.typography.titleSmall
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onSurface
             )
             Text(
                 text = stringResource(theme.descriptionResId),
@@ -561,6 +648,7 @@ private fun AIDifficultyDialog(
 
     AlertDialog(
         onDismissRequest = onDismiss,
+        containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(stringResource(R.string.select_ai_difficulty)) },
         text = {
             Column(
@@ -569,7 +657,9 @@ private fun AIDifficultyDialog(
                 difficulties.forEach { (difficulty, nameResId, descResId) ->
                     Card(
                         onClick = { onDifficultySelected(difficulty) },
-                        modifier = Modifier.fillMaxWidth()
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
                     ) {
                         Row(
                             modifier = Modifier
@@ -583,15 +673,25 @@ private fun AIDifficultyDialog(
                                 AIDifficulty.MEDIUM -> Icons.Default.SentimentNeutral
                                 AIDifficulty.HARD -> Icons.Default.SentimentVerySatisfied
                             }
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.primary
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(32.dp)
+                                    .clip(CircleShape)
+                                    .background(MaterialTheme.colorScheme.primary),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Icon(
+                                    imageVector = icon,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(20.dp),
+                                    tint = MaterialTheme.colorScheme.onPrimary
+                                )
+                            }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(nameResId),
-                                    style = MaterialTheme.typography.titleMedium
+                                    style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
                                     text = stringResource(descResId),

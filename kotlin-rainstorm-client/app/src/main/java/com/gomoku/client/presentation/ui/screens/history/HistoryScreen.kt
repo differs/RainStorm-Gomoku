@@ -231,6 +231,7 @@ fun HistoryScreen(
     if (showClearDialog) {
         AlertDialog(
             onDismissRequest = { showClearDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.clear_history)) },
             text = { Text(stringResource(R.string.clear_history_confirm)) },
             confirmButton = {

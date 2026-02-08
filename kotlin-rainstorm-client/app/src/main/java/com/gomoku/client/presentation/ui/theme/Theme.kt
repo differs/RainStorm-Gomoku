@@ -1,26 +1,30 @@
 package com.gomoku.client.presentation.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
 // ============ 经典主题 - 纯白玻璃风 ============
 private val ClassicColorScheme = lightColorScheme(
-    primary = ClassicPrimary,
-    onPrimary = Color.White,
-    primaryContainer = ClassicPrimaryLight,
-    onPrimaryContainer = Color.White,
-    secondary = ClassicSecondary,
-    onSecondary = Color.White,
-    secondaryContainer = ClassicSecondary.copy(alpha = 0.15f),
-    onSecondaryContainer = ClassicSecondary,
-    background = ClassicBackground,
-    onBackground = ClassicOnBackground,
-    surface = ClassicSurface,
-    onSurface = ClassicOnSurface,
-    surfaceVariant = Color(0xFFE8EEF5),
-    onSurfaceVariant = Color(0xFF5A6778),
+    primary = Color(0xFFFFF8E1),      // 乳白色 - 用于图标背景
+    onPrimary = Color.Black,
+    primaryContainer = Color(0xFFE8E0D0), // 稍深的乳白 - 用于选中状态
+    onPrimaryContainer = Color.Black,
+    secondary = Color(0xFFFFF8E1),      // 乳白色 - 用于次要图标
+    onSecondary = Color.Black,
+    secondaryContainer = Color(0xFFE8E0D0),
+    onSecondaryContainer = Color.Black,
+    background = Color(0xFFFFFFFF),     // 纯白背景
+    onBackground = Color.Black,          // 黑色文字
+    surface = Color(0xFFFFFFFF),        // 纯白表面
+    onSurface = Color.Black,             // 黑色文字
+    surfaceVariant = Color(0xFFFAFAFA), // 极浅灰 - 用于卡片/弹窗，与背景形成微妙对比
+    onSurfaceVariant = Color.Black.copy(alpha = 0.7f), // 黑色次要文字
     error = Color(0xFFE53E3E),
     onError = Color.White
 )
@@ -94,9 +98,9 @@ private val SpaceColorScheme = darkColorScheme(
     onSecondary = Color.White,
     secondaryContainer = SpaceSecondary,
     onSecondaryContainer = Color.White,
-    background = SpaceBackground,
+    background = SpaceBackground,  // 浅黑
     onBackground = Color.White,
-    surface = SpaceSurface,
+    surface = SpaceSurface,        // 浅黑
     onSurface = Color.White,
     surfaceVariant = Color(0xFF2A2A4A),
     onSurfaceVariant = SpacePrimaryLight,
@@ -224,17 +228,17 @@ private val SunsetColorScheme = lightColorScheme(
 
 // ============ 海洋主题 ============
 private val OceanColorScheme = lightColorScheme(
-    primary = Color(0xFF006064),
+    primary = OceanPrimary,
     onPrimary = OnPrimary,
-    primaryContainer = Color(0xFF00BCD4),
+    primaryContainer = OceanPrimaryLight,
     onPrimaryContainer = Color.White,
-    secondary = Color(0xFF00BCD4),
+    secondary = OceanSecondary,
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFB2EBF2),
     onSecondaryContainer = Color(0xFF006064),
-    background = OceanBoardBg,
-    onBackground = Color(0xFF006064),
-    surface = Color.White,
+    background = OceanBackgroundGradientEnd,
+    onBackground = Color.White,
+    surface = OceanSurface,
     onSurface = Color(0xFF006064),
     surfaceVariant = Color(0xFFE0F7FA),
     onSurfaceVariant = Color(0xFF00838F),
@@ -318,9 +322,19 @@ fun getBoardBackground(theme: AppTheme): Color {
         AppTheme.CANDY -> CandyBoardBg
         AppTheme.FOREST -> ForestBoardBg
         AppTheme.SUNSET -> SunsetBoardBg
-        AppTheme.OCEAN -> OceanBoardBg
+        AppTheme.OCEAN -> OceanBoardBgGradientEnd  // 渐变使用 end color 作为 fallback
         AppTheme.SAKURA -> SakuraBoardBg
         AppTheme.MONOCHROME -> MonoBoardBg
+    }
+}
+
+// 获取棋盘背景渐变刷子 (用于支持渐变的主题)
+fun getBoardBackgroundBrush(theme: AppTheme): Brush? {
+    return when (theme) {
+        AppTheme.OCEAN -> Brush.verticalGradient(
+            colors = listOf(OceanBoardBgGradientStart, OceanBoardBgGradientEnd)
+        )
+        else -> null
     }
 }
 
@@ -353,5 +367,37 @@ fun getStoneColors(theme: AppTheme): Pair<Color, Color> {
         AppTheme.OCEAN -> Pair(OceanStoneBlackNew, OceanStoneWhiteNew)
         AppTheme.SAKURA -> Pair(SakuraStoneBlackNew, SakuraStoneWhiteNew)
         AppTheme.MONOCHROME -> Pair(MonoStoneBlackNew, MonoStoneWhiteNew)
+    }
+}
+
+// 获取棋子边框颜色
+fun getStoneBorderColor(theme: AppTheme): Color {
+    return when (theme) {
+        AppTheme.CLASSIC -> Color(0xFF333333)
+        AppTheme.NEON -> Color(0xFF333333)
+        AppTheme.TROPICAL -> Color(0xFF333333)
+        AppTheme.SPACE -> Color(0xFF444444)
+        AppTheme.CANDY -> Color(0xFF333333)
+        AppTheme.FOREST -> Color(0xFF333333)
+        AppTheme.SUNSET -> Color(0xFF333333)
+        AppTheme.OCEAN -> Color(0xFF333333)
+        AppTheme.SAKURA -> Color(0xFF333333)
+        AppTheme.MONOCHROME -> Color(0xFF444444)
+    }
+}
+
+// 获取星位点颜色
+fun getStarPointColor(theme: AppTheme): Color {
+    return when (theme) {
+        AppTheme.CLASSIC -> ClassicOnSurface
+        AppTheme.NEON -> NeonPrimary
+        AppTheme.TROPICAL -> TropicalPrimary
+        AppTheme.SPACE -> SpacePrimaryLight
+        AppTheme.CANDY -> CandyPrimary
+        AppTheme.FOREST -> ForestPrimary
+        AppTheme.SUNSET -> SunsetBoardLine
+        AppTheme.OCEAN -> OceanPrimary
+        AppTheme.SAKURA -> SakuraBoardLine
+        AppTheme.MONOCHROME -> MonoBoardLine
     }
 }

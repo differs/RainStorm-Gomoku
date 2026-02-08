@@ -12,7 +12,7 @@
         <item name="colorSurface">@color/surface</item>
         <item name="colorError">@color/error</item>
         <item name="colorOnError">@color/on_error</item>
-        <item name="android:windowBackground">@color/background</item>
+        <!-- 让 Compose 主题控制背景色，不设置 windowBackground -->
         <item name="android:statusBarColor">@color/primary_dark</item>
         <item name="android:navigationBarColor">@color/primary_dark</item>
     </style>

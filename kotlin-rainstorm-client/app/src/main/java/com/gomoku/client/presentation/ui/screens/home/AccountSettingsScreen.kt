@@ -639,6 +639,7 @@ private fun BackupKeyCard(
     if (showDeleteDialog) {
         AlertDialog(
             onDismissRequest = { showDeleteDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.delete_identity_key)) },
             text = { Text(stringResource(R.string.delete_identity_key_confirm)) },
             confirmButton = {
@@ -724,6 +725,7 @@ private fun ImportKeyCard(
                 importText = ""
                 importError = null
             },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.import_private_key)) },
             text = {
                 Column {

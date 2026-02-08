@@ -7,7 +7,7 @@ val ClassicPrimary = Color(0xFF5E7CE2)
 val ClassicPrimaryDark = Color(0xFF4A5FC1)
 val ClassicPrimaryLight = Color(0xFF8BA4F6)
 val ClassicSecondary = Color(0xFF20B2AA)
-val ClassicBackground = Color(0xFFF5F7FA)
+val ClassicBackground = Color(0xFFFFFFFF)  // 纯白背景
 val ClassicSurface = Color(0xFFFFFFFF)
 val ClassicOnBackground = Color(0xFF2D3748)
 val ClassicOnSurface = Color(0xFF2D3748)
@@ -30,13 +30,13 @@ val TropicalSecondary = Color(0xFF00C853)
 val TropicalBackground = Color(0xFFFFF8E1)
 val TropicalSurface = Color(0xFFFFFFFF)
 
-// ============ 星空主题 ============
-val SpacePrimary = Color(0xFF7C4DFF)
+// ============ 星空主题 (浅黑背景) ============
+val SpacePrimary = Color(0xFF7C4DFF)   // 保持紫色作为强调色
 val SpacePrimaryDark = Color(0xFF651FFF)
 val SpacePrimaryLight = Color(0xFFB388FF)
-val SpaceSecondary = Color(0xFFFF4081)
-val SpaceBackground = Color(0xFF0D0D1A)
-val SpaceSurface = Color(0xFF1A1A2E)
+val SpaceSecondary = Color(0xFFFF4081) // 保持粉色作为次要色
+val SpaceBackground = Color(0xFF121212)  // 浅黑 (Material dark)
+val SpaceSurface = Color(0xFF1E1E1E)      // 浅黑
 val SpaceStars = Color(0xFFFFFFFF)
 
 // ============ 糖果主题 ============
@@ -55,6 +55,15 @@ val ForestSecondary = Color(0xFFFF9800)
 val ForestBackground = Color(0xFFE8F5E9)
 val ForestSurface = Color(0xFFFFFFFF)
 
+// ============ 海洋主题 (渐变蓝色) ============
+val OceanBackgroundGradientStart = Color(0xFF81D4FA)  // 浅蓝
+val OceanBackgroundGradientEnd = Color(0xFF01579B)    // 深蓝
+val OceanPrimary = Color(0xFF0288D1)
+val OceanPrimaryDark = Color(0xFF01579B)
+val OceanPrimaryLight = Color(0xFF4FC3F7)
+val OceanSecondary = Color(0xFF00BCD4)
+val OceanSurface = Color(0xFFE1F5FE)
+
 // ============ 基础色板 ============
 val Background = Color(0xFFF5F5F5)
 val Surface = Color(0xFFFFFFFF)
@@ -68,8 +77,8 @@ val OnBackground = Color(0xFF1E1E1E)
 val OnSurface = Color(0xFF1E1E1E)
 val OnError = Color(0xFFFFFFFF)
 
-// ============ 经典棋盘 - 玻璃质感 ============
-val ClassicBoardBg = Color(0xFFF0F4F8)
+// ============ 经典棋盘 - 纯白玻璃质感 ============
+val ClassicBoardBg = Color(0xFFFFFFFF)  // 纯白背景
 val ClassicBoardLine = Color(0xFFB8C5D6)
 val ClassicStoneBlack = Color(0xFF1E1E1E)
 val ClassicStoneWhite = Color(0xFFF5F5F5)
@@ -86,9 +95,9 @@ val TropicalBoardLine = Color(0xFFFF6B35)
 val TropicalStoneBlack = Color(0xFF1E1E1E)
 val TropicalStoneWhite = Color(0xFFF5F5F5)
 
-// ============ 星空棋盘 (暗黑) ============
-val SpaceBoardBg = Color(0xFF0D0D1A)
-val SpaceBoardLine = Color(0xFF7C4DFF)
+// ============ 星空棋盘 (浅黑) ============
+val SpaceBoardBg = Color(0xFF121212)  // 浅黑
+val SpaceBoardLine = Color(0xFF7C4DFF)  // 保持紫色线条
 val SpaceStoneBlack = Color(0xFF1E1E1E)
 val SpaceStoneWhite = Color(0xFFF5F5F5)
 
@@ -110,8 +119,9 @@ val SunsetBoardLine = Color(0xFFFF6B6B)
 val SunsetStoneBlack = Color(0xFF1E1E1E)
 val SunsetStoneWhite = Color(0xFFF5F5F5)
 
-// ============ 海洋棋盘 ============
-val OceanBoardBg = Color(0xFFE0F7FA)
+// ============ 海洋棋盘 (渐变蓝色) ============
+val OceanBoardBgGradientStart = Color(0xFF4FC3F7)  // 浅蓝
+val OceanBoardBgGradientEnd = Color(0xFF0277BD)    // 深蓝
 val OceanBoardLine = Color(0xFF00BCD4)
 val OceanStoneBlack = Color(0xFF1E1E1E)
 val OceanStoneWhite = Color(0xFFF5F5F5)

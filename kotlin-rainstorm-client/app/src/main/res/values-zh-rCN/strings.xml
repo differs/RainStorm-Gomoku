@@ -171,7 +171,7 @@
     <string name="theme_monochrome">黑白</string>
 
     <!-- Theme Descriptions -->
-    <string name="theme_classic_desc">传统木质风格</string>
+    <string name="theme_classic_desc">纯净白色</string>
     <string name="theme_neon_desc">赛博朋克发光</string>
     <string name="theme_tropical_desc">活力落日</string>
     <string name="theme_space_desc">宇宙星空</string>

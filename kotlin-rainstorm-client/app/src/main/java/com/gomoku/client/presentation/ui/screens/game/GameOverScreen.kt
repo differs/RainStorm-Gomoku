@@ -6,7 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.*
@@ -170,6 +170,7 @@ fun GameOverScreen(
     if (showAdDialog) {
         AlertDialog(
             onDismissRequest = { showAdDialog = false },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text("Watch Ad") },
             text = {
                 Text(
@@ -379,13 +380,15 @@ fun GameOverScreen(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
-                OutlinedButton(
+                IconButton(
                     onClick = onBackToMenu,
-                    modifier = Modifier.weight(1f)
+                    modifier = Modifier.size(48.dp)
                 ) {
-                    Icon(Icons.Default.Home, contentDescription = null)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Menu")
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Back",
+                        modifier = Modifier.size(24.dp)
+                    )
                 }
 
                 Button(

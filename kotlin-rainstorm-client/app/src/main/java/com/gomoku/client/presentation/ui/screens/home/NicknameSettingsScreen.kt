@@ -52,6 +52,7 @@ fun NicknameSettingsScreen(
     if (connectionStatus.status != ConnectionStatus.CONNECTED) {
         AlertDialog(
             onDismissRequest = { },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.connecting)) },
             text = {
                 Column(
@@ -70,6 +71,7 @@ fun NicknameSettingsScreen(
     if (!hasWatchedAd) {
         AlertDialog(
             onDismissRequest = { },
+            containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.nickname_ad_title)) },
             text = { Text(stringResource(R.string.nickname_ad_description)) },
             confirmButton = {

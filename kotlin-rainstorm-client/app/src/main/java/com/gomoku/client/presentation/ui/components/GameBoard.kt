@@ -16,6 +16,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
@@ -48,8 +49,11 @@ fun GameBoard(
     val textMeasurer = rememberTextMeasurer()
 
     val boardBg = getBoardBackground(theme)
+    val boardBgBrush = getBoardBackgroundBrush(theme)
     val (blackStone, whiteStone) = getStoneColors(theme)
     val boardLineColor = getBoardLineColor(theme)
+    val stoneBorderColor = getStoneBorderColor(theme)
+    val starPointColor = getStarPointColor(theme)
 
     Box(
         modifier = modifier
@@ -58,7 +62,12 @@ fun GameBoard(
         if (theme == com.gomoku.client.presentation.ui.theme.AppTheme.SPACE) {
             SpaceBackground(modifier = Modifier.fillMaxSize())
         } else {
-            Box(modifier = Modifier.fillMaxSize().background(boardBg))
+            // 使用渐变背景或纯色背景
+            if (boardBgBrush != null) {
+                Box(modifier = Modifier.fillMaxSize().background(boardBgBrush))
+            } else {
+                Box(modifier = Modifier.fillMaxSize().background(boardBg))
+            }
         }
 
         BoxWithConstraints(
@@ -106,7 +115,7 @@ fun GameBoard(
                 }
                 drawBoardLines(board.size, floatCellSize, boardLineColor)
                 drawStarPoints(board.size, floatCellSize, theme)
-                drawStones(board, lastMoves, moveNumbers, floatCellSize, textMeasurer, blackStone, whiteStone, theme)
+                drawStones(board, lastMoves, moveNumbers, floatCellSize, textMeasurer, blackStone, whiteStone, stoneBorderColor, theme)
 
                 winningLine?.let { line ->
                     Log.d("GameBoard", "WinningLine received: size=${line.size}, points=$line")
@@ -169,6 +178,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
     textMeasurer: TextMeasurer,
     blackStoneColor: Color,
     whiteStoneColor: Color,
+    stoneBorderColor: Color,
     theme: com.gomoku.client.presentation.ui.theme.AppTheme
 ) {
     board.cells.forEachIndexed { rowIndex, row ->
@@ -196,7 +206,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
 
                     // 绘制深灰色描边
                     drawCircle(
-                        color = Color(0xFF333333),
+                        color = stoneBorderColor,
                         radius = radius,
                         center = Offset(centerX, centerY)
                     )
@@ -217,7 +227,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
                     )
                     // 添加描边增强清晰度
                     drawCircle(
-                        color = Color(0xFF333333),  // 深灰色描边
+                        color = stoneBorderColor,
                         radius = radius,
                         center = Offset(centerX, centerY),
                         style = Stroke(width = 1.5f)
@@ -294,14 +304,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBoardLines(size
 
 private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStarPoints(size: Int, cellSize: Float, theme: com.gomoku.client.presentation.ui.theme.AppTheme) {
     if (size == 15) {
-        val starColor = when (theme) {
-            com.gomoku.client.presentation.ui.theme.AppTheme.NEON -> NeonPrimary
-            com.gomoku.client.presentation.ui.theme.AppTheme.SPACE -> SpacePrimaryLight
-            com.gomoku.client.presentation.ui.theme.AppTheme.CANDY -> CandyPrimary
-            com.gomoku.client.presentation.ui.theme.AppTheme.TROPICAL -> TropicalPrimary
-            com.gomoku.client.presentation.ui.theme.AppTheme.FOREST -> ForestPrimary
-            else -> Color.Black
-        }
+        val starColor = getStarPointColor(theme)
         val starPoints = listOf(
             Triple(3, 3, 1), Triple(7, 7, 1), Triple(11, 3, 1),
             Triple(3, 11, 1), Triple(11, 11, 1)
