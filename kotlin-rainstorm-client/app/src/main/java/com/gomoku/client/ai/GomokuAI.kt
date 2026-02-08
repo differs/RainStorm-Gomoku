@@ -100,7 +100,7 @@ class GomokuAI @Inject constructor() {
 
         for (y in 0 until BOARD_SIZE) {
             for (x in 0 until BOARD_SIZE) {
-                if (board.getStone(Point(x, y)) != null) {
+                if (board.getStone(Point(x, y)) != Stone.EMPTY) {
                     occupied.add(Point(x, y))
                 }
             }
@@ -115,7 +115,7 @@ class GomokuAI @Inject constructor() {
                     val ny = point.y + dy
 
                     if (nx in 0 until BOARD_SIZE && ny in 0 until BOARD_SIZE) {
-                        if (board.getStone(Point(nx, ny)) == null) {
+                        if (board.getStone(Point(nx, ny)) == Stone.EMPTY) {
                             candidates.add(Point(nx, ny))
                         }
                     }
@@ -150,7 +150,7 @@ class GomokuAI @Inject constructor() {
         while (r in 0 until BOARD_SIZE && c in 0 until BOARD_SIZE) {
             when (board.getStone(Point(c, r))) {
                 player -> count++
-                null -> {
+                Stone.EMPTY -> {
                     openEnds++
                     break
                 }
@@ -165,7 +165,7 @@ class GomokuAI @Inject constructor() {
         while (r in 0 until BOARD_SIZE && c in 0 until BOARD_SIZE) {
             when (board.getStone(Point(c, r))) {
                 player -> count++
-                null -> {
+                Stone.EMPTY -> {
                     openEnds++
                     break
                 }
@@ -324,9 +324,9 @@ class GomokuAI @Inject constructor() {
         val (r2, c2) = Pair(y + dr * (consecutive + 1), x + dc * (consecutive + 1))
 
         val openBefore = r1 in 0 until BOARD_SIZE && c1 in 0 until BOARD_SIZE &&
-                board.getStone(Point(c1, r1)) == null
+                board.getStone(Point(c1, r1)) == Stone.EMPTY
         val openAfter = r2 in 0 until BOARD_SIZE && c2 in 0 until BOARD_SIZE &&
-                board.getStone(Point(c2, r2)) == null
+                board.getStone(Point(c2, r2)) == Stone.EMPTY
 
         val blockedBefore = r1 in 0 until BOARD_SIZE && c1 in 0 until BOARD_SIZE &&
                 board.getStone(Point(c1, r1)) == player.opponent()
