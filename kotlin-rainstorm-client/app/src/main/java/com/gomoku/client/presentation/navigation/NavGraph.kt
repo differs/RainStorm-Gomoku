@@ -17,6 +17,7 @@ import com.gomoku.client.presentation.ui.screens.home.PrivacyScreen
 import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
 import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
 import com.gomoku.client.presentation.ui.screens.profile.AboutScreen
+import com.gomoku.client.presentation.ui.screens.profile.ProfileScreen
 import com.gomoku.client.presentation.ui.screens.spectator.SpectatorScreen
 import com.gomoku.client.presentation.viewmodel.GameViewModel
 
@@ -106,6 +107,21 @@ fun NavGraph(
                 },
                 onAbout = {
                     navController.navigate(Screen.About.route)
+                },
+                onProfile = {
+                    navController.navigate(Screen.Profile.route)
+                }
+            )
+        }
+
+        composable(Screen.Profile.route) {
+            ProfileScreen(
+                viewModel = viewModel,
+                onBack = {
+                    navController.popBackStack()
+                },
+                onNavigateToNicknameSettings = {
+                    navController.navigate(Screen.NicknameSettings.route)
                 }
             )
         }

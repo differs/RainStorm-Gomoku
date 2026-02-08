@@ -46,6 +46,7 @@ fun AccountSettingsScreen(
     onOnlinePlay: () -> Unit,
     onPrivacy: () -> Unit,
     onAbout: () -> Unit,
+    onProfile: () -> Unit = {},
     viewModel: GameViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
@@ -277,6 +278,21 @@ fun AccountSettingsScreen(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth()
                 )
+            }
+
+            item {
+                TextButton(
+                    onClick = onProfile,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.Person,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(stringResource(R.string.profile_button))
+                }
             }
 
             item {
