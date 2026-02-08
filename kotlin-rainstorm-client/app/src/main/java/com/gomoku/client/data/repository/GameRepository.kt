@@ -94,17 +94,35 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<StatsResponse>()
             .onEach { stats ->
-                _player.value = _player.value?.copy(
-                    elo = stats.elo,
-                    wins = stats.wins,
-                    losses = stats.losses,
-                    draws = stats.draws,
-                    streak = stats.streak,
-                    maxStreak = stats.maxStreak,
-                    rank = 0,  // Not in new response
-                    rankName = stats.rankName,
-                    country = stats.country
-                )
+                Log.d(TAG, "[StatsResponse] Received: elo=${stats.elo}, wins=${stats.wins}, losses=${stats.losses}")
+                val currentElo = _player.value?.elo ?: 1000
+                // Only update if game is not in progress (avoid overwriting game result ELO)
+                if (_gameStatus.value != GameStatus.GAME_OVER) {
+                    Log.d(TAG, "[StatsResponse] Updating player stats (gameStatus=${_gameStatus.value})")
+                    _player.value = _player.value?.copy(
+                        elo = stats.elo,
+                        wins = stats.wins,
+                        losses = stats.losses,
+                        draws = stats.draws,
+                        streak = stats.streak,
+                        maxStreak = stats.maxStreak,
+                        rank = 0,  // Not in new response
+                        rankName = stats.rankName,
+                        country = stats.country
+                    )
+                } else {
+                    Log.d(TAG, "[StatsResponse] SKIPPED - game just ended. Current ELO=$currentElo, Stats ELO=${stats.elo}")
+                    // Only update non-ELO stats to avoid overwriting game result
+                    _player.value = _player.value?.copy(
+                        wins = stats.wins,
+                        losses = stats.losses,
+                        draws = stats.draws,
+                        streak = stats.streak,
+                        maxStreak = stats.maxStreak,
+                        rankName = stats.rankName,
+                        country = stats.country
+                    )
+                }
             }
             .launchIn(scope)
 
