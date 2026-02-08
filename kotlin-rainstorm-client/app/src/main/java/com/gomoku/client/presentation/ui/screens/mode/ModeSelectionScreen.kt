@@ -37,6 +37,7 @@ fun ModeSelectionScreen(
     onPlayOnline: () -> Unit,
     onAccountSettings: () -> Unit,
     onViewHistory: () -> Unit,
+    onNicknameSettings: () -> Unit = {},
     viewModel: GameViewModel = hiltViewModel()
 ) {
     var showAIDifficultyDialog by remember { mutableStateOf(false) }
@@ -53,6 +54,13 @@ fun ModeSelectionScreen(
             TopAppBar(
                 title = { Text(stringResource(R.string.game_title)) },
                 actions = {
+                    IconButton(onClick = onNicknameSettings) {
+                        Icon(
+                            imageVector = Icons.Default.Person,
+                            contentDescription = stringResource(R.string.nickname_settings),
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                     IconButton(onClick = { showThemeDialog = true }) {
                         Icon(
                             imageVector = Icons.Default.Palette,

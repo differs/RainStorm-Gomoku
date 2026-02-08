@@ -55,6 +55,9 @@ fun NavGraph(
                 },
                 onViewHistory = {
                     navController.navigate(Screen.History.route)
+                },
+                onNicknameSettings = {
+                    navController.navigate(Screen.NicknameSettings.route)
                 }
             )
         }
