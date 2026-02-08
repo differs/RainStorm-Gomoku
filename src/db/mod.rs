@@ -33,6 +33,10 @@ pub struct PlayerStats {
     pub max_streak: i32,
     /// Player's country code (if available)
     pub country: Option<String>,
+    /// Player's custom nickname (None if not set)
+    pub nickname: Option<String>,
+    /// Whether player has enabled nickname feature (watched ad)
+    pub nickname_set: bool,
 }
 
 /// Result of a game from the server's perspective.
@@ -104,9 +108,22 @@ impl PlayerDatabase {
                 streak INTEGER NOT NULL DEFAULT 0,
                 max_streak INTEGER NOT NULL DEFAULT 0,
                 country VARCHAR(10),
+                nickname VARCHAR(50),
+                nickname_set BOOLEAN NOT NULL DEFAULT FALSE,
                 created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
                 updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
             )
+            "#,
+        )
+        .execute(&pool)
+        .await?;
+
+        // Create index on nickname for faster lookups
+        sqlx::query(
+            r#"
+            CREATE INDEX IF NOT EXISTS idx_player_stats_nickname
+            ON player_stats(nickname)
+            WHERE nickname IS NOT NULL
             "#,
         )
         .execute(&pool)
@@ -188,7 +205,7 @@ impl PlayerDatabase {
     pub async fn get_stats(&self, player_id: &str) -> PlayerStats {
         let result = sqlx::query(
             r#"
-            SELECT player_id, elo, wins, losses, draws, streak, max_streak, country
+            SELECT player_id, elo, wins, losses, draws, streak, max_streak, country, nickname, nickname_set
             FROM player_stats
             WHERE player_id = $1
             "#,
@@ -207,6 +224,8 @@ impl PlayerDatabase {
                 streak: row.get("streak"),
                 max_streak: row.get("max_streak"),
                 country: row.get("country"),
+                nickname: row.get("nickname"),
+                nickname_set: row.get("nickname_set"),
             },
             Err(e) => {
                 warn!(
@@ -222,6 +241,8 @@ impl PlayerDatabase {
                     streak: 0,
                     max_streak: 0,
                     country: None,
+                    nickname: None,
+                    nickname_set: false,
                 }
             },
         }
@@ -294,7 +315,7 @@ impl PlayerDatabase {
     pub async fn get_top_players(&self, limit: i32) -> Vec<PlayerStats> {
         let result = sqlx::query(
             r#"
-            SELECT player_id, elo, wins, losses, draws, streak, max_streak, country
+            SELECT player_id, elo, wins, losses, draws, streak, max_streak, country, nickname, nickname_set
             FROM player_stats
             ORDER BY elo DESC
             LIMIT $1
@@ -316,6 +337,8 @@ impl PlayerDatabase {
                     streak: row.get("streak"),
                     max_streak: row.get("max_streak"),
                     country: row.get("country"),
+                    nickname: row.get("nickname"),
+                    nickname_set: row.get("nickname_set"),
                 })
                 .collect(),
             Err(_) => vec![],
@@ -505,6 +528,86 @@ impl PlayerDatabase {
                 .collect(),
             Err(_) => vec![],
         }
+    }
+
+    /// Enable nickname feature for a player (called after watching ad)
+    ///
+    /// Returns true if the operation was successful.
+    pub async fn enable_nickname(&self, player_id: &str) -> Result<bool, sqlx::Error> {
+        let result = sqlx::query(
+            r#"
+            UPDATE player_stats
+            SET nickname_set = TRUE, updated_at = NOW()
+            WHERE player_id = $1 AND nickname_set = FALSE
+            "#,
+        )
+        .bind(player_id)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Set a player's nickname
+    ///
+    /// Returns true if the nickname was set successfully, false if nickname feature
+    /// is not enabled or nickname is already taken.
+    /// The nickname must be 1-50 characters.
+    pub async fn set_nickname(&self, player_id: &str, nickname: &str) -> Result<bool, sqlx::Error> {
+        let nickname = nickname.trim();
+        if nickname.is_empty() || nickname.len() > 50 {
+            return Ok(false);
+        }
+
+        let result = sqlx::query(
+            r#"
+            UPDATE player_stats
+            SET nickname = $2, updated_at = NOW()
+            WHERE player_id = $1 AND nickname_set = TRUE
+            AND (nickname IS NULL OR nickname != $2)
+            "#,
+        )
+        .bind(player_id)
+        .bind(nickname)
+        .execute(&self.pool)
+        .await?;
+
+        Ok(result.rows_affected() > 0)
+    }
+
+    /// Check if a nickname is available
+    ///
+    /// Returns true if the nickname is not taken by another player.
+    pub async fn is_nickname_available(&self, nickname: &str) -> Result<bool, sqlx::Error> {
+        let result = sqlx::query(
+            r#"
+            SELECT 1 FROM player_stats WHERE nickname = $1 LIMIT 1
+            "#,
+        )
+        .bind(nickname)
+        .fetch_optional(&self.pool)
+        .await?;
+
+        Ok(result.is_none())
+    }
+
+    /// Get player's nickname status
+    ///
+    /// Returns (nickname, nickname_set) tuple.
+    pub async fn get_nickname_status(
+        &self,
+        player_id: &str,
+    ) -> Result<(Option<String>, bool), sqlx::Error> {
+        let result = sqlx::query(
+            r#"
+            SELECT nickname, nickname_set FROM player_stats WHERE player_id = $1
+            "#,
+        )
+        .bind(player_id)
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok((result.get("nickname"), result.get("nickname_set")))
     }
 }
 

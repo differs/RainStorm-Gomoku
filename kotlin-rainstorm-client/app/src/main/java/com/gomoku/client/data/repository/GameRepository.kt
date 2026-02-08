@@ -667,38 +667,66 @@ class GameRepository @Inject constructor(
             .onEach { response ->
                 Log.d(TAG, "ReconnectResponse: gameId=${response.gameId}, gameState=${response.gameState != null}")
                 response.gameState?.let { state ->
-                    // Update game state on reconnect
-                    val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
-                    val board = Board.fromFlatList(state.board, boardSize)
-                    val nextPlayer = when (state.nextPlayer) {
-                        1 -> Stone.BLACK
-                        2 -> Stone.WHITE
-                        else -> Stone.EMPTY
-                    }
-                    val dtoLastMove = state.getLastMovePoint()
-                    val newLastMove = dtoLastMove?.let { Point(it.x, it.y) }
-                    
-                    val newMoveNumbers = mutableMapOf<Point, Int>()
-                    var moveNum = 1
-                    for (y in 0 until boardSize) {
-                        for (x in 0 until boardSize) {
-                            val stone = board.cells[y][x]
-                            if (stone != Stone.EMPTY) {
-                                val point = Point(x, y)
-                                newMoveNumbers[point] = moveNum++
+                    when (state) {
+                        is GameStateWrapper.GameStartState -> {
+                            val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
+                            val board = Board.fromFlatList(state.board, boardSize)
+                            val myColor = Stone.fromString(state.yourColor)
+                            val opponentColor = Stone.fromString(state.opponentColor)
+                            val nextPlayer = Stone.fromString(state.nextTurn)
+
+                            val newMoveNumbers = mutableMapOf<Point, Int>()
+                            var moveNum = 1
+                            for (y in 0 until boardSize) {
+                                for (x in 0 until boardSize) {
+                                    val stone = board.cells[y][x]
+                                    if (stone != Stone.EMPTY) {
+                                        val point = Point(x, y)
+                                        newMoveNumbers[point] = moveNum++
+                                    }
+                                }
                             }
+
+                            _currentGame.value = GameRoom(
+                                id = state.roomId,
+                                playerBlack = "",
+                                playerWhite = "",
+                                board = board,
+                                nextPlayer = nextPlayer,
+                                moveNumber = state.board.count { it != 0 }.toInt(),
+                                lastMove = null,
+                                rules = GameRules(variant = GameVariant.FREESTYLE),
+                                myColor = myColor,
+                                opponentId = state.opponentId,
+                                opponentElo = 0,
+                                opponentRankName = "",
+                                opponentCountry = null,
+                                moveNumbers = newMoveNumbers
+                            )
+                            Log.d(TAG, "Reconnected to game: ${state.roomId}")
+                        }
+                        is GameStateWrapper.GameOverState -> {
+                            val boardSize = kotlin.math.sqrt(state.finalBoard.size.toDouble()).toInt()
+                            val board = Board.fromFlatList(state.finalBoard, boardSize)
+
+                            val myColor = _currentGame.value?.myColor ?: Stone.BLACK
+                            val myElo = if (myColor == Stone.BLACK) state.newEloBlack else state.newEloWhite
+                            val opponentElo = if (myColor == Stone.BLACK) state.newEloWhite else state.newEloBlack
+
+                            _currentGame.value = _currentGame.value?.copy(
+                                board = board,
+                                outcome = when (state.winner.lowercase()) {
+                                    "black" -> if (myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
+                                    "white" -> if (myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
+                                    else -> GameOutcome.DRAW
+                                },
+                                finalEloChanges = Pair(state.newEloBlack, state.newEloWhite)
+                            )
+
+                            _gameStatus.value = GameStatus.GAME_OVER
+                            Log.d(TAG, "Reconnected: game over, winner=${state.winner}")
                         }
                     }
-                    
-                    _currentGame.value = _currentGame.value?.copy(
-                        board = board,
-                        nextPlayer = nextPlayer,
-                        moveNumber = state.moveNumber,
-                        lastMove = newLastMove,
-                        moveNumbers = newMoveNumbers,
-                        lastMovesHistory = emptyList()
-                    )
-                    Log.d(TAG, "Reconnected: game state updated with ${newMoveNumbers.size} moves")
                 }
             }
             .launchIn(scope)

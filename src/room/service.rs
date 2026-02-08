@@ -668,23 +668,25 @@ impl RoomService {
         }
     }
 
-    /// Handle get full game state request (for reconnect).
+    /// Handle get full game state request (for reconnect/resume).
     async fn handle_get_full_state(&self, player_id: &str) -> ServerMessage {
         let state = self.state.read().await;
 
-        // Determine player's color
-        let (your_color, opponent_id, opponent_color) =
+        // Determine player's color and ELO
+        let (your_color, your_elo, opponent_id, opponent_elo) =
             if Some(&player_id.to_string()) == state.black_player.as_ref() {
                 (
                     "black".to_string(),
+                    state.black_elo,
                     state.white_player.clone().unwrap_or_default(),
-                    "white".to_string(),
+                    state.white_elo,
                 )
             } else if Some(&player_id.to_string()) == state.white_player.as_ref() {
                 (
                     "white".to_string(),
+                    state.white_elo,
                     state.black_player.clone().unwrap_or_default(),
-                    "black".to_string(),
+                    state.black_elo,
                 )
             } else {
                 // Player not found in this room
@@ -698,26 +700,32 @@ impl RoomService {
         // Check if game is over
         if state.game_over {
             let winner_str = state.winner.clone().unwrap_or_else(|| "draw".to_string());
+            // 只返回玩家自己的 ELO
             return ServerMessage::GameOver {
                 room_id: state.id.clone(),
                 winner: winner_str,
                 reason: "game_ended".to_string(),
                 final_board: state.board.clone(),
                 ad_bonus_available: false, // Not applicable in resume context
-                new_elo_black: 0,
-                new_elo_white: 0,
+                new_elo_black: if your_color == "black" { your_elo } else { 0 },
+                new_elo_white: if your_color == "white" { your_elo } else { 0 },
             };
         }
 
         let next_turn = if state.next_player == 1 { "black" } else { "white" };
 
         // Return game_start format for seamless resume
+        let your_color_cloned = your_color.clone();
         ServerMessage::GameStart {
             room_id: state.id.clone(),
             board: state.board.clone(),
             your_color,
             opponent_id,
-            opponent_color,
+            opponent_color: if your_color_cloned == "black" {
+                "white".to_string()
+            } else {
+                "black".to_string()
+            },
             next_turn: next_turn.to_string(),
         }
     }
@@ -1250,29 +1258,36 @@ impl RoomService {
                 .await;
         });
 
-        // 广播游戏结束消息 (使用新协议)
+        // 准备游戏结束消息的公共字段
         let winner_str = if winner.is_empty() { "draw".to_string() } else { winner.clone() };
+        let ad_bonus_available = !winner.is_empty();
 
-        // Calculate ad bonus availability (both players can claim initially)
-        // This is checked at the Redis level when they actually request it
-        let ad_bonus_available = !winner.is_empty(); // Only available for non-draw games
-
-        let game_over_msg = ServerMessage::GameOver {
-            room_id: room_id.clone(),
-            winner: winner_str.clone(),
-            reason: reason.clone(),
-            final_board: self.state.read().await.board.clone(),
-            ad_bonus_available,
-            new_elo_black: new_black_elo as i32,
-            new_elo_white: new_white_elo as i32,
-        };
-
-        // Send to both players
+        // 分别向黑白双方发送游戏结束消息（只包含各自的 ELO）
+        // 黑方消息
         if let Some(black_tx) = &*self.black_tx.read().await {
-            let _ = black_tx.send(game_over_msg.clone());
+            let black_msg = ServerMessage::GameOver {
+                room_id: room_id.clone(),
+                winner: winner_str.clone(),
+                reason: reason.clone(),
+                final_board: self.state.read().await.board.clone(),
+                ad_bonus_available,
+                new_elo_black: new_black_elo as i32,
+                new_elo_white: 0, // 不向黑方发送白方 ELO
+            };
+            let _ = black_tx.send(black_msg);
         }
+        // 白方消息
         if let Some(white_tx) = &*self.white_tx.read().await {
-            let _ = white_tx.send(game_over_msg.clone());
+            let white_msg = ServerMessage::GameOver {
+                room_id: room_id.clone(),
+                winner: winner_str.clone(),
+                reason: reason.clone(),
+                final_board: self.state.read().await.board.clone(),
+                ad_bonus_available,
+                new_elo_black: 0, // 不向白方发送黑方 ELO
+                new_elo_white: new_white_elo as i32,
+            };
+            let _ = white_tx.send(white_msg);
         }
 
         self.broadcast_spectator_game_over(

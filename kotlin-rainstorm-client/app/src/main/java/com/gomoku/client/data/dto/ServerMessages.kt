@@ -219,9 +219,35 @@ data class ListPendingGamesResponse(
 @SerialName("reconnect_response")
 data class ReconnectResponse(
     @SerialName("game_id") val gameId: String,
-    @SerialName("game_state") val gameState: GameStateMessage?
+    @SerialName("game_state") val gameState: GameStateWrapper?
 ) : ServerMessage() {
     override val type: String = "reconnect_response"
+}
+
+@Serializable
+sealed class GameStateWrapper {
+    @Serializable
+    @SerialName("game_start")
+    data class GameStartState(
+        @SerialName("room_id") val roomId: String,
+        val board: List<Int>,
+        @SerialName("your_color") val yourColor: String,
+        @SerialName("opponent_id") val opponentId: String,
+        @SerialName("opponent_color") val opponentColor: String,
+        @SerialName("next_turn") val nextTurn: String
+    ) : GameStateWrapper()
+
+    @Serializable
+    @SerialName("game_over")
+    data class GameOverState(
+        @SerialName("room_id") val roomId: String,
+        val winner: String,
+        val reason: String,
+        @SerialName("final_board") val finalBoard: List<Int>,
+        @SerialName("ad_bonus_available") val adBonusAvailable: Boolean,
+        @SerialName("new_elo_black") val newEloBlack: Int,
+        @SerialName("new_elo_white") val newEloWhite: Int
+    ) : GameStateWrapper()
 }
 
 @Serializable

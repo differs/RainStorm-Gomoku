@@ -217,6 +217,9 @@ async fn handle_client_message(
 
             let elo = state.db.get_elo(&pid).await;
 
+            let (nickname, nickname_enabled) =
+                state.db.get_nickname_status(&pid).await.unwrap_or((None, false));
+
             state.insert_player_hot(
                 pid.clone(),
                 PlayerHotData {
@@ -339,6 +342,8 @@ async fn handle_client_message(
                 server_public_key: state.crypto.get_public_key_hex(),
                 your_id: pid,
                 your_elo: elo,
+                your_nickname: nickname,
+                nickname_enabled,
             }))
         },
 
@@ -1029,6 +1034,277 @@ async fn handle_client_message(
                 elo_change: adjusted_change,
                 outcome: result_type.to_string(),
             }))
+        },
+
+        ClientMessage::ListPendingGames => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            let mut pending_games = Vec::new();
+
+            for entry in state.rooms.iter() {
+                let room_id = entry.key();
+                let room_handle = entry.value().clone();
+
+                let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+                let _ = room_handle.send(RoomCommand::GetFullState {
+                    player_id: pid.clone(),
+                    respond_to: respond_tx,
+                });
+
+                match respond_rx.await {
+                    Ok(ServerMessage::GameStart {
+                        room_id: game_room_id,
+                        board,
+                        your_color,
+                        opponent_id,
+                        opponent_color: _,
+                        next_turn: _,
+                    }) => {
+                        let opponent_elo = state.db.get_elo(&opponent_id).await;
+                        let rank = EloCalculator::get_rank(opponent_elo);
+
+                        let player_is_black = your_color == "black";
+
+                        pending_games.push(rainstorm::PendingGameInfo {
+                            game_id: game_room_id,
+                            player_black: if player_is_black {
+                                pid.clone()
+                            } else {
+                                opponent_id.clone()
+                            },
+                            player_white: if player_is_black {
+                                opponent_id.clone()
+                            } else {
+                                pid.clone()
+                            },
+                            move_number: board.iter().filter(|&&c| c != 0).count() as i32,
+                            your_color,
+                            opponent_id,
+                            opponent_elo,
+                            opponent_rank_name: rank.name.to_string(),
+                            opponent_disconnected: false,
+                            remaining_seconds: None,
+                        });
+                    },
+                    Ok(ServerMessage::GameOver { .. }) => {
+                        // Skip ended games
+                    },
+                    _ => {},
+                }
+            }
+
+            Ok(Some(ServerMessage::ListPendingGamesResponse { games: pending_games }))
+        },
+
+        ClientMessage::Reconnect { game_id } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            if let Some(room_handle) = state.rooms.get(&*game_id) {
+                let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
+                let _ = room_handle.send(RoomCommand::GetFullState {
+                    player_id: pid.clone(),
+                    respond_to: respond_tx,
+                });
+
+                match respond_rx.await {
+                    Ok(state_msg) => match state_msg {
+                        ServerMessage::GameStart {
+                            room_id,
+                            board,
+                            your_color,
+                            opponent_id,
+                            opponent_color,
+                            next_turn,
+                        } => {
+                            let game_state = Box::new(ServerMessage::GameStart {
+                                room_id,
+                                board,
+                                your_color,
+                                opponent_id,
+                                opponent_color,
+                                next_turn,
+                            });
+                            Ok(Some(ServerMessage::ReconnectResponse {
+                                game_id: game_id.clone(),
+                                game_state: Some(game_state),
+                            }))
+                        },
+                        ServerMessage::GameOver {
+                            room_id,
+                            winner,
+                            reason,
+                            final_board,
+                            ad_bonus_available,
+                            new_elo_black,
+                            new_elo_white,
+                        } => {
+                            // 返回个性化的 GameOver 消息（只包含玩家自己的 ELO）
+                            let game_over_msg = Box::new(ServerMessage::GameOver {
+                                room_id,
+                                winner,
+                                reason,
+                                final_board,
+                                ad_bonus_available,
+                                new_elo_black,
+                                new_elo_white,
+                            });
+                            Ok(Some(ServerMessage::ReconnectResponse {
+                                game_id: game_id.clone(),
+                                game_state: Some(game_over_msg),
+                            }))
+                        },
+                        _ => Ok(Some(ServerMessage::ReconnectResponse {
+                            game_id: game_id.clone(),
+                            game_state: None,
+                        })),
+                    },
+                    Err(_) => Ok(Some(ServerMessage::Error {
+                        code: 500,
+                        message: "Failed to get game state".to_string(),
+                        hint: None,
+                    })),
+                }
+            } else {
+                Ok(Some(ServerMessage::ReconnectResponse {
+                    game_id: game_id.clone(),
+                    game_state: None,
+                }))
+            }
+        },
+
+        ClientMessage::EnableNickname => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            match state.db.enable_nickname(pid).await {
+                Ok(true) => {
+                    info!("Player {} enabled nickname feature", pid);
+                    Ok(Some(ServerMessage::NicknameEnabled {
+                        success: true,
+                        message: "Nickname feature enabled! You can now set your nickname."
+                            .to_string(),
+                    }))
+                },
+                Ok(false) => {
+                    info!("Player {} nickname already enabled", pid);
+                    Ok(Some(ServerMessage::NicknameEnabled {
+                        success: true,
+                        message: "Nickname feature was already enabled.".to_string(),
+                    }))
+                },
+                Err(e) => {
+                    error!("Failed to enable nickname for player {}: {}", pid, e);
+                    Ok(Some(ServerMessage::NicknameEnabled {
+                        success: false,
+                        message: format!("Failed to enable nickname: {}", e),
+                    }))
+                },
+            }
+        },
+
+        ClientMessage::SetNickname { nickname, signature } => {
+            let pid = player_id.as_ref().ok_or("Not authenticated")?;
+
+            // Verify nickname_set is true first
+            let (_, nickname_set) = match state.db.get_nickname_status(pid).await {
+                Ok(status) => status,
+                Err(e) => {
+                    return Ok(Some(ServerMessage::NicknameSet {
+                        success: false,
+                        nickname: None,
+                        message: format!("Database error: {}", e),
+                    }));
+                },
+            };
+
+            if !nickname_set {
+                return Ok(Some(ServerMessage::NicknameSet {
+                    success: false,
+                    nickname: None,
+                    message: "Nickname feature not enabled. Watch an ad first.".to_string(),
+                }));
+            }
+
+            // Get player's public key for signature verification
+            let player_info = state.get_player_hot(pid).ok_or("Player not found")?;
+            let public_key_hex = &player_info.public_key;
+
+            // Verify signature: signature should be sign("nickname:{nickname}")
+            let message_to_verify = format!("nickname:{}", nickname);
+            if !state.crypto.verify_signature(
+                message_to_verify.as_bytes(),
+                &signature,
+                public_key_hex,
+            ) {
+                return Ok(Some(ServerMessage::NicknameSet {
+                    success: false,
+                    nickname: None,
+                    message: "Invalid signature for nickname.".to_string(),
+                }));
+            }
+
+            // Validate nickname
+            let nickname = nickname.trim();
+            if nickname.is_empty() {
+                return Ok(Some(ServerMessage::NicknameSet {
+                    success: false,
+                    nickname: None,
+                    message: "Nickname cannot be empty.".to_string(),
+                }));
+            }
+
+            if nickname.len() > 50 {
+                return Ok(Some(ServerMessage::NicknameSet {
+                    success: false,
+                    nickname: None,
+                    message: "Nickname must be 50 characters or less.".to_string(),
+                }));
+            }
+
+            // Check if nickname is available
+            match state.db.is_nickname_available(nickname).await {
+                Ok(false) => {
+                    return Ok(Some(ServerMessage::NicknameSet {
+                        success: false,
+                        nickname: None,
+                        message: "This nickname is already taken.".to_string(),
+                    }));
+                },
+                Ok(true) => {
+                    // Nickname is available, proceed to set it
+                },
+                Err(e) => {
+                    return Ok(Some(ServerMessage::NicknameSet {
+                        success: false,
+                        nickname: None,
+                        message: format!("Database error: {}", e),
+                    }));
+                },
+            }
+
+            match state.db.set_nickname(pid, nickname).await {
+                Ok(true) => {
+                    info!("Player {} set nickname to '{}'", pid, nickname);
+                    Ok(Some(ServerMessage::NicknameSet {
+                        success: true,
+                        nickname: Some(nickname.to_string()),
+                        message: "Nickname set successfully!".to_string(),
+                    }))
+                },
+                Ok(false) => Ok(Some(ServerMessage::NicknameSet {
+                    success: false,
+                    nickname: None,
+                    message: "Failed to set nickname. You may not have enabled nickname feature."
+                        .to_string(),
+                })),
+                Err(e) => {
+                    error!("Failed to set nickname for player {}: {}", pid, e);
+                    Ok(Some(ServerMessage::NicknameSet {
+                        success: false,
+                        nickname: None,
+                        message: format!("Database error: {}", e),
+                    }))
+                },
+            }
         },
     }
 }

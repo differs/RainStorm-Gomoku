@@ -33,7 +33,9 @@ pub use self::geo::get_country_from_ip;
 pub use self::matchmaking::{
     MatchmakingCommand, MatchmakingConfig, MatchmakingEvent, MatchmakingHandle, MatchmakingService,
 };
-pub use self::messages::{ClientMessage, GameHistoryEntry, LeaderboardEntry, ServerMessage};
+pub use self::messages::{
+    ClientMessage, GameHistoryEntry, LeaderboardEntry, PendingGameInfo, ServerMessage,
+};
 pub use self::redis::{RedisConfig, RedisService};
 pub use self::room::{RoomCommand, RoomConfig, RoomHandle, RoomRegistry, RoomService, RoomState};
 pub use self::room_manager::{RoomManagerHandle, RoomManagerService};

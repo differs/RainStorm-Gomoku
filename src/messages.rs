@@ -102,6 +102,26 @@ pub enum ClientMessage {
     /// Resume game after reconnect - get current game state
     #[serde(rename = "resume_game")]
     ResumeGame,
+    /// List pending games that the player can reconnect to
+    #[serde(rename = "list_pending_games")]
+    ListPendingGames,
+    /// Reconnect to a specific game by game ID
+    #[serde(rename = "reconnect")]
+    Reconnect {
+        /// Game ID to reconnect to
+        game_id: String,
+    },
+    /// Enable nickname feature (called after watching ad)
+    #[serde(rename = "enable_nickname")]
+    EnableNickname,
+    /// Set a custom nickname (requires nickname_enabled = true)
+    #[serde(rename = "set_nickname")]
+    SetNickname {
+        /// The nickname to set (max 50 characters)
+        nickname: String,
+        /// Signature proving the player owns this nickname
+        signature: String,
+    },
 }
 
 /// Messages sent from server to client
@@ -117,6 +137,10 @@ pub enum ServerMessage {
         your_id: String,
         /// Player's current ELO
         your_elo: i32,
+        /// Player's nickname (None if not set)
+        your_nickname: Option<String>,
+        /// Whether player has enabled nickname feature (watched ad)
+        nickname_enabled: bool,
     },
     /// Error response
     #[serde(rename = "error")]
@@ -407,6 +431,38 @@ pub enum ServerMessage {
         /// Game outcome ("win", "loss", "draw")
         outcome: String,
     },
+    /// Response containing list of pending games for reconnection
+    #[serde(rename = "list_pending_games_response")]
+    ListPendingGamesResponse {
+        /// List of pending games
+        games: Vec<PendingGameInfo>,
+    },
+    /// Response to reconnect request
+    #[serde(rename = "reconnect_response")]
+    ReconnectResponse {
+        /// Game ID
+        game_id: String,
+        /// Current game state (None if game not found or already ended)
+        game_state: Option<Box<ServerMessage>>,
+    },
+    /// Response to enable nickname request
+    #[serde(rename = "nickname_enabled")]
+    NicknameEnabled {
+        /// Whether the operation was successful
+        success: bool,
+        /// Message describing the result
+        message: String,
+    },
+    /// Response to set nickname request
+    #[serde(rename = "nickname_set")]
+    NicknameSet {
+        /// Whether the operation was successful
+        success: bool,
+        /// The nickname that was set (None if failed)
+        nickname: Option<String>,
+        /// Message describing the result
+        message: String,
+    },
 }
 
 /// Entry in the leaderboard response
@@ -447,4 +503,29 @@ pub struct GameHistoryEntry {
     pub move_count: i32,
     /// When the game was played
     pub created_at: String,
+}
+
+/// Information about a pending game for reconnection
+#[derive(Serialize, Deserialize, Debug, Clone)]
+pub struct PendingGameInfo {
+    /// Game ID
+    pub game_id: String,
+    /// Player ID of black pieces
+    pub player_black: String,
+    /// Player ID of white pieces
+    pub player_white: String,
+    /// Current move number
+    pub move_number: i32,
+    /// Current player's color ("black" or "white")
+    pub your_color: String,
+    /// Opponent's player ID
+    pub opponent_id: String,
+    /// Opponent's ELO rating
+    pub opponent_elo: i32,
+    /// Opponent's rank name
+    pub opponent_rank_name: String,
+    /// Whether opponent is disconnected
+    pub opponent_disconnected: bool,
+    /// Remaining seconds before timeout (None if not applicable)
+    pub remaining_seconds: Option<i32>,
 }
