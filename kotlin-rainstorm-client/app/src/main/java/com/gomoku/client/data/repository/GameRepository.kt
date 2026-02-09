@@ -84,34 +84,34 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .onEach { message ->
                 Log.d(TAG, "<<< [WS] ALL SERVER MESSAGES: type=${message.type}")
-                if (message.type == "handshake_ok") {
-                    Log.d(TAG, "    This is a handshake_ok message!")
-                }
             }
             .launchIn(scope)
 
-        // Handle error messages - reset handshake state
+        // Handle error messages - trigger reconnection if needed
         webSocketClient.serverMessages
             .filterIsInstance<ErrorMessage>()
             .onEach { error ->
                 Log.w(TAG, "Error message received: code=${error.code}, message=${error.message}")
                 
-                // Reset handshake state on errors that indicate authentication issues
-                when {
+                // Check if error requires reconnection
+                val needsReconnect = when {
                     error.message.contains("player", ignoreCase = true) ||
                     error.message.contains("Player", ignoreCase = true) ||
                     error.message.contains("handshake", ignoreCase = true) ||
                     error.message.contains("auth", ignoreCase = true) ||
-                    error.code == 500 -> {
-                        Log.w(TAG, "Resetting handshake state due to error: ${error.message}")
-                        _matchmakingState.value = _matchmakingState.value.copy(
-                            isHandshakeComplete = false,
-                            status = MatchmakingStatus.IDLE,
-                            errorMessage = error.message
-                        )
-                        // Disconnect to trigger re-handshake
-                        webSocketClient.disconnect()
-                    }
+                    error.code == 403 ||  // Room full, etc.
+                    error.code == 500 -> true
+                    else -> false
+                }
+                
+                if (needsReconnect) {
+                    Log.w(TAG, "Error requires reconnection: ${error.message}")
+                    _matchmakingState.value = _matchmakingState.value.copy(
+                        status = MatchmakingStatus.IDLE,
+                        errorMessage = error.message
+                    )
+                    // Disconnect to trigger re-handshake
+                    webSocketClient.disconnect()
                 }
             }
             .launchIn(scope)
@@ -119,7 +119,7 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<HandshakeOk>()
             .onEach { response ->
-                Log.d(TAG, "=== [REPO] Received HandshakeOk from server ===")
+                Log.d(TAG, "=== [REPO] Received HandshakeOk ===")
                 Log.d(TAG, "  yourId: ${response.yourId.take(16)}...")
                 Log.d(TAG, "  yourElo: ${response.yourElo}")
                 playerId = response.yourId
@@ -130,16 +130,11 @@ class GameRepository @Inject constructor(
                     elo = response.yourElo
                 )
                 _userNickname.value = response.yourNickname ?: ""
-                _matchmakingState.value = _matchmakingState.value.copy(isHandshakeComplete = true)
-                Log.d(TAG, "  Handshake complete, isHandshakeComplete=true")
-                Log.d(TAG, "  _player.value set, about to emit to flow...")
+                Log.d(TAG, "  Handshake complete!")
+                
                 val emitted = _handshakeOk.tryEmit(response)
-                Log.d(TAG, "=== [REPO] HandshakeOk tryEmit result: $emitted ===")
-                if (emitted) {
-                    Log.d(TAG, "  Flow subscribers should now receive this event")
-                } else {
-                    Log.e(TAG, "  FAILED to emit to flow! This might explain the timeout!")
-                }
+                Log.d(TAG, "  HandshakeOk emit result: $emitted")
+                
                 // Request player stats after handshake
                 requestPlayerStats()
             }
@@ -800,11 +795,10 @@ class GameRepository @Inject constructor(
             .onEach { state ->
                 _connectionState.value = state
                 
-                // Reset handshake state when disconnected
+                // Reset matchmaking state when disconnected
                 if (state.status == ConnectionStatus.DISCONNECTED) {
-                    Log.d(TAG, "Connection disconnected, resetting isHandshakeComplete=false")
+                    Log.d(TAG, "Connection disconnected, resetting matchmaking state")
                     _matchmakingState.value = _matchmakingState.value.copy(
-                        isHandshakeComplete = false,
                         status = MatchmakingStatus.IDLE
                     )
                 }
@@ -834,22 +828,20 @@ class GameRepository @Inject constructor(
     }
 
     fun quickMatch(variant: GameVariant) {
-        val currentState = _matchmakingState.value
+        val connectionStatus = webSocketClient.connectionState.value.status
+        Log.d(TAG, "quickMatch: connectionStatus=$connectionStatus")
         
-        Log.d(TAG, "quickMatch: isHandshakeComplete=${currentState.isHandshakeComplete}")
-        
-        // Check if handshake is complete before sending match request
-        if (!currentState.isHandshakeComplete) {
-            Log.w(TAG, "quickMatch: handshake not complete, waiting for connection...")
-            
-            _matchmakingState.value = currentState.copy(
+        // Check if we can send the match request
+        if (connectionStatus != ConnectionStatus.READY) {
+            Log.w(TAG, "quickMatch: not ready (status=$connectionStatus), waiting for connection...")
+            _matchmakingState.value = _matchmakingState.value.copy(
                 status = MatchmakingStatus.IDLE,
                 errorMessage = "Connecting... please wait"
             )
             return
         }
         
-        // Handshake complete, proceed with matching
+        // Connection is ready, send match request
         webSocketClient.sendMessage(ClientMessage.QuickMatch(variant = variant.toServerString()))
         _gameStatus.value = GameStatus.MATCHMAKING
         _matchmakingState.value = _matchmakingState.value.copy(status = MatchmakingStatus.SEARCHING)
