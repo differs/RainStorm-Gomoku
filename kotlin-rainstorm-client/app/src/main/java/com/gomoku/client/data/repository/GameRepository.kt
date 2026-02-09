@@ -90,6 +90,32 @@ class GameRepository @Inject constructor(
             }
             .launchIn(scope)
 
+        // Handle error messages - reset handshake state
+        webSocketClient.serverMessages
+            .filterIsInstance<ErrorMessage>()
+            .onEach { error ->
+                Log.w(TAG, "Error message received: code=${error.code}, message=${error.message}")
+                
+                // Reset handshake state on errors that indicate authentication issues
+                when {
+                    error.message.contains("player", ignoreCase = true) ||
+                    error.message.contains("Player", ignoreCase = true) ||
+                    error.message.contains("handshake", ignoreCase = true) ||
+                    error.message.contains("auth", ignoreCase = true) ||
+                    error.code == 500 -> {
+                        Log.w(TAG, "Resetting handshake state due to error: ${error.message}")
+                        _matchmakingState.value = _matchmakingState.value.copy(
+                            isHandshakeComplete = false,
+                            status = MatchmakingStatus.IDLE,
+                            errorMessage = error.message
+                        )
+                        // Disconnect to trigger re-handshake
+                        webSocketClient.disconnect()
+                    }
+                }
+            }
+            .launchIn(scope)
+
         webSocketClient.serverMessages
             .filterIsInstance<HandshakeOk>()
             .onEach { response ->
