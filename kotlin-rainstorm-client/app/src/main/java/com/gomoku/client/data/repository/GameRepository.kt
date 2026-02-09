@@ -686,23 +686,30 @@ class GameRepository @Inject constructor(
                                 }
                                 Log.d(TAG, "  moveNumbers count: ${newMoveNumbers.size}")
 
-                                _currentGame.value = GameRoom(
-                                    id = state.roomId,
-                                    playerBlack = "",
-                                    playerWhite = "",
-                                    board = board,
-                                    nextPlayer = nextPlayer,
-                                    moveNumber = state.board.count { it != 0 }.toInt(),
-                                    lastMove = null,
-                                    rules = GameRules(variant = GameVariant.FREESTYLE),
-                                    myColor = myColor,
-                                    opponentId = state.opponentId,
-                                    opponentElo = 0,
-                                    opponentRankName = "",
-                                    opponentCountry = null,
-                                    moveNumbers = newMoveNumbers
-                                )
-                                Log.d(TAG, "=== [Reconnect] SUCCESS: Game restored ${state.roomId}")
+                                 _currentGame.value = GameRoom(
+                                     id = state.roomId,
+                                     playerBlack = "",
+                                     playerWhite = "",
+                                     board = board,
+                                     nextPlayer = nextPlayer,
+                                     moveNumber = state.board.count { it != 0 }.toInt(),
+                                     lastMove = null,
+                                     rules = GameRules(variant = GameVariant.FREESTYLE),
+                                     myColor = myColor,
+                                     opponentId = state.opponentId,
+                                     opponentElo = 0,
+                                     opponentRankName = "",
+                                     opponentCountry = null,
+                                     moveNumbers = newMoveNumbers
+                                 )
+                                 Log.d(TAG, "=== [Reconnect] SUCCESS: Game restored ${state.roomId}")
+                                 
+                                 // Set game status and matchmaking state for navigation
+                                 _gameStatus.value = GameStatus.IN_PROGRESS
+                                 _matchmakingState.value = _matchmakingState.value.copy(
+                                     status = MatchmakingStatus.FOUND
+                                 )
+                                 Log.d(TAG, "[Reconnect] Set status to FOUND for navigation")
                             } catch (e: Exception) {
                                 Log.e(TAG, "[Reconnect] FAILED to parse game state: ${e.message}")
                                 Log.e(TAG, "[Reconnect] Stack trace: ", e)
