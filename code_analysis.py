@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
-Android 代码逻辑分析工具
-检测网络连接、容器状态、过度绘制等问题
+Android 代码逻辑综合分析工具
+检测网络连接、容器状态、过度绘制、生命周期等问题
 """
 
 import os
@@ -35,7 +35,7 @@ NETWORK_PATTERNS = {
         "pattern": r"\.connectTimeout\s*\(\s*0\s*\)",
         "risk": "高",
         "description": "连接超时设为 0 可能导致无限等待",
-        "example": "应设置合理的超时时间，如 30 秒",
+        "example": "应设置合理的超时时间，如 10-30 秒",
     },
     "okhttp_without_read_timeout": {
         "pattern": r"\.readTimeout\s*\(\s*0\s*\)",
@@ -44,7 +44,7 @@ NETWORK_PATTERNS = {
         "example": "应设置合理的超时时间，如 30 秒",
     },
     "network_on_main_thread": {
-        "pattern": r"runBlocking\s*\{.*(?:httpClient|Retrofit|socket)",
+        "pattern": r"runBlocking\s*\{[^}]*(?:httpClient|Retrofit|socket)",
         "risk": "高",
         "description": "主线程中进行网络操作会导致 ANR",
         "example": "应使用 withContext(Dispatchers.IO) 或协程",
@@ -54,6 +54,7 @@ NETWORK_PATTERNS = {
         "risk": "中",
         "description": "无限循环可能造成资源耗尽",
         "example": "应添加最大重试次数限制",
+        "false_positive_keywords": ["break", "delay", "delayMillis"],
     },
     "missing_connection_error_handling": {
         "pattern": r"try\s*\{[^}]*(?:send|receive|connect|request)[^}]*\}\s*catch\s*\{[^}]*(?:Exception|Throwable)",
@@ -66,6 +67,12 @@ NETWORK_PATTERNS = {
         "risk": "低",
         "description": "launch 可能传播异常导致整个协程作用域失败",
         "example": "重要操作应使用 supervisorScope 或 try-catch",
+    },
+    "web_socket_not_closed": {
+        "pattern": r"okHttpClient\.newWebSocket",
+        "risk": "中",
+        "description": "WebSocket 应确保在生命周期结束时关闭",
+        "example": "应在 ViewModel 或 Repository 的 clear 方法中调用 disconnect",
     },
 }
 
@@ -96,7 +103,7 @@ CONTAINER_PATTERNS = {
         "example": "应使用 remember { derivedStateOf { ... } }",
     },
     "key_not_provided_in_list": {
-        "pattern": r"LazyColumn|LazyRow|LazyVerticalGrid",
+        "pattern": r"(items|LazyListScope\.\w+)\s*\([^)]*\)",
         "risk": "中",
         "description": "LazyList 项目可能缺少 key 参数",
         "example": "应添加 key = item.id 以优化性能",
@@ -106,6 +113,7 @@ CONTAINER_PATTERNS = {
         "risk": "中",
         "description": "状态可能在重组时丢失",
         "example": "应使用 remember { mutableStateOf(...) }",
+        "false_positive_keywords": ["remember", "LaunchedEffect", "DisposableEffect"],
     },
     "side_effect_without_remember": {
         "pattern": r"LaunchedEffect\s*\([^)]*\)",
@@ -147,12 +155,6 @@ PERFORMANCE_PATTERNS = {
         "description": "图片可能未正确缩放导致内存浪费",
         "example": "应使用 ContentScale.Fit 或 Crop",
     },
-    "redundant_modifier_order": {
-        "pattern": r"\.(fillMaxWidth|fillMaxHeight|wrapContentSize|size)\s*\([^)]*\)\s*\.\1",
-        "risk": "低",
-        "description": "重复的修饰符可能导致不必要的计算",
-        "example": "应检查并移除冗余修饰符",
-    },
 }
 
 # 内存相关模式
@@ -168,6 +170,7 @@ MEMORY_PATTERNS = {
         "risk": "高",
         "description": "单例中持有 Context 可能导致内存泄漏",
         "example": "应使用 ApplicationContext 或弱引用",
+        "false_positive_keywords": ["@Singleton", "Hilt", "Module", "Provides"],
     },
     "non_disposable_resource": {
         "pattern": r"Closeable|AutoCloseable",
@@ -183,6 +186,68 @@ MEMORY_PATTERNS = {
     },
 }
 
+# 生命周期相关模式
+LIFECYCLE_PATTERNS = {
+    "viewmodel_scope_issue": {
+        "pattern": r"viewModelScope\s*\.\w+\s*\([^)]*\)",
+        "risk": "中",
+        "description": "viewModelScope 中的协程应在 ViewModel 清除时取消",
+        "example": "应确保协程完成或使用 job.cancel()",
+    },
+    "collect_as_state_with_lifecycle": {
+        "pattern": r"collectAsState\s*\(\s*\)",
+        "risk": "低",
+        "description": "collectAsState 默认在 STARTED 生命周期收集",
+        "example": "如需其他生命周期可使用 collectAsStateWithLifecycle",
+    },
+    " DisposableEffect_without_cleanup": {
+        "pattern": r"DisposableEffect\s*\([^)]*\)\s*\{[^}]*\}",
+        "risk": "中",
+        "description": "DisposableEffect 可能缺少清理逻辑",
+        "example": "应在 DisposableEffect 中注册 cleanup 逻辑",
+    },
+    "remember_updated_state_missing": {
+        "pattern": r"LaunchedEffect\s*\([^)]*\)\s*\{[^}]*(?:viewModel|repository|useCase)[^}]*\}",
+        "risk": "低",
+        "description": "LaunchedEffect 中使用外部参数可能需要 rememberUpdatedState",
+        "example": "参数变化时不重启协程时使用 rememberUpdatedState",
+    },
+    "back_press_handler_without_lifecycle": {
+        "pattern": r"BackHandler\s*\(",
+        "risk": "低",
+        "description": "BackHandler 应考虑生命周期",
+        "example": "Compose 1.6+ 自动处理，1.5 需手动管理",
+    },
+    "dialog_show_outside_composable": {
+        "pattern": r"AlertDialog\s*\.\s*show\s*\(",
+        "risk": "中",
+        "description": "Dialog 应在 Composable 中使用 show() 回调",
+        "example": "应使用 AlertDialog composable 或 rememberDialogState",
+    },
+    "mutable_state_shared_across_instances": {
+        "pattern": r"(private|public)\s+val\s+\w+State\s*=\s*mutableStateOf",
+        "risk": "中",
+        "description": "共享状态可能跨实例导致状态污染",
+        "example": "状态应在 Composable 或 ViewModel 中创建",
+    },
+}
+
+
+def is_false_positive(content: str, match_start: int, keywords: List[str]) -> bool:
+    """检查是否是误报"""
+    if not keywords:
+        return False
+
+    # 获取匹配位置前后的上下文
+    context_start = max(0, match_start - 100)
+    context_end = min(len(content), match_start + 200)
+    context = content[context_start:context_end]
+
+    for keyword in keywords:
+        if keyword in context:
+            return True
+    return False
+
 
 def analyze_file(file_path: Path) -> Dict:
     """分析单个 Kotlin 文件"""
@@ -195,6 +260,7 @@ def analyze_file(file_path: Path) -> Dict:
         "container_issues": [],
         "performance_issues": [],
         "memory_issues": [],
+        "lifecycle_issues": [],
     }
 
     # 检测网络问题
@@ -202,6 +268,14 @@ def analyze_file(file_path: Path) -> Dict:
         matches = re.finditer(config["pattern"], content, re.MULTILINE)
         for match in matches:
             line_no = content[: match.start()].count("\n") + 1
+
+            # 检查是否是误报
+            if "false_positive_keywords" in config:
+                if is_false_positive(
+                    content, match.start(), config["false_positive_keywords"]
+                ):
+                    continue
+
             results["network_issues"].append(
                 {
                     "issue": name,
@@ -209,7 +283,7 @@ def analyze_file(file_path: Path) -> Dict:
                     "risk": config["risk"],
                     "description": config["description"],
                     "example": config["example"],
-                    "code": match.group(0)[:50],
+                    "code": match.group(0)[:60],
                 }
             )
 
@@ -218,6 +292,13 @@ def analyze_file(file_path: Path) -> Dict:
         matches = re.finditer(config["pattern"], content, re.MULTILINE)
         for match in matches:
             line_no = content[: match.start()].count("\n") + 1
+
+            if "false_positive_keywords" in config:
+                if is_false_positive(
+                    content, match.start(), config["false_positive_keywords"]
+                ):
+                    continue
+
             results["container_issues"].append(
                 {
                     "issue": name,
@@ -225,7 +306,7 @@ def analyze_file(file_path: Path) -> Dict:
                     "risk": config["risk"],
                     "description": config["description"],
                     "example": config["example"],
-                    "code": match.group(0)[:50],
+                    "code": match.group(0)[:60],
                 }
             )
 
@@ -241,7 +322,7 @@ def analyze_file(file_path: Path) -> Dict:
                     "risk": config["risk"],
                     "description": config["description"],
                     "example": config["example"],
-                    "code": match.group(0)[:50],
+                    "code": match.group(0)[:60],
                 }
             )
 
@@ -250,6 +331,13 @@ def analyze_file(file_path: Path) -> Dict:
         matches = re.finditer(config["pattern"], content, re.MULTILINE)
         for match in matches:
             line_no = content[: match.start()].count("\n") + 1
+
+            if "false_positive_keywords" in config:
+                if is_false_positive(
+                    content, match.start(), config["false_positive_keywords"]
+                ):
+                    continue
+
             results["memory_issues"].append(
                 {
                     "issue": name,
@@ -257,7 +345,23 @@ def analyze_file(file_path: Path) -> Dict:
                     "risk": config["risk"],
                     "description": config["description"],
                     "example": config["example"],
-                    "code": match.group(0)[:50],
+                    "code": match.group(0)[:60],
+                }
+            )
+
+    # 检测生命周期问题
+    for name, config in LIFECYCLE_PATTERNS.items():
+        matches = re.finditer(config["pattern"], content, re.MULTILINE)
+        for match in matches:
+            line_no = content[: match.start()].count("\n") + 1
+            results["lifecycle_issues"].append(
+                {
+                    "issue": name,
+                    "line": line_no,
+                    "risk": config["risk"],
+                    "description": config["description"],
+                    "example": config["example"],
+                    "code": match.group(0)[:60],
                 }
             )
 
@@ -296,28 +400,106 @@ def print_issue_group(title: str, issues: List[Dict], color: str = "🔍"):
             "🔴" if issue["risk"] == "高" else "🟡" if issue["risk"] == "中" else "🟢"
         )
         print(f"\n{risk_emoji} [{issue['risk']}风险] {issue['issue']}")
-        print(f"   📍 第 {issue['line']} 行")
+        print(f"   📍 第 {issue['line']} 行 - {issue['file']}")
         print(f"   📝 {issue['description']}")
         print(f"   💻 {issue['code']}")
         print(f"   💡 {issue['example']}")
 
 
+def calculate_health_score(results: Dict) -> Tuple[float, str, List[str]]:
+    """计算代码健康度评分"""
+    score = 100.0
+    issues = []
+    suggestions = []
+
+    # 高风险问题扣分
+    high_risk = sum(1 for r in results["network"] if r["risk"] == "高")
+    high_risk += sum(1 for r in results["memory"] if r["risk"] == "高")
+
+    if high_risk > 0:
+        score -= high_risk * 15
+        issues.append(f"🔴 发现 {high_risk} 个高风险网络/内存问题")
+        suggestions.append("优先处理高风险问题：检查 Socket 关闭和 Context 生命周期")
+
+    # 中风险问题扣分
+    medium_risk = sum(1 for r in results["network"] if r["risk"] == "中")
+    medium_risk += sum(1 for r in results["container"] if r["risk"] == "中")
+    medium_risk += sum(1 for r in results["memory"] if r["risk"] == "中")
+    medium_risk += sum(1 for r in results["lifecycle"] if r["risk"] == "中")
+
+    if medium_risk > 0:
+        score -= medium_risk * 2
+        issues.append(f"🟡 发现 {medium_risk} 个中风险问题")
+
+    # 低风险问题扣分
+    low_risk = sum(1 for r in results["performance"] if r["risk"] == "低")
+    low_risk += sum(1 for r in results["lifecycle"] if r["risk"] == "低")
+
+    if low_risk > 0:
+        score -= low_risk * 0.5
+
+    # 好的实践加分
+    good_practices = []
+
+    # 检查是否有正确的超时设置
+    if any(
+        "Timeout(10" in r["code"] or "Timeout(30" in r["code"]
+        for r in results["network"]
+    ):
+        good_practices.append("✅ 网络超时设置合理")
+
+    # 检查是否使用协程
+    if any(
+        "viewModelScope" in r["file"] or "LaunchedEffect" in r["code"]
+        for r in results["lifecycle"]
+    ):
+        good_practices.append("✅ 正确使用协程处理异步操作")
+
+    # 检查是否有状态管理
+    if results["container"]:
+        good_practices.append("✅ 使用 Compose 状态管理")
+
+    # 计算最终分数
+    score = max(0, min(100, score))
+
+    # 评分等级
+    if score >= 90:
+        grade = "优秀"
+    elif score >= 75:
+        grade = "良好"
+    elif score >= 60:
+        grade = "一般"
+    elif score >= 40:
+        grade = "需改进"
+    else:
+        grade = "紧急"
+
+    return score, grade, issues + good_practices + suggestions
+
+
 def main():
     print("=" * 80)
-    print("🔬 Android 代码逻辑分析")
+    print("🔬 Android 代码逻辑综合分析")
     print("=" * 80)
     print()
     print("分析范围:")
-    print("  - 网络连接逻辑")
-    print("  - 容器状态变化")
-    print("  - 过度绘制")
-    print("  - 内存泄漏风险")
+    print("  - 🌐 网络连接逻辑")
+    print("  - 📦 容器状态变化")
+    print("  - ⚡ 过度绘制/性能")
+    print("  - 💾 内存泄漏风险")
+    print("  - 🔄 生命周期管理")
     print()
 
     kotlin_files = find_kotlin_files()
     print(f"扫描 {len(kotlin_files)} 个 Kotlin 文件...")
 
-    all_results = {"network": [], "container": [], "performance": [], "memory": []}
+    all_results = {
+        "network": [],
+        "container": [],
+        "performance": [],
+        "memory": [],
+        "lifecycle": [],
+    }
 
     for file_path in kotlin_files:
         result = analyze_file(file_path)
@@ -342,21 +524,42 @@ def main():
                 issue["file"] = result["file"]
                 all_results["memory"].append(issue)
 
+        if result["lifecycle_issues"]:
+            for issue in result["lifecycle_issues"]:
+                issue["file"] = result["file"]
+                all_results["lifecycle"].append(issue)
+
     # 打印各分类问题
     print_issue_group("网络连接问题", all_results["network"], "🌐")
     print_issue_group("容器状态问题", all_results["container"], "📦")
     print_issue_group("过度绘制/性能问题", all_results["performance"], "⚡")
     print_issue_group("内存泄漏风险", all_results["memory"], "💾")
+    print_issue_group("生命周期管理问题", all_results["lifecycle"], "🔄")
+
+    # 计算健康度评分
+    score, grade, feedback = calculate_health_score(all_results)
+
+    print("\n" + "=" * 80)
+    print("📊 综合健康度评估")
+    print("=" * 80)
+    print()
+    print(f"   分数: {score:.1f} / 100")
+    print(f"   等级: {grade}")
+    print()
+    print("反馈:")
+    for item in feedback:
+        print(f"   {item}")
 
     # 汇总
     print("\n" + "=" * 80)
-    print("📊 问题汇总")
+    print("📋 问题汇总")
     print("=" * 80)
     print()
     print(f"🌐 网络连接问题: {len(all_results['network'])}")
     print(f"📦 容器状态问题: {len(all_results['container'])}")
     print(f"⚡ 过度绘制问题: {len(all_results['performance'])}")
     print(f"💾 内存泄漏风险: {len(all_results['memory'])}")
+    print(f"🔄 生命周期问题: {len(all_results['lifecycle'])}")
     print(f"\n总计: {sum(len(v) for v in all_results.values())} 个问题")
 
     # 按风险统计
@@ -393,6 +596,11 @@ def main():
    - 使用 Android Profiler 监控内存
    - 触发 GC 后检查内存是否释放
    - 在 MAT 中分析 hprof 文件
+
+5. 生命周期验证:
+   - 使用 DisposableEffect 注册生命周期回调
+   - 使用 collectAsStateWithLifecycle 确保生命周期安全
+   - ViewModel 中使用 rememberSavedStateHandle 保存状态
 """)
 
 
