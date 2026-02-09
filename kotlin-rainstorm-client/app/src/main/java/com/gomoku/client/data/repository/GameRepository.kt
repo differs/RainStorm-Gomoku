@@ -987,25 +987,30 @@ class GameRepository @Inject constructor(
         // Atomically cancel existing timer and get reference
         val existingJob = timerJob.getAndSet(null)
         existingJob?.cancel()
+        Log.d(TAG, "startTurnTimer: cancelled existing job, isMyTurn=$isMyTurn")
 
         // Update values
         _turnTimeLimit.value = timeLimit
         _turnTimeRemaining.value = remainingTime
         _isMyTurnTimer.value = isMyTurn
-        Log.d(TAG, "startTurnTimer: remaining=${remainingTime}ms, limit=${timeLimit}s, isMyTurn=$isMyTurn")
+        Log.d(TAG, "startTurnTimer: set timeRemaining=$remainingTime, timeLimit=$timeLimit")
 
         // Start new timer only if there's time remaining and it's active
         if (remainingTime > 0L) {
             val newJob = scope.launch {
+                Log.d(TAG, "startTurnTimer: timer job started, scope.isActive=$isActive")
                 var remaining = remainingTime
                 val endTime = System.currentTimeMillis() + remaining
                 while (remaining > 0L && isActive) {
-                    delay(100L) // Update every 100ms for smooth countdown
+                    delay(100L)
                     remaining = (endTime - System.currentTimeMillis()).coerceAtLeast(0L)
                     _turnTimeRemaining.value = remaining
+                    Log.d(TAG, "startTurnTimer: updating timeRemaining=$remaining")
                 }
+                Log.d(TAG, "startTurnTimer: timer job finished, remaining=$remaining")
             }
             timerJob.set(newJob)
+            Log.d(TAG, "startTurnTimer: new job set")
         }
     }
 
