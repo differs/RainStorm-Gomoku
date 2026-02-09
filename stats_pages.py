@@ -214,49 +214,51 @@ def check_confirm_button_error(lines: List[str]) -> List[Dict]:
 
 
 def check_custom_color_class(lines: List[str]) -> List[Dict]:
-    """检测使用 Success/Error/Warning 自定义颜色类"""
+    """检测使用 Success/Error/Warning 自定义颜色类（排除从 theme 导入的）"""
     issues = []
 
-    for i, line in enumerate(lines):
-        # 检测 import（排除从 theme 导入的）
+    # 检查文件是否有从 theme 导入颜色
+    has_theme_import = False
+    for line in lines:
         if "import" in line and (
-            "Success" in line or " Error" in line or " Warning" in line
+            "theme" in line.lower()
+            or "Success" in line
+            or "Error" in line
+            or "Warning" in line
         ):
-            if "theme" not in line and "presentation.ui.theme" not in line:
-                issues.append(
-                    {
-                        "line": i + 1,
-                        "content": line.strip(),
-                        "fix_suggestion": "使用 MaterialTheme.colorScheme.primary/error/warning",
-                    }
-                )
+            if "presentation.ui.theme" in line:
+                has_theme_import = True
+                break
 
-        # 检测使用（排除从 theme 导入的）
-        if (
-            re.search(r"\b(Success|Error|Warning)\b", line)
-            and "MaterialTheme" not in line
-        ):
-            # 排除 theme 导入的
-            in_theme_import = False
-            for j in range(max(0, i - 20), i):
-                if "import" in lines[j] and (
-                    "theme" in lines[j]
-                    or "Success" in lines[j]
-                    or "Error" in lines[j]
-                    or "Warning" in lines[j]
-                ):
-                    in_theme_import = True
-                    break
+    if not has_theme_import:
+        for i, line in enumerate(lines):
+            # 检测 import（排除从 theme 导入的）
+            if "import" in line and (
+                "Success" in line or "Error" in line or "Warning" in line
+            ):
+                if "MaterialTheme" not in line and "theme" not in line.lower():
+                    issues.append(
+                        {
+                            "line": i + 1,
+                            "content": line.strip(),
+                            "fix_suggestion": "使用 MaterialTheme.colorScheme.primary/error/warning",
+                        }
+                    )
 
-            if not in_theme_import and "import" not in line:
-                issues.append(
-                    {
-                        "line": i + 1,
-                        "content": line.strip(),
-                        "context": get_line_content(lines, i, 1),
-                        "fix_suggestion": "替换为 MaterialTheme.colorScheme 中的对应颜色",
-                    }
-                )
+            # 检测使用
+            if (
+                re.search(r"\b(Success|Error|Warning)\b", line)
+                and "MaterialTheme" not in line
+            ):
+                if "import" not in line:
+                    issues.append(
+                        {
+                            "line": i + 1,
+                            "content": line.strip(),
+                            "context": get_line_content(lines, i, 1),
+                            "fix_suggestion": "替换为 MaterialTheme.colorScheme 中的对应颜色",
+                        }
+                    )
 
     return issues
 
