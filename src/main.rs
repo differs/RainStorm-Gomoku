@@ -943,13 +943,6 @@ async fn handle_client_message(
             }
 
             let player_is_winner = game_outcome.winner.as_ref().map(|w| w == pid).unwrap_or(false);
-            let multiplier = if game_outcome.outcome == "draw" {
-                1.0
-            } else if player_is_winner {
-                state.config.game.ad_bonus_winner_multiplier
-            } else {
-                state.config.game.ad_bonus_loser_multiplier
-            };
 
             let result_type = if game_outcome.outcome == "draw" {
                 "draw"
@@ -959,77 +952,44 @@ async fn handle_client_message(
                 "loss"
             };
 
+            // Get stored ELO change from game outcome (calculated at game end, not recalculated)
+            let stored_elo_change = if is_player_white {
+                game_outcome.elo_change_white
+            } else {
+                game_outcome.elo_change_black
+            };
+
+            // Calculate bonus and total change using stored ELO change
+            // Win: bonus = elo_change (100%), total = elo_change (game) + elo_change (bonus) = 200%
+            // Loss: bonus = abs(elo_change) * 50%, total = elo_change (game) + abs(elo_change)/2 (bonus) = 50%
+            // Draw: bonus = 0, total = 0
+            let (bonus, total_change) = if game_outcome.outcome == "draw" {
+                (0, 0)
+            } else if stored_elo_change > 0 {
+                // Player won: bonus = 100% of elo_change
+                // total = game_elo_change + bonus = stored_elo_change + stored_elo_change = 2 * stored_elo_change
+                let bonus = stored_elo_change;
+                let total_change = stored_elo_change + bonus;
+                (bonus, total_change)
+            } else {
+                // Player lost: bonus = 50% of |elo_change|
+                // total = game_elo_change + bonus = stored_elo_change + |stored_elo_change|/2 = 0.5 * stored_elo_change
+                let bonus = stored_elo_change.abs() / 2;
+                let total_change = stored_elo_change + bonus;
+                (bonus, total_change)
+            };
+
+            // Get current ELO from database for display
             let current_elo = if is_player_white {
                 state.db.get_elo(&game_outcome.player_white).await
             } else {
                 state.db.get_elo(&game_outcome.player_black).await
             };
-
-            let opponent_elo = if is_player_white {
-                state.db.get_elo(&game_outcome.player_black).await
-            } else {
-                state.db.get_elo(&game_outcome.player_white).await
-            };
-
-            // Step 1: Calculate BASE change (without ad bonus)
-            // calculate_new_ratings expects: (winner_elo, loser_elo, winner_score, loser_score)
-            let (base_winner_change, base_loser_change) = if player_is_winner {
-                // Player is winner: pass player as winner
-                EloCalculator::calculate_new_ratings(
-                    current_elo as f64,
-                    opponent_elo as f64,
-                    1.0,
-                    0.0,
-                )
-            } else if game_outcome.outcome == "draw" {
-                // Draw
-                EloCalculator::calculate_new_ratings(
-                    current_elo as f64,
-                    opponent_elo as f64,
-                    0.5,
-                    0.5,
-                )
-            } else {
-                // Player is loser: pass opponent as winner
-                EloCalculator::calculate_new_ratings(
-                    opponent_elo as f64,
-                    current_elo as f64,
-                    1.0,
-                    0.0,
-                )
-            };
-
-            // Step 2: Calculate base change for this player
-            let base_change = if player_is_winner {
-                base_winner_change
-            } else if game_outcome.outcome == "draw" {
-                0
-            } else {
-                base_loser_change // Player lost, use loser change (negative)
-            };
-
-            // Step 3: Calculate BONUS (additional ELO from ad, always positive for display)
-            // Win: bonus = base_change (extra, positive)
-            // Loss: bonus = |base_change| / 2 (half of absolute value, positive)
-            let bonus = if game_outcome.outcome == "draw" {
-                0
-            } else if player_is_winner {
-                // For winner: base_change is positive, bonus = base_change (doubling)
-                base_change
-            } else {
-                // For loser: use absolute value of half
-                base_change.abs() / 2
-            };
-
-            // Step 4: Calculate TOTAL change (base + bonus)
-            // Win: +12 + 12 = +24
-            // Loss: -12 + 6 = -18
-            let total_change = base_change + bonus;
             let elo_before = current_elo;
             let elo_after = current_elo + total_change;
 
-            info!("Ad bonus: player={}, game={}, multiplier={}, base_change={}, bonus={}, total_change={}, {} -> {}",
-                pid, game_id_str, multiplier, base_change, bonus, total_change, elo_before, elo_after);
+            info!("Ad bonus: player={}, game={}, stored_elo_change={}, bonus={}, total_change={}, {} -> {}",
+                pid, game_id_str, stored_elo_change, bonus, total_change, elo_before, elo_after);
 
             let _ = state
                 .db
@@ -1061,12 +1021,22 @@ async fn handle_client_message(
                 }
             }
 
-            info!("Ad bonus: player={}, game={}, multiplier={}", pid, game_id_str, multiplier);
+            info!("Ad bonus: player={}, game={}, stored_elo_change={}, bonus={}, total_change={}, {} -> {}",
+                pid, game_id_str, stored_elo_change, bonus, total_change, elo_before, elo_after);
+
+            // Calculate multiplier for display (1.0 for draw, 2.0 for win, 0.5 for loss)
+            let display_multiplier = if game_outcome.outcome == "draw" {
+                1.0
+            } else if stored_elo_change > 0 {
+                2.0
+            } else {
+                0.5
+            };
 
             Ok(Some(ServerMessage::AdBonusApplied {
                 game_id: game_id_str,
-                multiplier,
-                base_change,
+                multiplier: display_multiplier,
+                base_change: stored_elo_change,
                 bonus,
                 elo_before,
                 elo_after,
