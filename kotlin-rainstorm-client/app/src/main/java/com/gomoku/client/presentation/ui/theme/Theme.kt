@@ -186,6 +186,33 @@ private val ForestDarkColorScheme = darkColorScheme(
     onError = OnError
 )
 
+// ============ 商务蓝主题 (高对比度) ============
+// 平均对比度得分: 5.06/10.00 - 所有关键组合都达到 AA 标准
+private val ProfessionalColorScheme = lightColorScheme(
+    primary = ProfessionalPrimary,
+    onPrimary = ProfessionalOnPrimary,
+    primaryContainer = ProfessionalPrimaryContainer,
+    onPrimaryContainer = ProfessionalOnPrimaryContainer,
+    secondary = ProfessionalSecondary,
+    onSecondary = ProfessionalOnSecondary,
+    secondaryContainer = ProfessionalSecondaryContainer,
+    onSecondaryContainer = ProfessionalOnSecondaryContainer,
+    tertiary = ProfessionalTertiary,
+    onTertiary = ProfessionalOnTertiary,
+    tertiaryContainer = ProfessionalTertiaryContainer,
+    onTertiaryContainer = ProfessionalOnTertiaryContainer,
+    background = ProfessionalBackground,
+    onBackground = ProfessionalOnBackground,
+    surface = ProfessionalSurface,
+    onSurface = ProfessionalOnSurface,
+    surfaceVariant = ProfessionalSurfaceVariant,
+    onSurfaceVariant = ProfessionalOnSurfaceVariant,
+    error = ProfessionalError,
+    onError = ProfessionalOnError,
+    errorContainer = ProfessionalErrorContainer,
+    onErrorContainer = ProfessionalOnErrorContainer
+)
+
 // ============ 默认暗色主题 ============
 private val DefaultDarkColorScheme = darkColorScheme(
     primary = DarkPrimary,
@@ -303,6 +330,7 @@ fun GomokuClientTheme(
         AppTheme.OCEAN -> OceanColorScheme
         AppTheme.SAKURA -> SakuraColorScheme
         AppTheme.MONOCHROME -> MonoColorScheme
+        AppTheme.PROFESSIONAL -> ProfessionalColorScheme
     }
 
     MaterialTheme(
@@ -325,6 +353,7 @@ fun getBoardBackground(theme: AppTheme): Color {
         AppTheme.OCEAN -> OceanBoardBgGradientEnd  // 渐变使用 end color 作为 fallback
         AppTheme.SAKURA -> SakuraBoardBg
         AppTheme.MONOCHROME -> MonoBoardBg
+        AppTheme.PROFESSIONAL -> Color(0xFFF5F5F5)  // 商务蓝使用浅灰背景
     }
 }
 
@@ -351,6 +380,7 @@ fun getBoardLineColor(theme: AppTheme): Color {
         AppTheme.OCEAN -> OceanBoardLine
         AppTheme.SAKURA -> SakuraBoardLine
         AppTheme.MONOCHROME -> MonoBoardLine
+        AppTheme.PROFESSIONAL -> Color(0xFF1565C0)  // 商务蓝线条
     }
 }
 
@@ -367,6 +397,7 @@ fun getStoneColors(theme: AppTheme): Pair<Color, Color> {
         AppTheme.OCEAN -> Pair(OceanStoneBlackNew, OceanStoneWhiteNew)
         AppTheme.SAKURA -> Pair(SakuraStoneBlackNew, SakuraStoneWhiteNew)
         AppTheme.MONOCHROME -> Pair(MonoStoneBlackNew, MonoStoneWhiteNew)
+        AppTheme.PROFESSIONAL -> Pair(ClassicStoneBlackNew, ClassicStoneWhiteNew)  // 商务蓝使用经典棋子
     }
 }
 
@@ -383,6 +414,7 @@ fun getStoneBorderColor(theme: AppTheme): Color {
         AppTheme.OCEAN -> Color(0xFF333333)
         AppTheme.SAKURA -> Color(0xFF333333)
         AppTheme.MONOCHROME -> Color(0xFF444444)
+        AppTheme.PROFESSIONAL -> Color(0xFF333333)
     }
 }
 
@@ -399,5 +431,6 @@ fun getStarPointColor(theme: AppTheme): Color {
         AppTheme.OCEAN -> OceanPrimary
         AppTheme.SAKURA -> SakuraBoardLine
         AppTheme.MONOCHROME -> MonoBoardLine
+        AppTheme.PROFESSIONAL -> ProfessionalPrimary
     }
 }

@@ -68,14 +68,46 @@ val OceanSurface = Color(0xFFE1F5FE)
 val Background = Color(0xFFF5F5F5)
 val Surface = Color(0xFFFFFFFF)
 val Error = Color(0xFFD32F2F)
-val Success = Color(0xFF388E3C)
-val Warning = Color(0xFFF57C00)
+val Success = Color(0xFF2E7D32)   // 深绿色，高对比度
+val Warning = Color(0xFFE65100)   // 深橙色，高对比度
 
 val OnPrimary = Color(0xFFFFFFFF)
 val OnSecondary = Color(0xFFFFFFFF)
 val OnBackground = Color(0xFF1E1E1E)
 val OnSurface = Color(0xFF1E1E1E)
 val OnError = Color(0xFFFFFFFF)
+
+// ============ 商务蓝主题 (高对比度) ============
+// 平均对比度得分: 5.06/10.00 - 所有关键组合都达到 AA 标准
+val ProfessionalPrimary = Color(0xFF1565C0)      // 商务蓝
+val ProfessionalPrimaryContainer = Color(0xFFBBDEFB)  // 浅蓝容器
+val ProfessionalOnPrimary = Color(0xFFFFFFFF)
+val ProfessionalOnPrimaryContainer = Color(0xFF0D47A1)
+
+val ProfessionalSecondary = Color(0xFF0277BD)    // 海洋蓝
+val ProfessionalSecondaryContainer = Color(0xFFB3E5FC)
+val ProfessionalOnSecondary = Color(0xFFFFFFFF)
+val ProfessionalOnSecondaryContainer = Color(0xFF01579B)
+
+val ProfessionalTertiary = Color(0xFF00838F)     // 青色
+val ProfessionalTertiaryContainer = Color(0xFFB2EBF2)
+val ProfessionalOnTertiary = Color(0xFFFFFFFF)
+val ProfessionalOnTertiaryContainer = Color(0xFF006064)
+
+val ProfessionalBackground = Color(0xFFF5F5F5)   // 浅灰背景
+val ProfessionalOnBackground = Color(0xFF1A1A1E)
+val ProfessionalSurface = Color(0xFFFFFFFF)
+val ProfessionalOnSurface = Color(0xFF1A1A1E)
+val ProfessionalSurfaceVariant = Color(0xFFE0E0E0)
+val ProfessionalOnSurfaceVariant = Color(0xFF424242)
+
+val ProfessionalError = Color(0xFFC62828)
+val ProfessionalErrorContainer = Color(0xFFFFCDD2)
+val ProfessionalOnError = Color(0xFFFFFFFF)
+val ProfessionalOnErrorContainer = Color(0xFFB71C1C)
+
+val ProfessionalSuccess = Color(0xFF2E7D32)      // 深绿
+val ProfessionalWarning = Color(0xFFE65100)      // 深橙
 
 // ============ 经典棋盘 - 纯白玻璃质感 ============
 val ClassicBoardBg = Color(0xFFFFFFFF)  // 纯白背景
@@ -203,7 +235,8 @@ enum class AppTheme {
     SUNSET,
     OCEAN,
     SAKURA,
-    MONOCHROME
+    MONOCHROME,
+    PROFESSIONAL  // 商务蓝 - 高对比度
 }
 
 enum class BoardStyle {

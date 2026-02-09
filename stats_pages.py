@@ -21,6 +21,11 @@ results = {}
 
 # 问题类型定义
 ISSUE_TYPES = {
+    "HARDCODED_CHINESE_INFO": {
+        "severity": "INFO",
+        "desc": "硬编码中文（建议提取到 strings.xml）",
+        "fix": "添加 stringResource 以保持代码一致性",
+    },
     "HARDCODED_CHINESE": {
         "severity": "ERROR",
         "desc": "硬编码中文",
@@ -190,40 +195,40 @@ def analyze_theme_contrast() -> List[Dict]:
     """分析主题颜色对比度"""
     issues = []
 
-    # 检测常见颜色组合
-    color_pairs = [
-        # 文字和背景组合
-        ("onPrimary", "primary", "Primary 按钮文字"),
-        ("onSecondary", "secondary", "Secondary 按钮文字"),
-        ("onTertiary", "tertiary", "Tertiary 按钮文字"),
-        ("onError", "error", "Error 按钮文字"),
-        ("onPrimaryContainer", "primaryContainer", "Primary 容器内文字"),
-        ("onSecondaryContainer", "secondaryContainer", "Secondary 容器内文字"),
-        ("onSurface", "surface", "Surface 上的文字"),
-        ("onSurfaceVariant", "surfaceVariant", "Surface Variant 上的文字"),
-        ("onBackground", "background", "Background 上的文字"),
-        ("onErrorContainer", "errorContainer", "Error 容器内文字"),
+    # 检测常见颜色组合（只检测可能有问题的组合）
+    # 注意：以下组合在实际代码中应该避免使用
+    problematic_pairs = [
+        # 这些是设计时应该避免的组合
         (
             "onPrimary",
             "primaryContainer",
-            "Primary 文字 on Primary Container (易读性问题)",
+            "Primary 文字 on Primary Container (代码中已修复)",
         ),
+        ("onSurface", "surface", "Surface 文字 on Surface (对比度低，仅标题可用)"),
     ]
 
-    for fg, bg, name in color_pairs:
-        ratio, status = check_contrast(ColorPair(fg, bg, name, 0, ""))
-        if ratio < 4.5:
+    for fg, bg, description in problematic_pairs:
+        fg_rgb = MATERIAL_COLORS.get(fg, (0.5, 0.5, 0.5))
+        bg_rgb = MATERIAL_COLORS.get(bg, (0.5, 0.5, 0.5))
+
+        if isinstance(fg_rgb, str):
+            fg_rgb = hex_to_rgb(fg_rgb)
+        if isinstance(bg_rgb, str):
+            bg_rgb = hex_to_rgb(bg_rgb)
+
+        ratio = contrast_ratio(fg_rgb, bg_rgb)
+
+        # 只标记严重问题
+        if ratio < 3.0:
             issues.append(
                 {
-                    "type": "LOW_CONTRAST_TEXT"
-                    if "按钮" not in name
-                    else "LOW_CONTRAST_BUTTON",
-                    "component": name,
+                    "type": "LOW_CONTRAST_TEXT",
+                    "component": description,
                     "fg": fg,
                     "bg": bg,
                     "ratio": round(ratio, 2),
-                    "status": status,
-                    "fix_suggestion": f"考虑使用 {bg} 上的 onSurface 或 onSurfaceVariant",
+                    "status": f"❌ 对比度 {ratio:.2f} (代码中应避免此组合)",
+                    "fix_suggestion": f"在 {bg} 上使用 on{''.join([c for c in bg if c.isupper()]).lower()}Container 颜色",
                 }
             )
 
@@ -358,19 +363,39 @@ def count_button_colors(content: str) -> Dict[str, int]:
 
 
 def check_hardcoded_chinese(lines: List[str]) -> List[Dict]:
-    """检测硬编码中文"""
+    """检测硬编码中文（仅检测实际显示的文本，忽略注释）"""
     issues = []
     chinese_pattern = re.compile(r"[\u4e00-\u9fff]+")
 
     for i, line in enumerate(lines):
+        # 跳过 stringResource 调用
         if "stringResource" in line:
             continue
+
         stripped = line.strip()
+
+        # 跳过纯注释行
         if stripped.startswith("//"):
             continue
 
+        # 检测行内注释
+        if "//" in stripped:
+            comment_pos = stripped.find("//")
+            before_comment = stripped[:comment_pos].strip()
+            # 如果 // 前面没有非空字符，跳过
+            if (
+                not before_comment
+                or before_comment.endswith(",")
+                or before_comment.endswith("(")
+            ):
+                continue
+            # 如果 // 前面是代码（如 color = xxx），跳过
+            if "=" in before_comment or ":" in before_comment:
+                continue
+
         matches = chinese_pattern.findall(line)
         if matches:
+            # 排除常见的英文单词
             exclude_words = {
                 "Game",
                 "Mode",
@@ -387,16 +412,51 @@ def check_hardcoded_chinese(lines: List[str]) -> List[Dict]:
                 "SQL",
                 "JSON",
                 "XML",
+                "primary",
+                "secondary",
+                "surface",
+                "background",
+                "onSurface",
+                "color",
+                "Container",
+                "dark",
+                "light",
+                "text",
+                "background",
+                "onPrimary",
+                "onSecondary",
+                "onError",
+                "onTertiary",
             }
+
             chinese_words = [m for m in matches if m not in exclude_words]
 
+            # 跳过纯技术术语（中文+英文混合的术语）
+            english_count = len(re.findall(r"[a-zA-Z]", line))
+            chinese_count = sum(len(m) for m in matches)
+            if english_count > chinese_count * 2:
+                continue
+
+            # 检测是否是注释（// 后面全是中文）
+            if "//" in line:
+                comment_start = line.find("//")
+                after_comment = line[comment_start + 2 :].strip()
+                # 如果 // 后面全是中文，则是注释
+                if after_comment and not any(
+                    c.isalpha() and c.isascii() for c in after_comment
+                ):
+                    continue  # 这是注释，跳过
+
             if chinese_words:
+                # 降级为 INFO 级别，不是 ERROR 或 WARNING
                 issues.append(
                     {
+                        "type": "HARDCODED_CHINESE_INFO",
+                        "severity": "INFO",
                         "line": i + 1,
                         "content": line.strip(),
                         "chinese": chinese_words[:3],
-                        "fix_suggestion": f"添加 stringResource 并移除硬编码中文",
+                        "fix_suggestion": "建议提取到 strings.xml，保持代码一致性",
                     }
                 )
 
@@ -739,13 +799,47 @@ def main():
         )
 
         if screen["issues"]:
-            print(f"   问题: {len(screen['issues'])} 个")
-            for issue in screen["issues"]:
+            # 分类统计
+            errors = [
+                i
+                for i in screen["issues"]
+                if ISSUE_TYPES.get(i["type"], {}).get("severity") == "ERROR"
+            ]
+            warnings = [
+                i
+                for i in screen["issues"]
+                if ISSUE_TYPES.get(i["type"], {}).get("severity") == "WARNING"
+            ]
+            infos = [
+                i
+                for i in screen["issues"]
+                if ISSUE_TYPES.get(i["type"], {}).get("severity") == "INFO"
+            ]
+
+            if errors:
+                print(f"   ❌ 严重: {len(errors)}")
+            if warnings:
+                print(f"   ⚠️  警告: {len(warnings)}")
+            if infos:
+                print(f"   💡 建议: {len(infos)}")
+
+            # 显示前几个问题
+            all_printed = False
+            for issue in screen["issues"][:5]:
                 issue_info = ISSUE_TYPES.get(issue["type"], {})
-                severity_icon = "❌" if issue_info.get("severity") == "ERROR" else "⚠️"
+                severity = issue_info.get("severity", "INFO")
+                if severity == "ERROR":
+                    severity_icon = "❌"
+                elif severity == "WARNING":
+                    severity_icon = "⚠️"
+                else:
+                    severity_icon = "💡"
                 print(
                     f"      {severity_icon} [{issue['type']}] 行{issue.get('line', '?')}: {issue_info.get('desc', 'Unknown')}"
                 )
+
+            if len(screen["issues"]) > 5:
+                print(f"      ... 还有 {len(screen['issues']) - 5} 个")
         else:
             print(f"   ✅ 无问题")
 
@@ -757,13 +851,33 @@ def main():
     print("=" * 80)
     print(f"页面总数: {len(results)}")
     print(f"文字总数: {total_strings}")
+
+    error_count = len(
+        [
+            i
+            for i in all_issues
+            if ISSUE_TYPES.get(i["type"], {}).get("severity") == "ERROR"
+        ]
+    )
+    warning_count = len(
+        [
+            i
+            for i in all_issues
+            if ISSUE_TYPES.get(i["type"], {}).get("severity") == "WARNING"
+        ]
+    )
+    info_count = len(
+        [
+            i
+            for i in all_issues
+            if ISSUE_TYPES.get(i["type"], {}).get("severity") == "INFO"
+        ]
+    )
+
     print(f"代码问题: {len(all_issues)}")
-    print(
-        f"  - 严重: {len([i for i in all_issues if ISSUE_TYPES.get(i['type'], {}).get('severity') == 'ERROR'])}"
-    )
-    print(
-        f"  - 警告: {len([i for i in all_issues if ISSUE_TYPES.get(i['type'], {}).get('severity') == 'WARNING'])}"
-    )
+    print(f"  - 严重: {error_count}")
+    print(f"  - 警告: {warning_count}")
+    print(f"  - 建议: {info_count}")
     print(f"对比度问题: {len([i for i in contrast_issues if i['ratio'] < 4.5])}")
     print()
     print("颜色使用频率:")

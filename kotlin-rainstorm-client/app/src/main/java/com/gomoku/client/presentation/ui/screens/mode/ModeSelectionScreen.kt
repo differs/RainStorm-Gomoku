@@ -574,6 +574,7 @@ fun ThemeCard(
         AppTheme.OCEAN -> Color(0xFF006064)
         AppTheme.SAKURA -> Color(0xFFFF69B4)
         AppTheme.MONOCHROME -> Color(0xFF808080)
+        AppTheme.PROFESSIONAL -> ProfessionalPrimary
     }
     val secondaryColor = when (theme.appTheme) {
         AppTheme.CLASSIC -> ClassicSecondary
@@ -586,6 +587,7 @@ fun ThemeCard(
         AppTheme.OCEAN -> Color(0xFF00BCD4)
         AppTheme.SAKURA -> Color(0xFFFFB7C5)
         AppTheme.MONOCHROME -> Color(0xFFBDBDBD)
+        AppTheme.PROFESSIONAL -> ProfessionalSecondary
     }
 
     Card(
