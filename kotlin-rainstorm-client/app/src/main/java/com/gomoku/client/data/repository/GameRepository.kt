@@ -219,6 +219,7 @@ class GameRepository @Inject constructor(
                         nextPlayer = nextPlayer
                     )
                     Log.d(TAG, "GameStart updated existing game: boardSize=$boardSize, myColor=$myColor, nextPlayer=$nextPlayer")
+                    // NOTE: matchmakingState.status might already be FOUND from GameStartState
                 } else {
                     Log.w(TAG, "GameStart received but currentGame is null, creating new game from GameStart")
                     _currentGame.value = GameRoom(
@@ -239,10 +240,20 @@ class GameRepository @Inject constructor(
                         lastMovesHistory = emptyList(),
                         winningLine = null
                     )
+                    // Always set FOUND status when GameStart creates a new game
                     _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.FOUND)
                     Log.d(TAG, "Created new game from GameStart: myColor=$myColor, nextPlayer=$nextPlayer")
                 }
                 _gameStatus.value = GameStatus.IN_PROGRESS
+                // Always update matchmaking state to FOUND when receiving GameStart
+                // This ensures navigation even for restored games
+                _matchmakingState.value = MatchmakingState(
+                    status = MatchmakingStatus.FOUND,
+                    waitTimeSeconds = _matchmakingState.value.waitTimeSeconds,
+                    estimatedWait = _matchmakingState.value.estimatedWait
+                )
+                Log.d(TAG, "GameStart: set matchmakingState to FOUND")
+                
                 // Initialize timer on game start - first turn starts now
                 val startMyColor = Stone.fromString(start.yourColor)
                 val startNextPlayer = Stone.fromString(start.nextTurn)
