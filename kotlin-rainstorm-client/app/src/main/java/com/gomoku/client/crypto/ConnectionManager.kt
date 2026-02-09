@@ -10,7 +10,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 private const val TAG = "ConnectionManager"
-private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
+private const val DEFAULT_SERVER_URL = "ws://localhost:8765/ws"
 private const val HANDSHAKE_TIMEOUT_MS = 10000L
 
 class ConnectionManager(
@@ -32,27 +32,36 @@ class ConnectionManager(
     }
 
     suspend fun connect(url: String = DEFAULT_SERVER_URL): Result<Unit> {
+        Log.d(TAG, "connect: url=$url, isConnecting=$isConnecting, isReady=$isReady")
+
         if (isConnecting) {
+            Log.w(TAG, "connect: already connecting, returning failure")
             return Result.failure(IllegalStateException("Already connecting"))
         }
         if (isReady) {
+            Log.d(TAG, "connect: already ready, returning success")
             return Result.success(Unit)
         }
 
         isConnecting = true
         serverUrl = url
+        Log.d(TAG, "connect: starting connection...")
 
         // Connect to WebSocket
         val connectResult = repository.connect(url)
         if (connectResult.isFailure) {
+            Log.e(TAG, "connect: WebSocket connection failed")
             isConnecting = false
             isReady = false
             return connectResult
         }
 
+        Log.d(TAG, "connect: WebSocket connected, sending handshake...")
+
         // Send handshake
         val publicKey = cryptoService.getPublicKey()
             ?: run {
+                Log.e(TAG, "connect: No key pair available")
                 isConnecting = false
                 isReady = false
                 return Result.failure(IllegalStateException("No key pair available"))
@@ -60,23 +69,35 @@ class ConnectionManager(
 
         val timestamp = System.currentTimeMillis()
         repository.sendHandshake(publicKey, timestamp)
+        Log.d(TAG, "connect: handshake sent, waiting for response...")
 
-        // Wait for handshake response
+        // Wait for handshake response - poll for playerId instead of using SharedFlow
         try {
-            val response = withTimeout(HANDSHAKE_TIMEOUT_MS) {
-                repository.waitForHandshakeResponse().first()
+            withTimeout(HANDSHAKE_TIMEOUT_MS) {
+                var playerId: String? = null
+                while (playerId == null && isConnecting) {
+                    playerId = repository.getPlayerId()
+                    if (playerId == null) {
+                        delay(100)
+                    }
+                }
+                playerId
             }
+            Log.d(TAG, "connect: handshake successful, setting isReady=true")
             isReady = true
             isConnecting = false
+            Log.d(TAG, "connect: emitting ConnectionEvent.Ready")
             _connectionEvents.emit(ConnectionEvent.Ready)
             return Result.success(Unit)
         } catch (e: TimeoutCancellationException) {
+            Log.e(TAG, "connect: handshake timeout")
             isReady = false
             isConnecting = false
             repository.disconnect()
             _connectionEvents.emit(ConnectionEvent.Error("Handshake timeout"))
             return Result.failure(e)
         } catch (e: Exception) {
+            Log.e(TAG, "connect: handshake failed - ${e.message}")
             isReady = false
             isConnecting = false
             repository.disconnect()

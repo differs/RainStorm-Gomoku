@@ -123,8 +123,8 @@ fun MatchmakingScreen(
                     connectionStatus = connectionStatus,
                     player = player,
                     onFindOpponent = {
+                        Log.d(TAG, "onFindOpponent clicked! connectionStatus=$connectionStatus")
                         // Ensure connection before matching
-                        viewModel.connectIfNeeded()
                         viewModel.requestMatch(selectedVariant)
                     },
                     onRefreshStats = { viewModel.refreshPlayerStats() },

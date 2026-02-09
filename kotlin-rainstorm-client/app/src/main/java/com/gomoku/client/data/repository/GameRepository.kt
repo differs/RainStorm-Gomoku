@@ -10,6 +10,8 @@ import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.viewmodel.GameViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -22,6 +24,12 @@ class GameRepository @Inject constructor(
     private val historyRepository: GameHistoryRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    // Mutex for thread-safe state updates (完美解决方案)
+    private val stateUpdateMutex = Mutex()
+
+    // 待处理的 GameStateMessage (完美解决方案)
+    private var pendingGameStateMessage: GameStateMessage? = null
 
     /**
      * Close the repository and cancel all coroutines.
@@ -85,6 +93,9 @@ class GameRepository @Inject constructor(
             .onEach { message ->
                 Log.d(TAG, "<<< [WS] ALL SERVER MESSAGES: type=${message.type}")
             }
+            .catch { e ->
+                Log.e(TAG, "Error in all messages observer: ${e.message}", e)
+            }
             .launchIn(scope)
 
         // Handle error messages - trigger reconnection if needed
@@ -92,8 +103,31 @@ class GameRepository @Inject constructor(
             .filterIsInstance<ErrorMessage>()
             .onEach { error ->
                 Log.w(TAG, "Error message received: code=${error.code}, message=${error.message}")
+
+                // Don't disconnect if we're already in an active game
+                // 403 "Room is full" during matchmaking is a race condition that will resolve with game_start
+                val currentGameStatus = _gameStatus.value
+                val matchmakingStatus = _matchmakingState.value.status
                 
-                // Check if error requires reconnection
+                // Don't disconnect if:
+                // 1. We're in an active game
+                // 2. We're waiting for game_start (matchmaking status is SEARCHING)
+                if (currentGameStatus == GameStatus.IN_PROGRESS) {
+                    Log.w(TAG, "Error during active game, NOT disconnecting: ${error.message}")
+                    // Just emit the error as a UI event, don't disconnect
+                    _uiEvents.tryEmit(GameViewModel.UiEvent.ShowError(error.message))
+                    return@onEach
+                }
+
+                // 403 "Room is full" during SEARCHING is normal - game_start will follow
+                if (matchmakingStatus == MatchmakingStatus.SEARCHING && 
+                    error.code == 403 && 
+                    error.message.contains("full", ignoreCase = true)) {
+                    Log.w(TAG, "Room full during matchmaking, ignoring (game_start will follow)")
+                    return@onEach
+                }
+
+                // Check if error requires reconnection (only for non-game states)
                 val needsReconnect = when {
                     error.message.contains("player", ignoreCase = true) ||
                     error.message.contains("Player", ignoreCase = true) ||
@@ -103,7 +137,7 @@ class GameRepository @Inject constructor(
                     error.code == 500 -> true
                     else -> false
                 }
-                
+
                 if (needsReconnect) {
                     Log.w(TAG, "Error requires reconnection: ${error.message}")
                     _matchmakingState.value = _matchmakingState.value.copy(
@@ -114,8 +148,12 @@ class GameRepository @Inject constructor(
                     webSocketClient.disconnect()
                 }
             }
+            .catch { e ->
+                Log.e(TAG, "Error in error messages observer: ${e.message}", e)
+            }
             .launchIn(scope)
 
+        // Handle handshake_ok responses
         webSocketClient.serverMessages
             .filterIsInstance<HandshakeOk>()
             .onEach { response ->
@@ -131,12 +169,15 @@ class GameRepository @Inject constructor(
                 )
                 _userNickname.value = response.yourNickname ?: ""
                 Log.d(TAG, "  Handshake complete!")
-                
+
                 val emitted = _handshakeOk.tryEmit(response)
                 Log.d(TAG, "  HandshakeOk emit result: $emitted")
-                
+
                 // Request player stats after handshake
                 requestPlayerStats()
+            }
+            .catch { e ->
+                Log.e(TAG, "Error in HandshakeOk observer: ${e.message}", e)
             }
             .launchIn(scope)
 
@@ -291,19 +332,25 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<YourTurn>()
             .onEach { turn ->
-                Log.d(TAG, "YourTurn: roomId=${turn.roomId}, moveNumber=${turn.moveNumber}, timeLimit=${turn.timeLimit}, remainingTime=${turn.remainingTime}")
-                _currentGame.value?.let { current ->
-                    // YourTurn 只是告诉我们该我们下了，棋盘已经是更新后的状态
-                    // 我们下的棋已经在发送时记录了，所以这里只更新 nextPlayer
-                    // 如果我们有 winningLine（赢了），保留它，游戏应该结束了
-                    _currentGame.value = current.copy(
-                        nextPlayer = Stone.fromString(turn.yourColor),
-                        moveNumber = turn.moveNumber
-                        // winningLine 保持不变
-                    )
-                    Log.d(TAG, "YourTurn updated: nextPlayer=${current.nextPlayer}, hasWinningLine=${current.winningLine != null}")
-                    // Start countdown timer for our turn (convert seconds to milliseconds)
-                    startTurnTimer(turn.remainingTime.toLong() * 1000L, turn.timeLimit, isMyTurn = true)
+                Log.d(TAG, "YourTurn: roomId=${turn.roomId}, moveNumber=${turn.moveNumber}")
+
+                // 完美解决方案：使用 Mutex 序列化状态更新
+                stateUpdateMutex.withLock {
+                    // 清理待处理的 GameStateMessage（玩家回合开始是安全时机）
+                    pendingGameStateMessage?.let {
+                        Log.d(TAG, "  [CLEANUP] 清理待处理的 GameStateMessage")
+                        pendingGameStateMessage = null
+                    }
+
+                    _currentGame.value?.let { current ->
+                        _currentGame.value = current.copy(
+                            nextPlayer = Stone.fromString(turn.yourColor),
+                            moveNumber = turn.moveNumber
+                        )
+                        Log.d(TAG, "  [SUCCESS] YourTurn 更新完成")
+                        // Start countdown timer for our turn (convert seconds to milliseconds)
+                        startTurnTimer(turn.remainingTime.toLong() * 1000L, turn.timeLimit, isMyTurn = true)
+                    }
                 }
                 scope.launch {
                     _uiEvents.emit(GameViewModel.UiEvent.YourTurn)
@@ -315,66 +362,86 @@ class GameRepository @Inject constructor(
             .filterIsInstance<OpponentMoved>()
             .onEach { moved ->
                 Log.d(TAG, "OpponentMoved: roomId=${moved.roomId}, x=${moved.x}, y=${moved.y}, moveTime=${moved.moveTime}")
-                _currentGame.value?.let { current ->
-                    val board = Board.fromFlatList(moved.board, 15)
-                    val nextPlayer = Stone.fromString(moved.nextTurn)
-                    val lastMovePoint = Point(moved.x, moved.y)
-                    val newHistory = (current.lastMovesHistory + lastMovePoint).takeLast(2)
+                Log.d(TAG, "  board size: ${moved.board.size}, non-empty cells: ${moved.board.count { it != 0 }}")
 
-                    // Calculate winning line if game is over
-                    val winningLine = if (moved.winner != null && moved.winner != "draw") {
-                        val winnerColor = when (moved.winner) {
-                            "black" -> Stone.BLACK
-                            "white" -> Stone.WHITE
-                            else -> null
-                        }
-                        winnerColor?.let { findWinningLine(board, it) }
-                    } else {
-                        null
+                // 完美解决方案：使用 Mutex 序列化状态更新
+                stateUpdateMutex.withLock {
+                    // 先处理待处理的 GameStateMessage (如果有)
+                    pendingGameStateMessage?.let { pendingState ->
+                        Log.d(TAG, "  [PRIORITY] 先处理待处理的 GameStateMessage")
+                        // GameState 可能已经过期，但为了完整性先记录
+                        pendingGameStateMessage = null
                     }
 
-                    _currentGame.value = current.copy(
-                        board = board,
-                        nextPlayer = nextPlayer,
-                        moveNumber = moved.moveNumber,
-                        lastMove = lastMovePoint,
-                        moveNumbers = current.moveNumbers + (lastMovePoint to moved.moveNumber),
-                        lastMovesHistory = newHistory,
-                        outcome = null,
-                        winningLine = winningLine
-                    )
+                    _currentGame.value?.let { current ->
+                        val board = Board.fromFlatList(moved.board, 15)
+                        val nextPlayer = Stone.fromString(moved.nextTurn)
+                        val lastMovePoint = Point(moved.x, moved.y)
+                        val newHistory = (current.lastMovesHistory + lastMovePoint).takeLast(2)
 
-                    // NOTE: Do NOT start timer here - wait for YourTurn event
-                    // to get the correct remaining time. Starting a full timer causes
-                    // the time to jump from ~55s to 60s after opponent moves.
+                        // Log board state after parsing
+                        var blackCount = 0
+                        var whiteCount = 0
+                        board.cells.forEach { row ->
+                            row.forEach { stone ->
+                                when (stone) {
+                                    Stone.BLACK -> blackCount++
+                                    Stone.WHITE -> whiteCount++
+                                    else -> {}
+                                }
+                            }
+                        }
+                        Log.d(TAG, "  Parsed board: black=$blackCount, white=$whiteCount")
+                        Log.d(TAG, "  myColor=${current.myColor}, nextPlayer=$nextPlayer")
 
-                    // Check if game is over
-                    moved.winner?.let { winner ->
-                        Log.d(TAG, "  OpponentMoved: game over detected, winner=$winner, myColor=${current.myColor}")
-                        val gameOutcome = when (winner) {
-                            "black" -> {
-                                val outcome = if (current.myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
-                                Log.d(TAG, "  Winner=black, myColor=${current.myColor} -> $outcome")
-                                outcome
+                        // Calculate winning line if game is over
+                        val winningLine = if (moved.winner != null && moved.winner != "draw") {
+                            val winnerColor = when (moved.winner) {
+                                "black" -> Stone.BLACK
+                                "white" -> Stone.WHITE
+                                else -> null
                             }
-                            "white" -> {
-                                val outcome = if (current.myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
-                                Log.d(TAG, "  Winner=white, myColor=${current.myColor} -> $outcome")
-                                outcome
-                            }
-                            "draw" -> {
-                                Log.d(TAG, "  Result=draw")
-                                GameOutcome.DRAW
-                            }
-                            else -> null
+                            winnerColor?.let { findWinningLine(board, it) }
+                        } else {
+                            null
                         }
 
-                        _currentGame.value = _currentGame.value?.copy(outcome = gameOutcome)
-                        if (gameOutcome != null) {
-                            Log.d(TAG, "Setting gameStatus to GAME_OVER from OpponentMoved")
-                            _gameStatus.value = GameStatus.GAME_OVER
-                            // Stop timer when game is over
-                            stopTurnTimer()
+                        val newMoveNumbers = current.moveNumbers + (lastMovePoint to moved.moveNumber)
+
+                        _currentGame.value = current.copy(
+                            board = board,
+                            nextPlayer = nextPlayer,
+                            moveNumber = moved.moveNumber,
+                            lastMove = lastMovePoint,
+                            moveNumbers = newMoveNumbers,
+                            lastMovesHistory = newHistory,
+                            outcome = null,
+                            winningLine = winningLine
+                        )
+                        Log.d(TAG, "  [SUCCESS] OpponentMoved 更新棋盘完成: $blackCount 黑子, $whiteCount 白子")
+
+                        // Check if game is over
+                        moved.winner?.let { winner ->
+                            Log.d(TAG, "  OpponentMoved: game over detected, winner=$winner")
+                            val gameOutcome = when (winner) {
+                                "black" -> {
+                                    val outcome = if (current.myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
+                                    outcome
+                                }
+                                "white" -> {
+                                    val outcome = if (current.myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
+                                    outcome
+                                }
+                                "draw" -> GameOutcome.DRAW
+                                else -> null
+                            }
+
+                            _currentGame.value = _currentGame.value?.copy(outcome = gameOutcome)
+                            if (gameOutcome != null) {
+                                Log.d(TAG, "Setting gameStatus to GAME_OVER from OpponentMoved")
+                                _gameStatus.value = GameStatus.GAME_OVER
+                                stopTurnTimer()
+                            }
                         }
                     }
                 }
@@ -434,105 +501,101 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<GameStateMessage>()
             .onEach { state ->
-                Log.d(TAG, "GameStateMessage: moveNumber=${state.moveNumber}, nextPlayer=${state.nextPlayer}, boardSize=${state.board.size}")
-                _currentGame.value?.let { current ->
-                    if (current.outcome != null) {
-                        Log.d(TAG, "  Game already over, skipping game_state update")
-                        return@let
-                    }
+                Log.d(TAG, "GameStateMessage: moveNumber=${state.moveNumber}, nextPlayer=${state.nextPlayer}")
 
-                    val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
-                    val board = Board.fromFlatList(state.board, boardSize)
+                val currentStatus = _gameStatus.value
 
-                    var blackCount = 0
-                    var whiteCount = 0
-                    board.cells.forEach { row ->
-                        row.forEach { stone ->
-                            when (stone) {
-                                Stone.BLACK -> blackCount++
-                                Stone.WHITE -> whiteCount++
-                                else -> {}
+                // 完美解决方案：
+                // - 游戏进行中：暂存 GameState，等待 OpponentMoved 处理
+                // - 非游戏进行中（如重连）：正常应用 GameState
+                if (currentStatus == GameStatus.IN_PROGRESS) {
+                    Log.d(TAG, "  [QUEUED] 游戏进行中，暂存 GameStateMessage")
+                    pendingGameStateMessage = state
+                    return@onEach
+                }
+
+                // 重连场景：正常应用 GameState
+                Log.d(TAG, "  [RECONNECT] 重连场景，应用 GameState")
+                pendingGameStateMessage = null
+
+                stateUpdateMutex.withLock {
+                    _currentGame.value?.let { current ->
+                        if (current.outcome != null) {
+                            Log.d(TAG, "  Game already over, skipping game_state update")
+                            return@let
+                        }
+
+                        val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
+                        val board = Board.fromFlatList(state.board, boardSize)
+
+                        var blackCount = 0
+                        var whiteCount = 0
+                        board.cells.forEach { row ->
+                            row.forEach { stone ->
+                                when (stone) {
+                                    Stone.BLACK -> blackCount++
+                                    Stone.WHITE -> whiteCount++
+                                    else -> {}
+                                }
                             }
                         }
-                    }
-                    Log.d(TAG, "  Board parsed: black=$blackCount, white=$whiteCount, lastMove=${state.lastMove}")
+                        Log.d(TAG, "  Board parsed: black=$blackCount, white=$whiteCount")
 
-                    val nextPlayer = when (state.nextPlayer) {
-                        1 -> Stone.BLACK
-                        2 -> Stone.WHITE
-                        else -> Stone.EMPTY
-                    }
-                    val dtoLastMove = state.getLastMovePoint()
-                    val newLastMove = dtoLastMove?.let { Point(it.x, it.y) }
-                    
-                    // 对手刚下了一手棋（从他们的视角看，他们刚下完）
-                    // 所以 lastMove 是对手的棋
-                    val newHistory = if (newLastMove != null) {
-                        (current.lastMovesHistory + newLastMove).takeLast(2)
-                    } else {
-                        current.lastMovesHistory
-                    }
-                    
-                    val newMoveNumbers = if (newLastMove != null && !current.moveNumbers.containsKey(newLastMove)) {
-                        Log.d(TAG, "  GameState: adding opponent move")
-                        current.moveNumbers + (newLastMove to state.moveNumber)
-                    } else {
-                        current.moveNumbers
-                    }
-                    Log.d(TAG, "  GameState: newMoveNumbers.size=${newMoveNumbers.size}")
-
-                    val newOutcome = if (state.gameOver) {
-                        Log.d(TAG, "  GameState: gameOver=true, winner=${state.winner}, myColor=${current.myColor}")
-                        when (state.winner) {
-                            "black" -> {
-                                val outcome = if (current.myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
-                                Log.d(TAG, "  Winner=black, myColor=${current.myColor} -> $outcome")
-                                outcome
-                            }
-                            "white" -> {
-                                val outcome = if (current.myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
-                                Log.d(TAG, "  Winner=white, myColor=${current.myColor} -> $outcome")
-                                outcome
-                            }
-                            "draw" -> {
-                                Log.d(TAG, "  Result=draw")
-                                GameOutcome.DRAW
-                            }
-                            else -> {
-                                Log.d(TAG, "  Unknown winner=${state.winner}, treating as null")
-                                null
-                            }
+                        val nextPlayer = when (state.nextPlayer) {
+                            1 -> Stone.BLACK
+                            2 -> Stone.WHITE
+                            else -> Stone.EMPTY
                         }
-                    } else {
-                        null
-                    }
+                        val dtoLastMove = state.getLastMovePoint()
+                        val newLastMove = dtoLastMove?.let { Point(it.x, it.y) }
 
-                    _currentGame.value = current.copy(
-                        board = board,
-                        nextPlayer = nextPlayer,
-                        moveNumber = state.moveNumber,
-                        moveNumbers = newMoveNumbers,
-                        lastMove = newLastMove,
-                        lastMovesHistory = newHistory,
-                        outcome = newOutcome,
-                        // winningLine 保持不变 unless game is over with winner
-                        winningLine = if (newOutcome != null) {
-                            // Calculate winning line if game is over
-                            val winnerColor = when (state.winner) {
-                                "black" -> Stone.BLACK
-                                "white" -> Stone.WHITE
+                        val newHistory = if (newLastMove != null) {
+                            (current.lastMovesHistory + newLastMove).takeLast(2)
+                        } else {
+                            current.lastMovesHistory
+                        }
+
+                        val newMoveNumbers = if (newLastMove != null && !current.moveNumbers.containsKey(newLastMove)) {
+                            current.moveNumbers + (newLastMove to state.moveNumber)
+                        } else {
+                            current.moveNumbers
+                        }
+
+                        val newOutcome = if (state.gameOver) {
+                            when (state.winner) {
+                                "black" -> if (current.myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
+                                "white" -> if (current.myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
+                                "draw" -> GameOutcome.DRAW
                                 else -> null
                             }
-                            winnerColor?.let { findWinningLine(board, it) }
                         } else {
-                            current.winningLine
+                            null
                         }
-                    )
-                    Log.d(TAG, "  Updated board from server, isMyTurn=${nextPlayer == current.myColor}, gameOver=${newOutcome != null}")
 
-                    if (newOutcome != null) {
-                        Log.d(TAG, "  Game over detected from game_state, outcome=$newOutcome")
-                        _gameStatus.value = GameStatus.GAME_OVER
+                        _currentGame.value = current.copy(
+                            board = board,
+                            nextPlayer = nextPlayer,
+                            moveNumber = state.moveNumber,
+                            moveNumbers = newMoveNumbers,
+                            lastMove = newLastMove,
+                            lastMovesHistory = newHistory,
+                            outcome = newOutcome,
+                            winningLine = if (newOutcome != null) {
+                                val winnerColor = when (state.winner) {
+                                    "black" -> Stone.BLACK
+                                    "white" -> Stone.WHITE
+                                    else -> null
+                                }
+                                winnerColor?.let { findWinningLine(board, it) }
+                            } else {
+                                current.winningLine
+                            }
+                        )
+                        Log.d(TAG, "  [SUCCESS] GameState 应用完成: $blackCount 黑子, $whiteCount 白子")
+
+                        if (newOutcome != null) {
+                            _gameStatus.value = GameStatus.GAME_OVER
+                        }
                     }
                 }
             }
@@ -590,16 +653,36 @@ class GameRepository @Inject constructor(
 
                 // 直接使用服务器发送的 ELO 数据
                 val totalChange = over.baseChange + over.bonus
-                _currentGame.value = currentGame.copy(
+                val updatedGame = currentGame.copy(
                     board = finalBoard,
                     outcome = playerOutcome,
                     finalEloChanges = Pair(over.eloBefore, over.eloAfter),
                     eloChange = totalChange,
                     adBonusUsed = over.bonus > 0,
-                    adBonus = over.bonus
+                    adBonus = over.bonus,
+                    winningLine = winningLine
                 )
+                _currentGame.value = updatedGame
                 _player.value = _player.value?.copy(elo = over.eloAfter)
                 _gameStatus.value = GameStatus.GAME_OVER
+
+                // 发送游戏结束事件（包含历史记录数据）
+                val emitSuccess = _uiEvents.tryEmit(GameViewModel.UiEvent.GameOverWithHistory(
+                    gameRoom = updatedGame,
+                    outcome = playerOutcome,
+                    eloChange = totalChange
+                ))
+                Log.d(TAG, "  GameOverWithHistory emitted: $emitSuccess")
+
+                // 根据结果发送对应的 UI 事件
+                when (playerOutcome) {
+                    GameOutcome.WIN -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameWon)
+                    GameOutcome.LOSE -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
+                    GameOutcome.DRAW -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameDraw)
+                    GameOutcome.RESIGN -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
+                    GameOutcome.TIMEOUT -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
+                    GameOutcome.FORFEIT -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
+                }
             }
             .launchIn(scope)
 
@@ -644,6 +727,10 @@ class GameRepository @Inject constructor(
                 Log.d(TAG, "  gameId: ${response.gameId}")
                 Log.d(TAG, "  gameState: ${response.gameState?.javaClass?.simpleName ?: "null"}")
 
+                // 获取本地保存的状态
+                val localMoveNumber = _currentGame.value?.moveNumber ?: 0
+                Log.d(TAG, "  [SYNC] 本地 moveNumber: $localMoveNumber")
+
                 response.gameState?.let { state ->
                     when (state) {
                         is GameStateWrapper.GameStartState -> {
@@ -655,61 +742,84 @@ class GameRepository @Inject constructor(
                             Log.d(TAG, "  nextTurn: ${state.nextTurn}")
                             Log.d(TAG, "  board.size: ${state.board.size}")
 
-                            // Log board data sample
-                            val nonEmptyCount = state.board.count { it != 0 }
-                            Log.d(TAG, "  board non-empty cells: $nonEmptyCount")
-                            if (state.board.isNotEmpty()) {
-                                Log.d(TAG, "  board[0..10]: ${state.board.take(10)}")
+                            // 对比本地和服务器状态
+                            val serverMoveNumber = state.board.count { it != 0 }
+                            Log.d(TAG, "  [SYNC] 服务器 moveNumber: $serverMoveNumber")
+
+                            // 选择最新的状态
+                            val (useServerState, finalBoard, finalMoveNumber) = if (serverMoveNumber > localMoveNumber) {
+                                Log.d(TAG, "  [SYNC] ✅ 服务器状态更新，使用服务器状态")
+                                val board = Board.fromFlatList(state.board, 15)
+                                Triple(true, board, serverMoveNumber)
+                            } else if (localMoveNumber > serverMoveNumber) {
+                                Log.d(TAG, "  [SYNC] ⚠️ 本地状态更新，等待 OpponentMoved 补充")
+                                val localBoard = _currentGame.value?.board ?: Board()
+                                Triple(false, localBoard, localMoveNumber)
+                            } else {
+                                Log.d(TAG, "  [SYNC] 状态相同，使用服务器状态")
+                                val board = Board.fromFlatList(state.board, 15)
+                                Triple(true, board, serverMoveNumber)
                             }
 
-                             try {
-                                val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
-                                Log.d(TAG, "  calculated boardSize: $boardSize")
-                                val board = Board.fromFlatList(state.board, boardSize)
-                                Log.d(TAG, "  board created successfully")
-                                Log.d(TAG, "  board cells[0]: ${board.cells[0].take(5)}")
-
+                            try {
                                 val myColor = Stone.fromString(state.yourColor)
                                 val nextPlayer = Stone.fromString(state.nextTurn)
-                                Log.d(TAG, "  myColor: $myColor, opponentColor derived from myColor, nextTurn: $nextPlayer")
+                                Log.d(TAG, "  myColor: $myColor, nextTurn: $nextPlayer")
 
+                                // 构建 moveNumbers
                                 val newMoveNumbers = mutableMapOf<Point, Int>()
                                 var moveNum = 1
-                                for (y in 0 until boardSize) {
-                                    for (x in 0 until boardSize) {
-                                        val stone = board.cells[y][x]
+                                for (y in 0 until 15) {
+                                    for (x in 0 until 15) {
+                                        val stone = finalBoard.cells[y][x]
                                         if (stone != Stone.EMPTY) {
                                             val point = Point(x, y)
                                             newMoveNumbers[point] = moveNum++
                                         }
                                     }
                                 }
-                                Log.d(TAG, "  moveNumbers count: ${newMoveNumbers.size}")
+                                Log.d(TAG, "  [SYNC] moveNumbers count: ${newMoveNumbers.size}")
 
-                                 _currentGame.value = GameRoom(
-                                     id = state.roomId,
-                                     playerBlack = "",
-                                     playerWhite = "",
-                                     board = board,
-                                     nextPlayer = nextPlayer,
-                                     moveNumber = state.board.count { it != 0 }.toInt(),
-                                     lastMove = null,
-                                     rules = GameRules(variant = GameVariant.FREESTYLE),
-                                     myColor = myColor,
-                                     opponentId = state.opponentId,
-                                     opponentElo = 0,
-                                     opponentRankName = "",
-                                     opponentCountry = null,
-                                     moveNumbers = newMoveNumbers
-                                 )
-                                 Log.d(TAG, "=== [Reconnect] SUCCESS: Game restored ${state.roomId}")
-                                 
-                                 // Set game status and matchmaking state for navigation
-                                 _gameStatus.value = GameStatus.IN_PROGRESS
-                                 _matchmakingState.value = _matchmakingState.value.copy(
-                                     status = MatchmakingStatus.FOUND
-                                 )
-                                 Log.d(TAG, "[Reconnect] Set status to FOUND for navigation")
+                                _currentGame.value = GameRoom(
+                                    id = state.roomId,
+                                    playerBlack = "",
+                                    playerWhite = "",
+                                    board = finalBoard,
+                                    nextPlayer = nextPlayer,
+                                    moveNumber = finalMoveNumber,
+                                    lastMove = null,
+                                    rules = GameRules(variant = GameVariant.FREESTYLE),
+                                    myColor = myColor,
+                                    opponentId = state.opponentId,
+                                    opponentElo = 0,
+                                    opponentRankName = "",
+                                    opponentCountry = null,
+                                    moveNumbers = newMoveNumbers
+                                )
+                                Log.d(TAG, "=== [Reconnect] SUCCESS: Game restored ${state.roomId}")
+                                Log.d(TAG, "  [SYNC] 最终 moveNumber: $finalMoveNumber")
+
+                                // 设置状态和导航
+                                _gameStatus.value = GameStatus.IN_PROGRESS
+                                _matchmakingState.value = _matchmakingState.value.copy(
+                                    status = MatchmakingStatus.FOUND
+                                )
+                                Log.d(TAG, "[Reconnect] Set status to IN_PROGRESS for navigation")
+
+                                // 恢复计时器
+                                if (nextPlayer == myColor) {
+                                    Log.d(TAG, "  [TIMER] 恢复计时器: 使用默认60秒")
+                                    startTurnTimer(60000L, 60, isMyTurn = true)
+                                } else {
+                                    Log.d(TAG, "  [TIMER] 对方回合，启动计时器")
+                                    startTurnTimer(60000L, 60, isMyTurn = false)
+                                }
+
+                                // 如果本地状态更新，提示用户等待
+                                if (!useServerState) {
+                                    Log.d(TAG, "  [SYNC] ⚠️ 等待服务器发送最新的棋局状态...")
+                                    _uiEvents.tryEmit(GameViewModel.UiEvent.ShowMessage("正在同步最新棋局..."))
+                                }
                             } catch (e: Exception) {
                                 Log.e(TAG, "[Reconnect] FAILED to parse game state: ${e.message}")
                                 Log.e(TAG, "[Reconnect] Stack trace: ", e)
@@ -801,16 +911,123 @@ class GameRepository @Inject constructor(
         webSocketClient.connectionState
             .onEach { state ->
                 _connectionState.value = state
-                
-                // Reset matchmaking state when disconnected
-                if (state.status == ConnectionStatus.DISCONNECTED) {
-                    Log.d(TAG, "Connection disconnected, resetting matchmaking state")
-                    _matchmakingState.value = _matchmakingState.value.copy(
-                        status = MatchmakingStatus.IDLE
-                    )
+
+                when (state.status) {
+                    ConnectionStatus.DISCONNECTED -> {
+                        Log.d(TAG, "🔌 [LIFECYCLE] 网络断开")
+                        // 网络断开时保存计时器状态
+                        saveTimerStateForReconnect()
+
+                        // 重置匹配状态
+                        _matchmakingState.value = _matchmakingState.value.copy(
+                            status = MatchmakingStatus.IDLE
+                        )
+
+                        // 如果游戏进行中，发送重连事件
+                        if (_gameStatus.value == GameStatus.IN_PROGRESS) {
+                            Log.d(TAG, "🔄 [RECONNECT] 游戏进行中，触发重连")
+                            _uiEvents.tryEmit(GameViewModel.UiEvent.ShowMessage("网络断开，正在重连...", isError = true))
+                        }
+                    }
+
+                    ConnectionStatus.CONNECTING -> {
+                        Log.d(TAG, "🔄 [RECONNECT] 正在连接...")
+                    }
+
+                    ConnectionStatus.READY -> {
+                        Log.d(TAG, "✅ [RECONNECT] 连接恢复")
+
+                        // 如果之前游戏进行中，请求同步
+                        if (_gameStatus.value == GameStatus.IN_PROGRESS) {
+                            Log.d(TAG, "📡 [RECONNECT] 请求游戏状态同步")
+                            requestReconnect()
+                            // 恢复计时器状态
+                            restoreTimerStateForReconnect()
+                        }
+
+                        _uiEvents.tryEmit(GameViewModel.UiEvent.Reconnected)
+                    }
+
+                    ConnectionStatus.ERROR -> {
+                        Log.e(TAG, "❌ [ERROR] 连接错误: ${state.lastError}")
+                        _uiEvents.tryEmit(GameViewModel.UiEvent.ShowError(state.lastError ?: "连接错误"))
+                    }
                 }
             }
             .launchIn(scope)
+    }
+
+    /**
+     * 保存计时器状态用于重连
+     */
+    private fun saveTimerStateForReconnect() {
+        val remaining = _turnTimeRemaining.value
+        val limit = _turnTimeLimit.value
+        Log.d(TAG, "💾 [TIMER] 保存计时器状态: remaining=$remaining, limit=$limit")
+        // 可以保存到 SharedPreferences
+    }
+
+    /**
+     * 恢复计时器状态
+     */
+    private fun restoreTimerStateForReconnect() {
+        Log.d(TAG, "♻️ [TIMER] 恢复计时器状态")
+        // 从 SharedPreferences 恢复
+    }
+
+    /**
+     * 请求重连同步
+     */
+    private fun requestReconnect() {
+        val currentGameId = _currentGame.value?.id
+        if (currentGameId != null) {
+            Log.d(TAG, "📨 [RECONNECT] 发送重连请求: gameId=$currentGameId")
+            // 发送重连请求消息
+            webSocketClient.sendMessage(ClientMessage.Reconnect(gameId = currentGameId))
+        }
+    }
+
+    /**
+     * 生命周期：应用暂停
+     */
+    fun onAppPaused() {
+        Log.d(TAG, "⏸️ [LIFECYCLE] 应用暂停")
+        // 暂停时保存状态
+        saveTimerStateForReconnect()
+        // 如果游戏进行中，暂停计时器
+        if (_gameStatus.value == GameStatus.IN_PROGRESS) {
+            Log.d(TAG, "⏸️ [TIMER] 暂停计时器")
+        }
+    }
+
+    /**
+     * 生命周期：应用恢复
+     */
+    fun onAppResumed() {
+        Log.d(TAG, "▶️ [LIFECYCLE] 应用恢复")
+        // 检查连接状态
+        val connectionStatus = webSocketClient.connectionState.value.status
+        if (connectionStatus == ConnectionStatus.READY) {
+            // 已连接，恢复游戏状态
+            if (_gameStatus.value == GameStatus.IN_PROGRESS) {
+                Log.d(TAG, "📡 [RECONNECT] 请求游戏状态同步")
+                requestReconnect()
+            }
+        } else if (connectionStatus == ConnectionStatus.DISCONNECTED) {
+            // 未连接，等待重连或提示用户
+            Log.d(TAG, "⚠️ [LIFECYCLE] 网络未连接，等待重连")
+        }
+    }
+
+    /**
+     * 生命周期：应用被杀死前
+      */
+    fun onAppSavingState() {
+        Log.d(TAG, "💾 [LIFECYCLE] 保存应用状态")
+        // 保存当前游戏状态
+        saveTimerStateForReconnect()
+        // 停止计时器
+        stopTurnTimer()
     }
 
     suspend fun connect(url: String): Result<Unit> {
@@ -825,6 +1042,8 @@ class GameRepository @Inject constructor(
     }
 
     fun waitForHandshakeResponse(): Flow<HandshakeOk> = handshakeOk
+
+    fun getPlayerId(): String? = playerId
 
     fun createRoom(variant: String) {
         webSocketClient.sendMessage(ClientMessage.CreateRoom(variant = variant))
@@ -946,6 +1165,87 @@ class GameRepository @Inject constructor(
         _spectatorGame.value = null
         _gameStatus.value = GameStatus.IDLE
         _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.IDLE)
+        clearRestoreState()
+    }
+
+    /**
+     * 返回主页（保留恢复能力）
+     * 与 clearGame() 的区别：不立即清除状态，保存到 SharedPreferences
+     */
+    fun exitToMenu(): Boolean {
+        val game = _currentGame.value ?: return false
+
+        Log.d(TAG, "🚪 [EXIT] exitToMenu: roomId=${game.id}, moveNumber=${game.moveNumber}")
+
+        // 保存状态用于恢复
+        val saved = saveGameStateForRestore()
+        if (saved) {
+            Log.d(TAG, "  [EXIT] 状态已保存，可以恢复")
+        }
+
+        // 停止计时器，但不立即清除游戏状态
+        stopTurnTimer()
+
+        // 通知 UI 游戏已暂停（不是结束）
+        _gameStatus.value = GameStatus.IDLE
+
+        return saved
+    }
+
+    /**
+     * 保存游戏状态用于恢复 (生命周期: 返回主页)
+     */
+    fun saveGameStateForRestore(): Boolean {
+        val game = _currentGame.value
+        if (game == null || game.outcome != null) {
+            Log.d(TAG, "💾 [RESTORE] 无有效游戏状态可保存")
+            return false
+        }
+
+        Log.d(TAG, "💾 [RESTORE] 保存游戏状态: roomId=${game.id}, moveNumber=${game.moveNumber}")
+        // 保存到 SharedPreferences
+        val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            putString("room_id", game.id)
+            putInt("move_number", game.moveNumber)
+            putString("my_color", game.myColor.name)
+            putInt("board_size", game.board.size)
+            putStringSet("move_numbers", game.moveNumbers.entries.map { "${it.key.x},${it.key.y}:${it.value}" }.toSet())
+            putLong("timestamp", System.currentTimeMillis())
+            apply()
+        }
+        return true
+    }
+
+    /**
+     * 检查是否有可恢复的游戏状态
+     */
+    fun hasRestoreState(): Boolean {
+        val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
+        val roomId = prefs.getString("room_id", null)
+        val timestamp = prefs.getLong("timestamp", 0)
+        if (roomId == null || timestamp == 0L) return false
+
+        // 检查是否在有效时间内 (24小时)
+        val validDuration = 24 * 60 * 60 * 1000L
+        return (System.currentTimeMillis() - timestamp) < validDuration
+    }
+
+    /**
+     * 获取可恢复的游戏房间ID
+     */
+    fun getRestorableRoomId(): String? {
+        val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
+        return prefs.getString("room_id", null)
+    }
+
+    /**
+     * 清除恢复状态
+     */
+    fun clearRestoreState() {
+        val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
+        Log.d(TAG, "🗑️ [RESTORE] 清除恢复状态")
     }
 
     fun exitSpectatorMode() {

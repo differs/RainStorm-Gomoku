@@ -155,6 +155,35 @@ class GameViewModel @Inject constructor(
         observePendingGames()
         observeSpectatorEvents()
         observeUserNickname()
+        observeGameEvents()  // 新增：监听游戏事件
+    }
+
+    /**
+     * 监听游戏事件（游戏结束、历史记录保存等）
+     */
+    private fun observeGameEvents() {
+        viewModelScope.launch {
+            repository.uiEvents.collect { event ->
+                when (event) {
+                    is UiEvent.GameWon -> {
+                        Log.d(TAG, "GameWon event received")
+                    }
+                    is UiEvent.GameLost -> {
+                        Log.d(TAG, "GameLost event received")
+                    }
+                    is UiEvent.GameDraw -> {
+                        Log.d(TAG, "GameDraw event received")
+                    }
+                    is UiEvent.GameOverWithHistory -> {
+                        Log.d(TAG, "GameOverWithHistory: outcome=${event.outcome}, eloChange=${event.eloChange}")
+                        // 保存到历史记录
+                        saveGameToHistory(event.gameRoom, event.outcome, event.eloChange)
+                        Log.d(TAG, "Game history saved successfully")
+                    }
+                    else -> {}
+                }
+            }
+        }
     }
 
     fun setUserNickname(nickname: String) {
@@ -198,6 +227,12 @@ class GameViewModel @Inject constructor(
 
     private fun observeConnectionEvents() {
         viewModelScope.launch {
+            // Sync status with actual connection state on start
+            if (connectionManager.isReady()) {
+                Log.d(TAG, "observeConnectionEvents: already ready, syncing status")
+                _connectionStatus.value = ConnectionStatus.READY
+            }
+
             connectionManager.connectionEvents.collect { event ->
                 Log.d(TAG, "Connection event: $event")
                 when (event) {
@@ -599,6 +634,66 @@ class GameViewModel @Inject constructor(
         clearLocalGame()
     }
 
+    /**
+     * 保存游戏状态用于恢复（生命周期: 返回主页）
+     */
+    fun saveGameStateForRestore() {
+        Log.d(TAG, "💾 [RESTORE] 保存游戏状态")
+        repository.saveGameStateForRestore()
+    }
+
+    /**
+     * 检查是否有可恢复的游戏状态
+     */
+    fun hasRestoreState(): Boolean = repository.hasRestoreState()
+
+    /**
+     * 获取可恢复的游戏房间ID
+     */
+    fun getRestorableRoomId(): String? = repository.getRestorableRoomId()
+
+    /**
+     * 清除恢复状态
+     */
+    fun clearRestoreState() {
+        repository.clearRestoreState()
+    }
+
+    /**
+     * 返回主页（保留恢复能力）
+     * @return true 如果成功保存状态，可以恢复
+     */
+    fun exitToMenu(): Boolean {
+        Log.d(TAG, "🚪 [EXIT] exitToMenu called")
+        return repository.exitToMenu()
+    }
+
+    /**
+     * 生命周期: 应用暂停
+     */
+    fun onAppPaused() {
+        Log.d(TAG, "⏸️ [LIFECYCLE] 应用暂停，保存游戏状态")
+        repository.saveGameStateForRestore()
+        repository.onAppPaused()
+    }
+
+    /**
+     * 生命周期: 应用恢复
+     */
+    fun onAppResumed() {
+        Log.d(TAG, "▶️ [LIFECYCLE] 应用恢复")
+        repository.onAppResumed()
+    }
+
+    /**
+     * 生命周期: 应用被杀死前
+     */
+    fun onAppSavingState() {
+        Log.d(TAG, "💾 [LIFECYCLE] 应用状态保存")
+        repository.saveGameStateForRestore()
+        repository.onAppSavingState()
+    }
+
     fun getOpponentInfo(): OpponentInfo? {
         val game = currentGame.value ?: return null
         return OpponentInfo(
@@ -628,9 +723,10 @@ class GameViewModel @Inject constructor(
 
     fun requestMatch(variant: com.gomoku.client.domain.model.GameVariant) {
         viewModelScope.launch {
-            Log.d(TAG, "requestMatch: variant=$variant, currentStatus=${_connectionStatus.value}")
+            Log.d(TAG, "requestMatch: variant=$variant, connectionStatus=${_connectionStatus.value}, isReady=${connectionManager.isReady()}")
 
-            if (_connectionStatus.value == ConnectionStatus.READY) {
+            // Check isReady directly to avoid race condition with Flow observer
+            if (connectionManager.isReady()) {
                 Log.d(TAG, "Already ready, sending match request")
                 quickMatchUseCase(variant)
                 return@launch
@@ -691,11 +787,13 @@ class GameViewModel @Inject constructor(
     fun connect() {
         viewModelScope.launch {
             val url = currentServerUrl.value
-            Log.d(TAG, "connect: url=$url")
+            Log.d(TAG, "connect: url=$url, isReady=${connectionManager.isReady()}")
             val result = connectionManager.ensureReady()
             result.fold(
                 onSuccess = {
-                    Log.d(TAG, "connect: ready")
+                    Log.d(TAG, "connect: ready, updating connection status")
+                    _connectionStatus.value = ConnectionStatus.READY
+                    _uiEvents.emit(UiEvent.Connected)
                 },
                 onFailure = { error ->
                     Log.e(TAG, "connect: failed - ${error.message}")
@@ -707,16 +805,19 @@ class GameViewModel @Inject constructor(
 
     fun connectIfNeeded() {
         viewModelScope.launch {
-            val currentStatus = _connectionStatus.value
-            if (currentStatus == ConnectionStatus.READY) {
+            // Check isReady directly to avoid race condition
+            if (connectionManager.isReady()) {
+                Log.d(TAG, "connectIfNeeded: already ready")
                 return@launch
             }
 
-            Log.d(TAG, "connectIfNeeded: currentStatus=$currentStatus, ensuring ready...")
+            Log.d(TAG, "connectIfNeeded: currentStatus=${_connectionStatus.value}, isReady=${connectionManager.isReady()}, ensuring ready...")
             val result = connectionManager.ensureReady()
             result.fold(
                 onSuccess = {
-                    Log.d(TAG, "connectIfNeeded: ready")
+                    Log.d(TAG, "connectIfNeeded: ready, updating connection status")
+                    _connectionStatus.value = ConnectionStatus.READY
+                    _uiEvents.emit(UiEvent.Connected)
                 },
                 onFailure = { error ->
                     Log.e(TAG, "connectIfNeeded: failed - ${error.message}")
@@ -767,6 +868,12 @@ class GameViewModel @Inject constructor(
         data object KeyGenerated : UiEvent()
         data object Connected : UiEvent()
         data object Reconnected : UiEvent()
+        // 游戏结束事件，包含完整数据用于保存历史
+        data class GameOverWithHistory(
+            val gameRoom: GameRoom,
+            val outcome: GameOutcome,
+            val eloChange: Int?
+        ) : UiEvent()
     }
 
     sealed class KeyGenerationState {
