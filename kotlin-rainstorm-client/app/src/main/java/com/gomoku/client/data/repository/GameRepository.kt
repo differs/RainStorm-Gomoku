@@ -310,13 +310,9 @@ class GameRepository @Inject constructor(
                         winningLine = winningLine
                     )
 
-                    // Opponent moved → it's now our turn, start our timer
-                    // Server will send YourTurn with the actual remaining time, but we can
-                    // optimistically start a full timer here (it will be overwritten by YourTurn)
-                    if (moved.winner == null) {
-                        // Don't start timer if game is over
-                        startTurnTimer(_turnTimeLimit.value * 1000L, _turnTimeLimit.value, isMyTurn = true)
-                    }
+                    // NOTE: Do NOT start timer here - wait for YourTurn event
+                    // to get the correct remaining time. Starting a full timer causes
+                    // the time to jump from ~55s to 60s after opponent moves.
 
                     // Check if game is over
                     moved.winner?.let { winner ->
@@ -798,8 +794,9 @@ class GameRepository @Inject constructor(
                 moveNumbers = current.moveNumbers + (point to newMoveNumber),
                 lastMovesHistory = (current.lastMovesHistory + point).takeLast(2)
             )
-            // We made our move → now waiting for opponent, start opponent's timer
-            startTurnTimer(_turnTimeLimit.value * 1000L, _turnTimeLimit.value, isMyTurn = false)
+            // NOTE: Do NOT start timer here - wait for server's YourTurn event
+            // to get the correct remaining time. Starting a full timer causes
+            // the time to jump from ~55s to 60s immediately after making a move.
         }
         webSocketClient.sendMessage(ClientMessage.MakeMove(roomId = roomId, x = x, y = y))
     }
