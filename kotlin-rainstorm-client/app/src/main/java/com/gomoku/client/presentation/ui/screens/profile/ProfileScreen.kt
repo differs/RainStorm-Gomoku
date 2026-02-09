@@ -305,6 +305,17 @@ private fun StatCard(
     modifier: Modifier = Modifier,
     color: androidx.compose.ui.graphics.Color = MaterialTheme.colorScheme.surfaceVariant
 ) {
+    // 根据背景色自动选择合适的文字颜色
+    val contentColor = when {
+        color == MaterialTheme.colorScheme.primaryContainer -> MaterialTheme.colorScheme.onPrimaryContainer
+        color == MaterialTheme.colorScheme.secondaryContainer -> MaterialTheme.colorScheme.onSecondaryContainer
+        color == MaterialTheme.colorScheme.tertiaryContainer -> MaterialTheme.colorScheme.onTertiaryContainer
+        color == MaterialTheme.colorScheme.errorContainer -> MaterialTheme.colorScheme.onErrorContainer
+        color == MaterialTheme.colorScheme.surfaceVariant -> MaterialTheme.colorScheme.onSurfaceVariant
+        color.red + color.green + color.blue < 0.5 -> MaterialTheme.colorScheme.onSurface // 深色背景用浅色文字
+        else -> MaterialTheme.colorScheme.onSurface // 浅色背景用深色文字
+    }
+    
     Card(
         modifier = modifier,
         colors = CardDefaults.cardColors(containerColor = color)
@@ -317,11 +328,13 @@ private fun StatCard(
         ) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.labelMedium
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor
             )
             Text(
                 text = value,
-                style = MaterialTheme.typography.headlineMedium
+                style = MaterialTheme.typography.headlineMedium,
+                color = contentColor
             )
         }
     }

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Android 页面文字和颜色统计 + 问题检测
+Android 页面文字和颜色统计 + 问题检测 + 主题对比度检测
 输出详细报告，包含行号、上下文和建议修复
 """
 
@@ -8,6 +8,7 @@ import os
 import re
 from pathlib import Path
 from typing import Dict, List, Set, Tuple, Optional
+from dataclasses import dataclass
 
 # 所有页面文件
 SCREENS_DIR = Path(
@@ -60,7 +61,243 @@ ISSUE_TYPES = {
         "desc": "AlertDialog 标题使用 error 颜色",
         "fix": "使用 MaterialTheme.colorScheme.onSurface",
     },
+    "LOW_CONTRAST_TEXT": {
+        "severity": "WARNING",
+        "desc": "文字和背景对比度不足",
+        "fix": "调整颜色搭配确保可读性",
+    },
+    "LOW_CONTRAST_BUTTON": {
+        "severity": "WARNING",
+        "desc": "按钮颜色和背景对比度不足",
+        "fix": "确保按钮有足够的视觉层次",
+    },
 }
+
+
+@dataclass
+class ColorPair:
+    """颜色对，用于对比度检测"""
+
+    fg: str  # 前景色（文字）
+    bg: str  # 背景色
+    component: str  # 组件类型
+    line: int
+    context: str
+
+
+def hex_to_rgb(hex_color: str) -> Tuple[float, float, float]:
+    """将 hex 颜色转换为 RGB"""
+    hex_color = hex_color.strip()
+    if hex_color.startswith("#"):
+        hex_color = hex_color[1:]
+
+    if len(hex_color) == 3:
+        hex_color = "".join([c * 2 for c in hex_color])
+
+    try:
+        r = int(hex_color[0:2], 16) / 255.0
+        g = int(hex_color[2:4], 16) / 255.0
+        b = int(hex_color[4:6], 16) / 255.0
+        return (r, g, b)
+    except:
+        return (0.5, 0.5, 0.5)
+
+
+def luminance(rgb: Tuple[float, float, float]) -> float:
+    """计算颜色的相对亮度"""
+    r, g, b = rgb
+
+    # 转换到线性 RGB
+    def linear(c):
+        if c <= 0.03928:
+            return c / 12.92
+        return ((c + 0.055) / 1.055) ** 2.4
+
+    r = linear(r)
+    g = linear(g)
+    g = linear(g)
+
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b
+
+
+def contrast_ratio(
+    rgb1: Tuple[float, float, float], rgb2: Tuple[float, float, float]
+) -> float:
+    """计算两个颜色的对比度"""
+    l1 = luminance(rgb1)
+    l2 = luminance(rgb2)
+
+    lighter = max(l1, l2)
+    darker = min(l1, l2)
+
+    return (lighter + 0.05) / (darker + 0.05)
+
+
+# 常见 Material 3 颜色定义
+MATERIAL_COLORS = {
+    "primary": "#6750A4",
+    "onPrimary": "#FFFFFF",
+    "primaryContainer": "#EADDFF",
+    "onPrimaryContainer": "#21005D",
+    "secondary": "#625B71",
+    "onSecondary": "#FFFFFF",
+    "secondaryContainer": "#E8DEF8",
+    "onSecondaryContainer": "#1D192B",
+    "tertiary": "#7D5260",
+    "onTertiary": "#FFFFFF",
+    "tertiaryContainer": "#FFD8E4",
+    "onTertiaryContainer": "#31111D",
+    "error": "#B3261E",
+    "onError": "#FFFFFF",
+    "errorContainer": "#F9DEDC",
+    "onErrorContainer": "#410E0B",
+    "background": "#FFFBFE",
+    "onBackground": "#1C1B1F",
+    "surface": "#FFFBFE",
+    "onSurface": "#1C1B1F",
+    "surfaceVariant": "#E7E0EC",
+    "onSurfaceVariant": "#49454F",
+    "outline": "#79747E",
+    "outlineVariant": "#CAC4D0",
+    "success": "#388E3C",
+    "warning": "#F57C00",
+}
+
+
+def check_contrast(pair: ColorPair) -> Tuple[float, str]:
+    """检查颜色对比度，返回 (对比度, 状态)"""
+    fg_rgb = MATERIAL_COLORS.get(pair.fg, (0.5, 0.5, 0.5))
+    bg_rgb = MATERIAL_COLORS.get(pair.bg, (0.5, 0.5, 0.5))
+
+    if isinstance(fg_rgb, str):
+        fg_rgb = hex_to_rgb(fg_rgb)
+    if isinstance(bg_rgb, str):
+        bg_rgb = hex_to_rgb(bg_rgb)
+
+    ratio = contrast_ratio(fg_rgb, bg_rgb)
+
+    if ratio >= 7.0:
+        return ratio, "✅ 优秀 (AAA)"
+    elif ratio >= 4.5:
+        return ratio, "✅ 良好 (AA)"
+    elif ratio >= 3.0:
+        return ratio, "⚠️  勉强可读 (大文字)"
+    else:
+        return ratio, "❌ 对比度不足"
+
+
+def analyze_theme_contrast() -> List[Dict]:
+    """分析主题颜色对比度"""
+    issues = []
+
+    # 检测常见颜色组合
+    color_pairs = [
+        # 文字和背景组合
+        ("onPrimary", "primary", "Primary 按钮文字"),
+        ("onSecondary", "secondary", "Secondary 按钮文字"),
+        ("onTertiary", "tertiary", "Tertiary 按钮文字"),
+        ("onError", "error", "Error 按钮文字"),
+        ("onPrimaryContainer", "primaryContainer", "Primary 容器内文字"),
+        ("onSecondaryContainer", "secondaryContainer", "Secondary 容器内文字"),
+        ("onSurface", "surface", "Surface 上的文字"),
+        ("onSurfaceVariant", "surfaceVariant", "Surface Variant 上的文字"),
+        ("onBackground", "background", "Background 上的文字"),
+        ("onErrorContainer", "errorContainer", "Error 容器内文字"),
+        (
+            "onPrimary",
+            "primaryContainer",
+            "Primary 文字 on Primary Container (易读性问题)",
+        ),
+    ]
+
+    for fg, bg, name in color_pairs:
+        ratio, status = check_contrast(ColorPair(fg, bg, name, 0, ""))
+        if ratio < 4.5:
+            issues.append(
+                {
+                    "type": "LOW_CONTRAST_TEXT"
+                    if "按钮" not in name
+                    else "LOW_CONTRAST_BUTTON",
+                    "component": name,
+                    "fg": fg,
+                    "bg": bg,
+                    "ratio": round(ratio, 2),
+                    "status": status,
+                    "fix_suggestion": f"考虑使用 {bg} 上的 onSurface 或 onSurfaceVariant",
+                }
+            )
+
+    return issues
+
+
+def detect_color_usage_in_code(content: str) -> List[ColorPair]:
+    """检测代码中的颜色使用情况"""
+    pairs = []
+
+    # 检测 Card 背景色
+    card_pattern = r"CardDefaults\.cardColors\([^)]*containerColor\s*=\s*(\w+)\s*\)"
+    for match in re.finditer(card_pattern, content):
+        bg_color = match.group(1)
+        line_num = content[: match.start()].count("\n") + 1
+
+        # 检测同一行或附近的文字颜色
+        context_start = max(0, match.start() - 200)
+        context = content[context_start : match.end() + 200]
+
+        # 常见文字颜色组合
+        if "primaryContainer" in bg_color:
+            pairs.append(
+                ColorPair("onPrimaryContainer", bg_color, "Card", line_num, context)
+            )
+        elif "secondaryContainer" in bg_color:
+            pairs.append(
+                ColorPair("onSecondaryContainer", bg_color, "Card", line_num, context)
+            )
+        elif "surfaceVariant" in bg_color:
+            pairs.append(
+                ColorPair("onSurfaceVariant", bg_color, "Card", line_num, context)
+            )
+        elif "errorContainer" in bg_color:
+            pairs.append(
+                ColorPair("onErrorContainer", bg_color, "Card", line_num, context)
+            )
+
+    # 检测 TopAppBar 颜色
+    topbar_pattern = r"TopAppBar.*?\{"
+    for match in re.finditer(topbar_pattern, content):
+        line_num = content[: match.start()].count("\n") + 1
+        context_start = max(0, match.start() - 100)
+        context = content[context_start : match.end() + 300]
+
+        if "containerColor.*primary" in context:
+            pairs.append(
+                ColorPair("onPrimary", "primary", "TopAppBar", line_num, context)
+            )
+        elif "containerColor.*surface" in context:
+            pairs.append(
+                ColorPair("onSurface", "surface", "TopAppBar", line_num, context)
+            )
+
+    # 检测 Button 颜色
+    button_pattern = r"ButtonDefaults\.buttonColors\([^)]*containerColor\s*=\s*(\w+)"
+    for match in re.finditer(button_pattern, content):
+        bg_color = match.group(1)
+        line_num = content[: match.start()].count("\n") + 1
+
+        if bg_color in ["primary", "secondary", "tertiary", "error"]:
+            fg_map = {
+                "primary": "onPrimary",
+                "secondary": "onSecondary",
+                "tertiary": "onTertiary",
+                "error": "onError",
+            }
+            pairs.append(
+                ColorPair(
+                    fg_map.get(bg_color, "onPrimary"), bg_color, "Button", line_num, ""
+                )
+            )
+
+    return pairs
 
 
 def get_line_content(lines: List[str], line_num: int, context: int = 2) -> str:
@@ -126,19 +363,14 @@ def check_hardcoded_chinese(lines: List[str]) -> List[Dict]:
     chinese_pattern = re.compile(r"[\u4e00-\u9fff]+")
 
     for i, line in enumerate(lines):
-        # 跳过 stringResource 调用
         if "stringResource" in line:
             continue
-
-        # 跳过注释
         stripped = line.strip()
         if stripped.startswith("//"):
             continue
 
-        # 检测中文字符
         matches = chinese_pattern.findall(line)
         if matches:
-            # 排除常见英文单词
             exclude_words = {
                 "Game",
                 "Mode",
@@ -177,7 +409,6 @@ def check_topbar_error_color(lines: List[str]) -> List[Dict]:
 
     for i, line in enumerate(lines):
         if "TopAppBar" in line and "containerColor" in line:
-            # 检查后面几行是否包含 error
             context = " ".join(lines[i : i + 5])
             if "error" in context.lower():
                 issues.append(
@@ -198,7 +429,6 @@ def check_confirm_button_error(lines: List[str]) -> List[Dict]:
 
     for i, line in enumerate(lines):
         if "confirmButton" in line and "Button" in line:
-            # 检查后面几行是否包含 error
             context = " ".join(lines[i : i + 8])
             if "error" in context:
                 issues.append(
@@ -217,7 +447,6 @@ def check_custom_color_class(lines: List[str]) -> List[Dict]:
     """检测使用 Success/Error/Warning 自定义颜色类（排除从 theme 导入的）"""
     issues = []
 
-    # 检查文件是否有从 theme 导入颜色
     has_theme_import = False
     for line in lines:
         if "import" in line and (
@@ -232,7 +461,6 @@ def check_custom_color_class(lines: List[str]) -> List[Dict]:
 
     if not has_theme_import:
         for i, line in enumerate(lines):
-            # 检测 import（排除从 theme 导入的）
             if "import" in line and (
                 "Success" in line or "Error" in line or "Warning" in line
             ):
@@ -245,7 +473,6 @@ def check_custom_color_class(lines: List[str]) -> List[Dict]:
                         }
                     )
 
-            # 检测使用
             if (
                 re.search(r"\b(Success|Error|Warning)\b", line)
                 and "MaterialTheme" not in line
@@ -290,7 +517,6 @@ def check_card_error_background(lines: List[str]) -> List[Dict]:
     for i, line in enumerate(lines):
         if "Card" in line and "cardColors" in line:
             context = " ".join(lines[i : i + 5])
-            # 只检测硬编码的 error/warning，不检测 errorContainer/warningContainer
             if (
                 "error" in context.lower() or "warning" in context.lower()
             ) and "Container" not in context:
@@ -338,7 +564,6 @@ def analyze_screen(file_path: Path) -> Dict:
     string_count, resources = count_string_resources(content)
     colors = count_button_colors(content)
 
-    # 检测各种问题
     all_issues = []
 
     hardcoded_chinese = check_hardcoded_chinese(lines)
@@ -379,26 +604,9 @@ def analyze_screen(file_path: Path) -> Dict:
     }
 
 
-def generate_fix_patch(screen: Dict, issue: Dict) -> str:
-    """生成修复补丁"""
-    issue_type = issue["type"]
-    info = ISSUE_TYPES.get(issue_type, {})
-    fix = info.get("fix", "")
-
-    lines = []
-    lines.append(f"  文件: {screen['file']}")
-    lines.append(f"  行号: {issue.get('line', 'N/A')}")
-    lines.append(f"  问题: {info.get('desc', 'Unknown')}")
-    lines.append(f"  建议修复: {fix}")
-    if "content" in issue:
-        lines.append(f"  当前代码: {issue['content'][:100]}")
-
-    return "\n".join(lines)
-
-
 def main():
     print("=" * 80)
-    print("Android 页面文字和颜色统计 + 详细问题检测报告")
+    print("Android 页面文字和颜色统计 + 问题检测 + 主题对比度分析")
     print("=" * 80)
     print()
 
@@ -444,16 +652,38 @@ def main():
     sorted_results = sorted(results.values(), key=lambda x: x["name"])
 
     # ============================================================
-    # 详细问题报告
+    # 主题对比度分析
     # ============================================================
     print("=" * 80)
+    print("🎨 主题颜色对比度分析")
+    print("=" * 80)
+    print()
+    print("根据 WCAG 2.0 标准:")
+    print("  - AAA: 对比度 ≥ 7.0 (适合所有文字)")
+    print("  - AA: 对比度 ≥ 4.5 (适合正文)")
+    print("  - 大文字: 对比度 ≥ 3.0 (适合 18pt+ 或 14pt 粗体)")
+    print("  - 不足: 对比度 < 3.0 (不推荐)")
+    print()
+
+    contrast_issues = analyze_theme_contrast()
+
+    print("常用颜色组合对比度:")
+    print("-" * 80)
+    for item in contrast_issues:
+        print(
+            f"  {item['component']:30s} {item['fg']:20s} on {item['bg']:20s} {item['ratio']:5.2f} {item['status']}"
+        )
+
+    # ============================================================
+    # 详细问题报告
+    # ============================================================
+    print("\n" + "=" * 80)
     print("🔍 详细问题报告")
     print("=" * 80)
 
     if not all_issues:
-        print("\n✅ 没有检测到问题!")
+        print("\n✅ 没有检测到代码问题!")
     else:
-        # 按严重程度分组
         errors = [
             i
             for i in all_issues
@@ -465,32 +695,35 @@ def main():
             if ISSUE_TYPES.get(i["type"], {}).get("severity") == "WARNING"
         ]
 
-        print(f"\n❌ 严重问题 ({len(errors)} 个)")
-        print("-" * 80)
-        for issue in errors:
-            print(f"\n📱 {issue['screen']}")
-            print(
-                f"   行 {issue.get('line', 'N/A')}: {ISSUE_TYPES[issue['type']]['desc']}"
-            )
-            if "content" in issue:
-                print(f"   代码: {issue['content'][:80]}")
-            if "fix_suggestion" in issue:
-                print(f"   修复: {issue['fix_suggestion']}")
+        if errors:
+            print(f"\n❌ 严重问题 ({len(errors)} 个)")
+            print("-" * 80)
+            for issue in errors:
+                print(f"\n📱 {issue['screen']}")
+                print(
+                    f"   行 {issue.get('line', 'N/A')}: {ISSUE_TYPES[issue['type']]['desc']}"
+                )
+                if "content" in issue:
+                    print(f"   代码: {issue['content'][:80]}")
+                if "fix_suggestion" in issue:
+                    print(f"   修复: {issue['fix_suggestion']}")
 
-        print(f"\n⚠️  警告 ({len(warnings)} 个)")
-        print("-" * 80)
-        for issue in warnings:
-            print(f"\n📱 {issue['screen']}")
-            print(
-                f"   行 {issue.get('line', 'N/A')}: {ISSUE_TYPES[issue['type']]['desc']}"
-            )
-            if "content" in issue:
-                print(f"   代码: {issue['content'][:80]}")
-            if "fix_suggestion" in issue:
-                print(f"   修复: {issue['fix_suggestion']}")
+        if warnings:
+            print(f"\n⚠️  警告 ({len(warnings)} 个)")
+            print("-" * 80)
+            for issue in warnings[:20]:  # 只显示前20个
+                print(f"\n📱 {issue['screen']}")
+                print(
+                    f"   行 {issue.get('line', 'N/A')}: {ISSUE_TYPES[issue['type']]['desc']}"
+                )
+                if "content" in issue:
+                    print(f"   代码: {issue['content'][:80]}")
+
+            if len(warnings) > 20:
+                print(f"\n   ... 还有 {len(warnings) - 20} 个警告")
 
     # ============================================================
-    # 每个页面的详细报告
+    # 各页面详细报告
     # ============================================================
     print("\n" + "=" * 80)
     print("📋 各页面详细报告")
@@ -524,9 +757,14 @@ def main():
     print("=" * 80)
     print(f"页面总数: {len(results)}")
     print(f"文字总数: {total_strings}")
-    print(f"问题总数: {len(all_issues)}")
-    print(f"  - 严重: {len(errors)}")
-    print(f"  - 警告: {len(warnings)}")
+    print(f"代码问题: {len(all_issues)}")
+    print(
+        f"  - 严重: {len([i for i in all_issues if ISSUE_TYPES.get(i['type'], {}).get('severity') == 'ERROR'])}"
+    )
+    print(
+        f"  - 警告: {len([i for i in all_issues if ISSUE_TYPES.get(i['type'], {}).get('severity') == 'WARNING'])}"
+    )
+    print(f"对比度问题: {len([i for i in contrast_issues if i['ratio'] < 4.5])}")
     print()
     print("颜色使用频率:")
     sorted_colors = sorted(total_colors.items(), key=lambda x: x[1], reverse=True)
@@ -534,67 +772,6 @@ def main():
         if count > 0:
             bar = "█" * min(count // 2, 35)
             print(f"  {color:20s}: {count:3d} {bar}")
-
-    # ============================================================
-    # 修复建议
-    # ============================================================
-    if all_issues:
-        print("\n" + "=" * 80)
-        print("🔧 修复建议")
-        print("=" * 80)
-
-        # 按文件分组
-        by_file = {}
-        for issue in all_issues:
-            f = issue["file"]
-            if f not in by_file:
-                by_file[f] = []
-            by_file[f].append(issue)
-
-        for file_path, issues in by_file.items():
-            screen_name = Path(file_path).stem
-            print(f"\n📄 {file_path}")
-            print("-" * 80)
-
-            for i, issue in enumerate(issues, 1):
-                issue_info = ISSUE_TYPES.get(issue["type"], {})
-                print(
-                    f"\n  [{i}] {issue_info.get('desc', 'Unknown')} (行{issue.get('line', '?')})"
-                )
-                print(f"      修复: {issue_info.get('fix', 'N/A')}")
-                if "context" in issue:
-                    print(f"      上下文:")
-                    for line in issue["context"].split("\n"):
-                        print(f"        {line}")
-
-    # ============================================================
-    # 生成修复脚本
-    # ============================================================
-    print("\n" + "=" * 80)
-    print("📝 快速修复脚本")
-    print("=" * 80)
-    print("""
-# 以下命令可以快速修复常见问题:
-
-# 1. 提取硬编码中文到 strings.xml
-# 手动处理：查找硬编码中文，添加到 strings.xml
-
-# 2. 修复 TopAppBar error 颜色
-sed -i 's/containerColor = MaterialTheme.colorScheme.error/containerColor = MaterialTheme.colorScheme.primary/g' \\
-    kotlin-rainstorm-client/app/src/main/java/com/gomoku/client/presentation/ui/screens/*/*.kt
-
-# 3. 修复确认按钮 error 颜色
-sed -i 's/Button.*containerColor.*error/Button/g' \\
-    kotlin-rainstorm-client/app/src/main/java/com/gomoku/client/presentation/ui/screens/*/*.kt
-
-# 4. 替换自定义颜色类为 MaterialTheme
-sed -i 's/Success/MaterialTheme.colorScheme.primary/g' \\
-    kotlin-rainstorm-client/app/src/main/java/com/gomoku/client/presentation/ui/screens/*/*.kt
-sed -i 's/Error/MaterialTheme.colorScheme.error/g' \\
-    kotlin-rainstorm-client/app/src/main/java/com/gomoku/client/presentation/ui/screens/*/*.kt
-sed -i 's/Warning/MaterialTheme.colorScheme.onSurface/g' \\
-    kotlin-rainstorm-client/app/src/main/java/com/gomoku/client/presentation/ui/screens/*/*.kt
-""")
 
 
 if __name__ == "__main__":
