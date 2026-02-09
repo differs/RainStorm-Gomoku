@@ -183,7 +183,9 @@ data class RankInfo(
 data class MatchmakingState(
     val status: MatchmakingStatus = MatchmakingStatus.IDLE,
     val waitTimeSeconds: Int = 0,
-    val estimatedWait: Int = 0
+    val estimatedWait: Int = 0,
+    val isHandshakeComplete: Boolean = false,
+    val errorMessage: String? = null
 )
 
 enum class MatchmakingStatus {

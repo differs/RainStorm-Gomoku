@@ -104,6 +104,8 @@ class GameRepository @Inject constructor(
                     elo = response.yourElo
                 )
                 _userNickname.value = response.yourNickname ?: ""
+                _matchmakingState.value = _matchmakingState.value.copy(isHandshakeComplete = true)
+                Log.d(TAG, "  Handshake complete, isHandshakeComplete=true")
                 Log.d(TAG, "  _player.value set, about to emit to flow...")
                 val emitted = _handshakeOk.tryEmit(response)
                 Log.d(TAG, "=== [REPO] HandshakeOk tryEmit result: $emitted ===")
@@ -770,9 +772,40 @@ class GameRepository @Inject constructor(
     }
 
     fun quickMatch(variant: GameVariant) {
+        val currentState = _matchmakingState.value
+        val connectionReady = webSocketClient.connectionState.value.status == ConnectionStatus.READY
+        
+        Log.d(TAG, "quickMatch: isHandshakeComplete=${currentState.isHandshakeComplete}, connectionReady=$connectionReady")
+        
+        // Check if handshake is complete before sending match request
+        if (!currentState.isHandshakeComplete || !connectionReady) {
+            Log.w(TAG, "quickMatch: handshake not complete (isHandshakeComplete=${currentState.isHandshakeComplete}), auto-connecting...")
+            
+            _matchmakingState.value = currentState.copy(
+                status = MatchmakingStatus.IDLE,
+                errorMessage = "Connecting... please wait"
+            )
+            
+            // Attempt to connect
+            val result = webSocketClient.reconnect()
+            if (result.isFailure) {
+                Log.e(TAG, "quickMatch: failed to connect", result.exceptionOrNull())
+                _matchmakingState.value = _matchmakingState.value.copy(
+                    status = MatchmakingStatus.IDLE,
+                    errorMessage = "Connection failed: ${result.exceptionOrNull()?.message}"
+                )
+                return
+            }
+            
+            Log.d(TAG, "quickMatch: reconnect initiated, waiting for handshake...")
+            return
+        }
+        
+        // Handshake complete, proceed with matching
         webSocketClient.sendMessage(ClientMessage.QuickMatch(variant = variant.toServerString()))
         _gameStatus.value = GameStatus.MATCHMAKING
-        _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.SEARCHING)
+        _matchmakingState.value = _matchmakingState.value.copy(status = MatchmakingStatus.SEARCHING)
+        Log.d(TAG, "quickMatch: sent match request, status=SEARCHING")
     }
 
     fun cancelMatch() {
