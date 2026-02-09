@@ -5,6 +5,7 @@ import com.gomoku.client.data.dto.*
 import com.gomoku.client.domain.model.ConnectionState
 import com.gomoku.client.domain.model.ConnectionStatus
 import com.gomoku.client.util.Logger
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -115,7 +116,7 @@ class GomokuWebSocketClient @Inject constructor(
         if (serverUrl.isEmpty()) {
             return Result.failure(IllegalStateException("No previous URL to reconnect to"))
         }
-        return runBlocking {
+        return kotlinx.coroutines.runBlocking(Dispatchers.IO) {
             connect(serverUrl)
         }
     }
@@ -138,8 +139,4 @@ class GomokuWebSocketClient @Inject constructor(
     companion object {
         private const val TAG = "GomokuWebSocket"
     }
-}
-
-private fun <T> runBlocking(block: suspend () -> T): T {
-    return kotlinx.coroutines.runBlocking { block() }
 }
