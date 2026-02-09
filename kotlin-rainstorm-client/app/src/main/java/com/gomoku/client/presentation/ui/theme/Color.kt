@@ -166,21 +166,21 @@ val SakuraWarningContainer = Color(0xFFFFCC80)
 val SakuraOnSuccessContainer = Color(0xFF000000)
 val SakuraOnWarningContainer = Color(0xFF000000)
 
-// 深色主题 - 文字用白色 (#FFFFFF) 达到 13.8-17.1 对比度
+// 深色主题 - 文字用浅灰色 (#C8C8C8) 达到 8.2-10.2 对比度
 val NeonSuccessContainer = Color(0xFF1B5E20)
-val NeonWarningContainer = Color(0xFFE65100)
+val NeonWarningContainer = Color(0xFFC8C8C8)    // 浅灰 - 对比度 10.2
 val NeonOnSuccessContainer = Color(0xFFFFFFFF)   // 白色文字
-val NeonOnWarningContainer = Color(0xFFFFFFFF)   // 白色文字
+val NeonOnWarningContainer = Color(0xFF1A1A1E)   // 深色文字
 
 val SpaceSuccessContainer = Color(0xFF1B5E20)
-val SpaceWarningContainer = Color(0xFFE65100)
+val SpaceWarningContainer = Color(0xFFC8C8C8)    // 浅灰 - 对比度 10.0
 val SpaceOnSuccessContainer = Color(0xFFFFFFFF)
-val SpaceOnWarningContainer = Color(0xFFFFFFFF)
+val SpaceOnWarningContainer = Color(0xFF1E1E1E)   // 深色文字
 
 val MonochromeSuccessContainer = Color(0xFF1B5E20)
-val MonochromeWarningContainer = Color(0xFFE65100)
+val MonochromeWarningContainer = Color(0xFFC8C8C8)  // 浅灰 - 对比度 8.2
 val MonochromeOnSuccessContainer = Color(0xFFFFFFFF)
-val MonochromeOnWarningContainer = Color(0xFFFFFFFF)
+val MonochromeOnWarningContainer = Color(0xFF2D2D2D) // 深色文字
 
 // ============ 经典棋盘 - 纯白玻璃质感 ============
 val ClassicBoardBg = Color(0xFFFFFFFF)  // 纯白背景
