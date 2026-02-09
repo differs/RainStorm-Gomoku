@@ -1136,8 +1136,10 @@ async fn handle_client_message(
 
         ClientMessage::Reconnect { game_id } => {
             let pid = player_id.as_ref().ok_or("Not authenticated")?;
+            info!("[Reconnect] Player {} requesting reconnect to game {}", pid, game_id);
 
             if let Some(room_handle) = state.rooms.get(&*game_id) {
+                info!("[Reconnect] Found room in memory, sending GetFullState command");
                 let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
                 let _ = room_handle.send(RoomCommand::GetFullState {
                     player_id: pid.clone(),
@@ -1145,42 +1147,36 @@ async fn handle_client_message(
                 });
 
                 match respond_rx.await {
-                    Ok(state_msg) => match state_msg {
-                        ServerMessage::GameStart {
-                            room_id,
-                            board,
-                            your_color,
-                            opponent_id,
-                            opponent_color,
-                            next_turn,
-                        } => {
-                            let game_state = Box::new(ServerMessage::GameStart {
+                    Ok(state_msg) => {
+                        info!(
+                            "[Reconnect] Received state message type: {:?}",
+                            std::mem::discriminant(&state_msg)
+                        );
+                        match state_msg {
+                            ServerMessage::GameStart {
                                 room_id,
                                 board,
                                 your_color,
                                 opponent_id,
                                 opponent_color,
                                 next_turn,
-                            });
-                            Ok(Some(ServerMessage::ReconnectResponse {
-                                game_id: game_id.clone(),
-                                game_state: Some(game_state),
-                            }))
-                        },
-                        ServerMessage::GameOver {
-                            room_id,
-                            winner,
-                            reason,
-                            final_board,
-                            winning_line,
-                            ad_bonus_available,
-                            elo_before,
-                            base_change,
-                            bonus,
-                            elo_after,
-                        } => {
-                            // 返回个性化的 GameOver 消息（只包含玩家自己的 ELO）
-                            let game_over_msg = Box::new(ServerMessage::GameOver {
+                            } => {
+                                info!("[Reconnect] GameStart: room={}, board_len={}, your_color={}, opponent={}",
+                                      room_id, board.len(), your_color, opponent_id);
+                                let game_state = Box::new(ServerMessage::GameStart {
+                                    room_id,
+                                    board,
+                                    your_color,
+                                    opponent_id,
+                                    opponent_color,
+                                    next_turn,
+                                });
+                                Ok(Some(ServerMessage::ReconnectResponse {
+                                    game_id: game_id.clone(),
+                                    game_state: Some(game_state),
+                                }))
+                            },
+                            ServerMessage::GameOver {
                                 room_id,
                                 winner,
                                 reason,
@@ -1191,24 +1187,51 @@ async fn handle_client_message(
                                 base_change,
                                 bonus,
                                 elo_after,
-                            });
-                            Ok(Some(ServerMessage::ReconnectResponse {
-                                game_id: game_id.clone(),
-                                game_state: Some(game_over_msg),
-                            }))
-                        },
-                        _ => Ok(Some(ServerMessage::ReconnectResponse {
-                            game_id: game_id.clone(),
-                            game_state: None,
-                        })),
+                            } => {
+                                info!(
+                                    "[Reconnect] GameOver: room={}, winner={}, reason={}",
+                                    room_id, winner, reason
+                                );
+                                let game_over_msg = Box::new(ServerMessage::GameOver {
+                                    room_id,
+                                    winner,
+                                    reason,
+                                    final_board,
+                                    winning_line,
+                                    ad_bonus_available,
+                                    elo_before,
+                                    base_change,
+                                    bonus,
+                                    elo_after,
+                                });
+                                Ok(Some(ServerMessage::ReconnectResponse {
+                                    game_id: game_id.clone(),
+                                    game_state: Some(game_over_msg),
+                                }))
+                            },
+                            other => {
+                                warn!(
+                                    "[Reconnect] Unexpected message type: {:?}",
+                                    std::mem::discriminant(&other)
+                                );
+                                Ok(Some(ServerMessage::ReconnectResponse {
+                                    game_id: game_id.clone(),
+                                    game_state: None,
+                                }))
+                            },
+                        }
                     },
-                    Err(_) => Ok(Some(ServerMessage::Error {
-                        code: 500,
-                        message: "Failed to get game state".to_string(),
-                        hint: None,
-                    })),
+                    Err(e) => {
+                        error!("[Reconnect] Failed to receive game state: {}", e);
+                        Ok(Some(ServerMessage::Error {
+                            code: 500,
+                            message: format!("Failed to get game state: {}", e),
+                            hint: None,
+                        }))
+                    },
                 }
             } else {
+                warn!("[Reconnect] Room {} not found in memory for player {}", game_id, pid);
                 Ok(Some(ServerMessage::ReconnectResponse {
                     game_id: game_id.clone(),
                     game_state: None,

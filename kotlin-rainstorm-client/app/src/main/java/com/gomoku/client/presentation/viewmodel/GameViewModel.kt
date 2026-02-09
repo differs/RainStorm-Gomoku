@@ -622,6 +622,10 @@ class GameViewModel @Inject constructor(
         cancelMatchUseCase()
     }
 
+    fun setGameStatus(status: com.gomoku.client.domain.model.GameStatus) {
+        repository.updateGameStatus(status)
+    }
+
     fun requestMatch(variant: com.gomoku.client.domain.model.GameVariant) {
         viewModelScope.launch {
             Log.d(TAG, "requestMatch: variant=$variant, currentStatus=${_connectionStatus.value}")

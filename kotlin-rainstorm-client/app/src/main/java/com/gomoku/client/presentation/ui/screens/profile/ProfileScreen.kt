@@ -24,6 +24,7 @@ fun ProfileScreen(
     onNavigateToNicknameSettings: () -> Unit = {}
 ) {
     val player = viewModel.player.collectAsState().value
+    val userNickname = viewModel.userNickname.collectAsState().value
     val connectionStatus = viewModel.connectionStatus.collectAsState().value
 
     var isConnecting by remember { mutableStateOf(false) }
@@ -112,10 +113,11 @@ fun ProfileScreen(
                                 style = MaterialTheme.typography.headlineSmall
                             )
 
-                            if (!p.nickname.isNullOrBlank()) {
+                            val displayNickname = p.nickname?.takeIf { it.isNotBlank() } ?: userNickname.takeIf { it.isNotBlank() }
+                            if (!displayNickname.isNullOrBlank()) {
                                 Spacer(modifier = Modifier.height(8.dp))
                                 Text(
-                                    text = p.nickname,
+                                    text = displayNickname,
                                     style = MaterialTheme.typography.titleLarge,
                                     color = MaterialTheme.colorScheme.primary
                                 )

@@ -88,7 +88,8 @@ class GameRepository @Inject constructor(
                 _player.value = Player(
                     id = response.yourId,
                     publicKey = "",
-                    nickname = response.yourNickname
+                    nickname = response.yourNickname,
+                    elo = response.yourElo
                 )
                 _userNickname.value = response.yourNickname ?: ""
                 Log.d(TAG, "  _player.value set, about to emit to flow...")
@@ -572,7 +573,11 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<ListPendingGamesResponse>()
             .onEach { response ->
-                Log.d(TAG, "ListPendingGamesResponse: ${response.games.size} pending games")
+                Log.d(TAG, "=== [ListPendingGamesResponse] ===")
+                Log.d(TAG, "  games count: ${response.games.size}")
+                response.games.forEachIndexed { index, game ->
+                    Log.d(TAG, "  Game[$index]: id=${game.gameId}, move=${game.moveNumber}, yourColor=${game.yourColor}, opponent=${game.opponentId.take(8)}...")
+                }
                 // Emit event for UI to show dialog
                 _uiEvents.emit(GameViewModel.UiEvent.ShowPendingGames(response.games))
             }
@@ -581,68 +586,112 @@ class GameRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<ReconnectResponse>()
             .onEach { response ->
-                Log.d(TAG, "ReconnectResponse: gameId=${response.gameId}, gameState=${response.gameState != null}")
+                Log.d(TAG, "=== [ReconnectResponse] Received ===")
+                Log.d(TAG, "  gameId: ${response.gameId}")
+                Log.d(TAG, "  gameState: ${response.gameState?.javaClass?.simpleName ?: "null"}")
+
                 response.gameState?.let { state ->
                     when (state) {
                         is GameStateWrapper.GameStartState -> {
-                            val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
-                            val board = Board.fromFlatList(state.board, boardSize)
-                            val myColor = Stone.fromString(state.yourColor)
-                            val opponentColor = Stone.fromString(state.opponentColor)
-                            val nextPlayer = Stone.fromString(state.nextTurn)
+                            Log.d(TAG, "[GameStartState] Parsing game state...")
+                            Log.d(TAG, "  roomId: ${state.roomId}")
+                            Log.d(TAG, "  yourColor: ${state.yourColor}")
+                            Log.d(TAG, "  opponentColor: ${state.opponentColor}")
+                            Log.d(TAG, "  opponentId: ${state.opponentId}")
+                            Log.d(TAG, "  nextTurn: ${state.nextTurn}")
+                            Log.d(TAG, "  board.size: ${state.board.size}")
 
-                            val newMoveNumbers = mutableMapOf<Point, Int>()
-                            var moveNum = 1
-                            for (y in 0 until boardSize) {
-                                for (x in 0 until boardSize) {
-                                    val stone = board.cells[y][x]
-                                    if (stone != Stone.EMPTY) {
-                                        val point = Point(x, y)
-                                        newMoveNumbers[point] = moveNum++
-                                    }
-                                }
+                            // Log board data sample
+                            val nonEmptyCount = state.board.count { it != 0 }
+                            Log.d(TAG, "  board non-empty cells: $nonEmptyCount")
+                            if (state.board.isNotEmpty()) {
+                                Log.d(TAG, "  board[0..10]: ${state.board.take(10)}")
                             }
 
-                            _currentGame.value = GameRoom(
-                                id = state.roomId,
-                                playerBlack = "",
-                                playerWhite = "",
-                                board = board,
-                                nextPlayer = nextPlayer,
-                                moveNumber = state.board.count { it != 0 }.toInt(),
-                                lastMove = null,
-                                rules = GameRules(variant = GameVariant.FREESTYLE),
-                                myColor = myColor,
-                                opponentId = state.opponentId,
-                                opponentElo = 0,
-                                opponentRankName = "",
-                                opponentCountry = null,
-                                moveNumbers = newMoveNumbers
-                            )
-                            Log.d(TAG, "Reconnected to game: ${state.roomId}")
+                             try {
+                                val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
+                                Log.d(TAG, "  calculated boardSize: $boardSize")
+                                val board = Board.fromFlatList(state.board, boardSize)
+                                Log.d(TAG, "  board created successfully")
+                                Log.d(TAG, "  board cells[0]: ${board.cells[0].take(5)}")
+
+                                val myColor = Stone.fromString(state.yourColor)
+                                val nextPlayer = Stone.fromString(state.nextTurn)
+                                Log.d(TAG, "  myColor: $myColor, opponentColor derived from myColor, nextTurn: $nextPlayer")
+
+                                val newMoveNumbers = mutableMapOf<Point, Int>()
+                                var moveNum = 1
+                                for (y in 0 until boardSize) {
+                                    for (x in 0 until boardSize) {
+                                        val stone = board.cells[y][x]
+                                        if (stone != Stone.EMPTY) {
+                                            val point = Point(x, y)
+                                            newMoveNumbers[point] = moveNum++
+                                        }
+                                    }
+                                }
+                                Log.d(TAG, "  moveNumbers count: ${newMoveNumbers.size}")
+
+                                _currentGame.value = GameRoom(
+                                    id = state.roomId,
+                                    playerBlack = "",
+                                    playerWhite = "",
+                                    board = board,
+                                    nextPlayer = nextPlayer,
+                                    moveNumber = state.board.count { it != 0 }.toInt(),
+                                    lastMove = null,
+                                    rules = GameRules(variant = GameVariant.FREESTYLE),
+                                    myColor = myColor,
+                                    opponentId = state.opponentId,
+                                    opponentElo = 0,
+                                    opponentRankName = "",
+                                    opponentCountry = null,
+                                    moveNumbers = newMoveNumbers
+                                )
+                                Log.d(TAG, "=== [Reconnect] SUCCESS: Game restored ${state.roomId}")
+                            } catch (e: Exception) {
+                                Log.e(TAG, "[Reconnect] FAILED to parse game state: ${e.message}")
+                                Log.e(TAG, "[Reconnect] Stack trace: ", e)
+                            }
                         }
                         is GameStateWrapper.GameOverState -> {
-                            val boardSize = kotlin.math.sqrt(state.finalBoard.size.toDouble()).toInt()
-                            val board = Board.fromFlatList(state.finalBoard, boardSize)
+                            Log.d(TAG, "[GameOverState] Game already ended")
+                            Log.d(TAG, "  roomId: ${state.roomId}")
+                            Log.d(TAG, "  winner: ${state.winner}")
+                            Log.d(TAG, "  reason: ${state.reason}")
+                            Log.d(TAG, "  finalBoard.size: ${state.finalBoard.size}")
 
-                            val myColor = _currentGame.value?.myColor ?: Stone.BLACK
-                            val myElo = if (myColor == Stone.BLACK) state.newEloBlack else state.newEloWhite
-                            val opponentElo = if (myColor == Stone.BLACK) state.newEloWhite else state.newEloBlack
+                            try {
+                                val boardSize = kotlin.math.sqrt(state.finalBoard.size.toDouble()).toInt()
+                                val board = Board.fromFlatList(state.finalBoard, boardSize)
+                                Log.d(TAG, "  board restored successfully")
 
-                            _currentGame.value = _currentGame.value?.copy(
-                                board = board,
-                                outcome = when (state.winner.lowercase()) {
-                                    "black" -> if (myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
-                                    "white" -> if (myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
-                                    else -> GameOutcome.DRAW
-                                },
-                                finalEloChanges = Pair(state.newEloBlack, state.newEloWhite)
-                            )
+                                val myColor = _currentGame.value?.myColor ?: Stone.BLACK
+                                val myElo = if (myColor == Stone.BLACK) state.newEloBlack else state.newEloWhite
+                                val opponentElo = if (myColor == Stone.BLACK) state.newEloWhite else state.newEloBlack
 
-                            _gameStatus.value = GameStatus.GAME_OVER
-                            Log.d(TAG, "Reconnected: game over, winner=${state.winner}")
+                                _currentGame.value = _currentGame.value?.copy(
+                                    board = board,
+                                    outcome = when (state.winner.lowercase()) {
+                                        "black" -> if (myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
+                                        "white" -> if (myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
+                                        else -> GameOutcome.DRAW
+                                    },
+                                    finalEloChanges = Pair(state.newEloBlack, state.newEloWhite)
+                                )
+
+                                _gameStatus.value = GameStatus.GAME_OVER
+                                Log.d(TAG, "=== [Reconnect] Game over shown, winner=${state.winner}")
+                            } catch (e: Exception) {
+                                Log.e(TAG, "[Reconnect] FAILED to parse GameOver state: ${e.message}")
+                            }
+                        }
+                        else -> {
+                            Log.w(TAG, "[Reconnect] Unknown gameState type: ${state.javaClass.simpleName}")
                         }
                     }
+                } ?: run {
+                    Log.w(TAG, "[Reconnect] gameState is null - game may not exist or already cleaned up")
                 }
             }
             .launchIn(scope)
@@ -711,6 +760,10 @@ class GameRepository @Inject constructor(
         webSocketClient.sendMessage(ClientMessage.CancelMatch)
         _gameStatus.value = GameStatus.IDLE
         _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.CANCELLED)
+    }
+
+    fun updateGameStatus(status: GameStatus) {
+        _gameStatus.value = status
     }
 
     fun makeMove(roomId: String, x: Int, y: Int) {
@@ -800,10 +853,12 @@ class GameRepository @Inject constructor(
     }
 
     fun listPendingGames() {
+        Log.d(TAG, "[ListPendingGames] Sending request")
         webSocketClient.sendMessage(ClientMessage.ListPendingGames)
     }
 
     fun reconnect(gameId: String) {
+        Log.d(TAG, "[Reconnect] Sending reconnect request for gameId=$gameId")
         webSocketClient.sendMessage(ClientMessage.Reconnect(gameId = gameId))
     }
 
