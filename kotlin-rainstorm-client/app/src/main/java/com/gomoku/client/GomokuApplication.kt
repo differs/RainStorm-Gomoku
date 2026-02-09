@@ -9,42 +9,37 @@ import dagger.hilt.android.HiltAndroidApp
 
 @HiltAndroidApp
 class GomokuApplication : Application() {
-    
+
     override fun onCreate() {
         super.onCreate()
-        
-        Log.d("GomokuApplication", "Initializing AdMob and preloading ads...")
-        
-        // Initialize AdMob and preload ads
-        AdManager.initialize(this)
-        
-        // Preload app open ad immediately
-        Log.d("GomokuApplication", "Starting app open ad preload...")
-        AdManager.loadAppOpenAd(this)
-        
-        // Preload rewarded ad on main thread (must be called on main UI thread)
-        // Use Handler with main looper to ensure main UI thread execution
-        Handler(Looper.getMainLooper()).post {
-            try {
-                Log.d("GomokuApplication", "Starting rewarded ad preload...")
-                AdManager.loadRewardedAd(this)
-                Log.d("GomokuApplication", "Rewarded ad preload completed")
-            } catch (e: Exception) {
-                Log.e("GomokuApplication", "Error preloading rewarded ad: ${e.message}", e)
+
+        Log.d("GomokuApplication", "Initializing AdMob...")
+
+        // Initialize AdMob and preload ads after initialization completes
+        AdManager.initialize(this) {
+            // This callback runs after MobileAds is fully initialized
+            Log.d("GomokuApplication", "MobileAds initialized, preloading ads...")
+
+            // Preload rewarded ad on main thread
+            Handler(Looper.getMainLooper()).post {
+                try {
+                    Log.d("GomokuApplication", "Starting rewarded ad preload...")
+                    AdManager.loadRewardedAd(this)
+                    Log.d("GomokuApplication", "Rewarded ad preload completed")
+                } catch (e: Exception) {
+                    Log.e("GomokuApplication", "Error preloading rewarded ad: ${e.message}", e)
+                }
             }
+
+            // Preload banner ads in the background
+            preloadBannerAds()
         }
-        
-        // Preload banner ads in the background
-        preloadBannerAds()
     }
-    
+
     private fun preloadBannerAds() {
-        // Banner ads are loaded on-demand in composables,
-        // but we can warm up the AdMob SDK by loading a test request
         Thread {
             try {
                 val request = com.google.android.gms.ads.AdRequest.Builder().build()
-                // This warms up the AdMob SDK for faster subsequent loads
                 Log.d("GomokuApplication", "AdMob SDK warmed up")
             } catch (e: Exception) {
                 Log.w("GomokuApplication", "Failed to warm up AdMob SDK: ${e.message}")

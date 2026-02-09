@@ -29,10 +29,18 @@ object AdManager {
     private const val TAG = "AdManager"
     
     // Splash/Opening screen app open ad (开屏广告)
-    const val APP_OPEN_AD_UNIT_ID = "ca-app-pub-3940256099942544/5419468256"
+    const val APP_OPEN_AD_UNIT_ID = "ca-app-pub-3940256099942544/9257395921"
+    // Interstitial ad (插页式广告)
+    const val INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/1033173712"
+    // Banner ads (横幅广告)
     const val BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/6300978111"
     const val ADAPTIVE_BANNER_AD_UNIT_ID = "ca-app-pub-3940256099942544/9214589741"
+    // Rewarded ads (奖励广告)
     const val REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    const val REWARDED_INTERSTITIAL_AD_UNIT_ID = "ca-app-pub-3940256099942544/5354046379"
+    // Native ads (原生广告)
+    const val NATIVE_AD_UNIT_ID = "ca-app-pub-3940256099942544/2247696110"
+    const val NATIVE_VIDEO_AD_UNIT_ID = "ca-app-pub-3940256099942544/1044960115"
     
     private const val MAX_RETRY_COUNT = 3
     private const val INITIAL_RETRY_DELAY_MS = 1000L
@@ -50,12 +58,18 @@ object AdManager {
     private var preloadJob: Job? = null
     private const val preloadIntervalMs = 30000L
     
-    fun initialize(context: Context) {
+    private var isMobileAdsInitialized = false
+
+    fun initialize(context: Context, onInitialized: (() -> Unit)? = null) {
         MobileAds.initialize(context) { status ->
             Log.d(TAG, "MobileAds initialized: $status")
+            isMobileAdsInitialized = true
+            startPeriodicPreload(context)
+            onInitialized?.invoke()
         }
-        startPeriodicPreload(context)
     }
+
+    fun isInitialized(): Boolean = isMobileAdsInitialized
     
     private fun startPeriodicPreload(context: Context) {
         preloadJob?.cancel()
@@ -78,6 +92,7 @@ object AdManager {
     }
     
     fun loadAppOpenAd(context: Context, onAdLoaded: ((Boolean) -> Unit)? = null, withRetry: Boolean = true) {
+        Log.d(TAG, "loadAppOpenAd called, withRetry=$withRetry, existingAd=${appOpenAd != null}")
         if (isLoadingAppOpenAd) {
             onAdLoaded?.invoke(appOpenAd != null)
             return
@@ -106,7 +121,7 @@ object AdManager {
                 }
                 
                 override fun onAdFailedToLoad(loadAdError: LoadAdError) {
-                    Log.w(TAG, "App open ad failed to load: ${loadAdError.message}")
+                    Log.w(TAG, "App open ad failed to load: ${loadAdError.message}, code=${loadAdError.code}, domain=${loadAdError.domain}")
                     isLoadingAppOpenAd = false
                     appOpenAd = null
                     
