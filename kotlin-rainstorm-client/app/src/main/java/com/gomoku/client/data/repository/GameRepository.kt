@@ -773,6 +773,15 @@ class GameRepository @Inject constructor(
         webSocketClient.connectionState
             .onEach { state ->
                 _connectionState.value = state
+                
+                // Reset handshake state when disconnected
+                if (state.status == ConnectionStatus.DISCONNECTED) {
+                    Log.d(TAG, "Connection disconnected, resetting isHandshakeComplete=false")
+                    _matchmakingState.value = _matchmakingState.value.copy(
+                        isHandshakeComplete = false,
+                        status = MatchmakingStatus.IDLE
+                    )
+                }
             }
             .launchIn(scope)
     }
@@ -800,31 +809,17 @@ class GameRepository @Inject constructor(
 
     fun quickMatch(variant: GameVariant) {
         val currentState = _matchmakingState.value
-        val connectionReady = webSocketClient.connectionState.value.status == ConnectionStatus.READY
         
-        Log.d(TAG, "quickMatch: isHandshakeComplete=${currentState.isHandshakeComplete}, connectionReady=$connectionReady")
+        Log.d(TAG, "quickMatch: isHandshakeComplete=${currentState.isHandshakeComplete}")
         
         // Check if handshake is complete before sending match request
-        if (!currentState.isHandshakeComplete || !connectionReady) {
-            Log.w(TAG, "quickMatch: handshake not complete (isHandshakeComplete=${currentState.isHandshakeComplete}), auto-connecting...")
+        if (!currentState.isHandshakeComplete) {
+            Log.w(TAG, "quickMatch: handshake not complete, waiting for connection...")
             
             _matchmakingState.value = currentState.copy(
                 status = MatchmakingStatus.IDLE,
                 errorMessage = "Connecting... please wait"
             )
-            
-            // Attempt to connect
-            val result = webSocketClient.reconnect()
-            if (result.isFailure) {
-                Log.e(TAG, "quickMatch: failed to connect", result.exceptionOrNull())
-                _matchmakingState.value = _matchmakingState.value.copy(
-                    status = MatchmakingStatus.IDLE,
-                    errorMessage = "Connection failed: ${result.exceptionOrNull()?.message}"
-                )
-                return
-            }
-            
-            Log.d(TAG, "quickMatch: reconnect initiated, waiting for handshake...")
             return
         }
         

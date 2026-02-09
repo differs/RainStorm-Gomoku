@@ -122,7 +122,11 @@ fun MatchmakingScreen(
                     onVariantSelected = { selectedVariant = it },
                     connectionStatus = connectionStatus,
                     player = player,
-                    onFindOpponent = { viewModel.requestMatch(selectedVariant) },
+                    onFindOpponent = {
+                        // Ensure connection before matching
+                        viewModel.connectIfNeeded()
+                        viewModel.requestMatch(selectedVariant)
+                    },
                     onRefreshStats = { viewModel.refreshPlayerStats() },
                     onListPendingGames = { viewModel.listPendingGames() },
                     modifier = Modifier.padding(paddingValues)
@@ -164,6 +168,7 @@ fun MatchmakingScreen(
             },
             onStartNewGame = {
                 showPendingGamesDialog = false
+                viewModel.connectIfNeeded()
                 viewModel.requestMatch(selectedVariant)
             }
         )
