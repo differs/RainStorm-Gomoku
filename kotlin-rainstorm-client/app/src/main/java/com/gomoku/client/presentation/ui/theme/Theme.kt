@@ -38,14 +38,14 @@ val LocalExtendedColors = staticCompositionLocalOf {
             error = Color(0xFFE53E3E),
             onError = Color.White
         ),
-        success = Color(0xFF2E7D32),
-        onSuccess = Color.White,
-        successContainer = Color(0xFFC8E6C9),
-        onSuccessContainer = Color(0xFF2E7D32),
-        warning = Color(0xFFE65100),
-        onWarning = Color.White,
-        warningContainer = Color(0xFFFFE0B2),
-        onWarningContainer = Color(0xFFE65100)
+        success = ClassicSuccessContainer,
+        onSuccess = ClassicOnSuccessContainer,
+        successContainer = ClassicSuccessContainer,
+        onSuccessContainer = ClassicOnSuccessContainer,
+        warning = ClassicWarningContainer,
+        onWarning = ClassicOnWarningContainer,
+        warningContainer = ClassicWarningContainer,
+        onWarningContainer = ClassicOnWarningContainer
     )
 }
 

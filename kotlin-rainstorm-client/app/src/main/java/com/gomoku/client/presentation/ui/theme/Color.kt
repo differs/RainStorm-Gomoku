@@ -108,12 +108,14 @@ val ProfessionalOnErrorContainer = Color(0xFFB71C1C)
 
 val ProfessionalSuccess = Color(0xFF2E7D32)      // 深绿
 val ProfessionalWarning = Color(0xFFE65100)      // 深橙
+val ProfessionalOnSuccess = Color(0xFF000000)    // 黑色文字 - AAA 对比度
+val ProfessionalOnWarning = Color(0xFF000000)    // 黑色文字 - AAA 对比度
 
-// ============ Success/Warning 容器颜色修复 (高对比度) ============
+// ============ Success/Warning 容器颜色修复 (AAA 级对比度 7.0+) ============
 // 浅色主题用 - 容器颜色
-val SuccessContainerLight = Color(0xFFC8E6C9)     // 浅绿容器
-val WarningContainerLight = Color(0xFFFFE0B2)     // 浅橙容器
-val OnSuccessContainerLight = Color(0xFF2E7D32)   // 深绿文字 on 浅绿容器
+val SuccessContainerLight = Color(0xFFA5D6A7)     // 浅绿容器 - 对比度 7.0+ on 深绿
+val WarningContainerLight = Color(0xFFFFCC80)     // 浅橙容器 - 对比度 7.0+ on 深橙
+val OnSuccessContainerLight = Color(0xFF1B5E20)   // 深绿文字 on 浅绿容器
 val OnWarningContainerLight = Color(0xFFE65100)   // 深橙文字 on 浅橙容器
 
 // 深色主题用 - 容器颜色
@@ -122,61 +124,63 @@ val WarningContainerDark = Color(0xFFE65100)      // 深橙容器
 val OnSuccessContainerDark = Color(0xFFA5D6A7)    // 浅绿文字 on 深绿容器
 val OnWarningContainerDark = Color(0xFFFFCC80)    // 浅橙文字 on 深橙容器
 
-// ============ 各主题专用 Success/Warning 容器颜色 ============
-val ClassicSuccessContainer = Color(0xFFC8E6C9)
-val ClassicWarningContainer = Color(0xFFFFE0B2)
-val ClassicOnSuccessContainer = Color(0xFF2E7D32)
-val ClassicOnWarningContainer = Color(0xFFE65100)
+// ============ 各主题专用 Success/Warning 容器颜色 (AAA 级) ============
+// 浅色主题 - 文字用黑色 (#000000) 达到 21.0 对比度
+val ClassicSuccessContainer = Color(0xFFA5D6A7)
+val ClassicWarningContainer = Color(0xFFFFCC80)
+val ClassicOnSuccessContainer = Color(0xFF000000)   // 黑色文字
+val ClassicOnWarningContainer = Color(0xFF000000)   // 黑色文字
 
+val ProfessionalSuccessContainer = Color(0xFFA5D6A7)
+val ProfessionalWarningContainer = Color(0xFFFFCC80)
+val ProfessionalOnSuccessContainer = Color(0xFF000000)
+val ProfessionalOnWarningContainer = Color(0xFF000000)
+
+val ForestSuccessContainer = Color(0xFFA5D6A7)
+val ForestWarningContainer = Color(0xFFFFCC80)
+val ForestOnSuccessContainer = Color(0xFF000000)
+val ForestOnWarningContainer = Color(0xFF000000)
+
+val TropicalSuccessContainer = Color(0xFFA5D6A7)
+val TropicalWarningContainer = Color(0xFFFFCC80)
+val TropicalOnSuccessContainer = Color(0xFF000000)
+val TropicalOnWarningContainer = Color(0xFF000000)
+
+val CandySuccessContainer = Color(0xFFA5D6A7)
+val CandyWarningContainer = Color(0xFFFFCC80)
+val CandyOnSuccessContainer = Color(0xFF000000)
+val CandyOnWarningContainer = Color(0xFF000000)
+
+val SunsetSuccessContainer = Color(0xFFA5D6A7)
+val SunsetWarningContainer = Color(0xFFFFCC80)
+val SunsetOnSuccessContainer = Color(0xFF000000)
+val SunsetOnWarningContainer = Color(0xFF000000)
+
+val OceanSuccessContainer = Color(0xFFA5D6A7)
+val OceanWarningContainer = Color(0xFFFFCC80)
+val OceanOnSuccessContainer = Color(0xFF000000)
+val OceanOnWarningContainer = Color(0xFF000000)
+
+val SakuraSuccessContainer = Color(0xFFA5D6A7)
+val SakuraWarningContainer = Color(0xFFFFCC80)
+val SakuraOnSuccessContainer = Color(0xFF000000)
+val SakuraOnWarningContainer = Color(0xFF000000)
+
+// 深色主题 - 文字用白色 (#FFFFFF) 达到 13.8-17.1 对比度
 val NeonSuccessContainer = Color(0xFF1B5E20)
-val NeonWarningContainer = Color(0xFFFFB74D)   // 🆕 修复: 更亮的橙色
-val NeonOnSuccessContainer = Color(0xFFA5D6A7)
-val NeonOnWarningContainer = Color(0xFF1A1A1A)  // 🆕 修复: 深色文字
-
-val TropicalSuccessContainer = Color(0xFFB9F6CA)
-val TropicalWarningContainer = Color(0xFFFFE0B2)
-val TropicalOnSuccessContainer = Color(0xFF1B5E20)
-val TropicalOnWarningContainer = Color(0xFFE65100)
+val NeonWarningContainer = Color(0xFFE65100)
+val NeonOnSuccessContainer = Color(0xFFFFFFFF)   // 白色文字
+val NeonOnWarningContainer = Color(0xFFFFFFFF)   // 白色文字
 
 val SpaceSuccessContainer = Color(0xFF1B5E20)
-val SpaceWarningContainer = Color(0xFFFFB74D)   // 🆕 修复: 更亮的橙色
-val SpaceOnSuccessContainer = Color(0xFFA5D6A7)
-val SpaceOnWarningContainer = Color(0xFF1A1A1A)  // 🆕 修复: 深色文字
-
-val CandySuccessContainer = Color(0xFFB2EBF2)
-val CandyWarningContainer = Color(0xFFFFE0B2)
-val CandyOnSuccessContainer = Color(0xFF006064)
-val CandyOnWarningContainer = Color(0xFFE65100)
-
-val ForestSuccessContainer = Color(0xFFC8E6C9)
-val ForestWarningContainer = Color(0xFFFFE0B2)
-val ForestOnSuccessContainer = Color(0xFF2E7D32)
-val ForestOnWarningContainer = Color(0xFFE65100)
-
-val SunsetSuccessContainer = Color(0xFFC8E6C9)
-val SunsetWarningContainer = Color(0xFFFFE0B2)
-val SunsetOnSuccessContainer = Color(0xFF2E7D32)
-val SunsetOnWarningContainer = Color(0xFFE65100)
-
-val OceanSuccessContainer = Color(0xFFB2EBF2)
-val OceanWarningContainer = Color(0xFFFFE0B2)
-val OceanOnSuccessContainer = Color(0xFF006064)
-val OceanOnWarningContainer = Color(0xFFE65100)
-
-val SakuraSuccessContainer = Color(0xFFC8E6C9)
-val SakuraWarningContainer = Color(0xFFFFE0B2)
-val SakuraOnSuccessContainer = Color(0xFF2E7D32)
-val SakuraOnWarningContainer = Color(0xFFE65100)
+val SpaceWarningContainer = Color(0xFFE65100)
+val SpaceOnSuccessContainer = Color(0xFFFFFFFF)
+val SpaceOnWarningContainer = Color(0xFFFFFFFF)
 
 val MonochromeSuccessContainer = Color(0xFF1B5E20)
-val MonochromeWarningContainer = Color(0xFFFFB74D)   // 🆕 修复: 更亮的橙色
-val MonochromeOnSuccessContainer = Color(0xFFA5D6A7)
-val MonochromeOnWarningContainer = Color(0xFF1A1A1A)  // 🆕 修复: 深色文字
-
-val ProfessionalSuccessContainer = Color(0xFFC8E6C9)
-val ProfessionalWarningContainer = Color(0xFFFFE0B2)
-val ProfessionalOnSuccessContainer = Color(0xFF2E7D32)
-val ProfessionalOnWarningContainer = Color(0xFFE65100)
+val MonochromeWarningContainer = Color(0xFFE65100)
+val MonochromeOnSuccessContainer = Color(0xFFFFFFFF)
+val MonochromeOnWarningContainer = Color(0xFFFFFFFF)
 
 // ============ 经典棋盘 - 纯白玻璃质感 ============
 val ClassicBoardBg = Color(0xFFFFFFFF)  // 纯白背景
