@@ -101,7 +101,11 @@ class ConnectionManager(
     }
 
     fun getConnectionStatus(): ConnectionStatus {
-        return if (isReady) ConnectionStatus.READY else ConnectionStatus.DISCONNECTED
+        return when {
+            isReady -> ConnectionStatus.READY
+            isConnecting -> ConnectionStatus.CONNECTING
+            else -> ConnectionStatus.DISCONNECTED
+        }
     }
 
     fun isReady(): Boolean = isReady

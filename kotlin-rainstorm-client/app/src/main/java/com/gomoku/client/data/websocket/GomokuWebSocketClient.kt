@@ -73,7 +73,7 @@ class GomokuWebSocketClient @Inject constructor(
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                 Logger.e(TAG, "WebSocket failure", t)
                 _connectionState.value = ConnectionState(
-                    status = ConnectionStatus.DISCONNECTED,
+                    status = ConnectionStatus.ERROR,
                     lastError = t.message ?: "Unknown error",
                     serverUrl = serverUrl
                 )

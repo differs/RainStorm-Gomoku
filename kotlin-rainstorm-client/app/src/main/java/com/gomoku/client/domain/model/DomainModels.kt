@@ -203,6 +203,10 @@ data class ConnectionState(
 enum class ConnectionStatus {
     /// Connected AND handshake complete, player_id is valid
     READY,
-    /// Disconnected (including connecting, error states)
+    /// Actively connecting to server
+    CONNECTING,
+    /// Connection error occurred
+    ERROR,
+    /// Fully disconnected (not connecting)
     DISCONNECTED
 }
