@@ -62,10 +62,10 @@ fun MatchmakingScreen(
     }
 
     LaunchedEffect(currentGame) {
-        // 监听 currentGame 变化，用于正常匹配和reconnect恢复
+        // Monitor currentGame changes for matchmaking and reconnect restoration
         if (currentGame != null &&
             gameStatus != com.gomoku.client.domain.model.GameStatus.GAME_OVER) {
-            // 如果是通过reconnect恢复的，gameStatus可能是IDLE，需要设置为IN_PROGRESS
+            // If restored via reconnect, gameStatus might be IDLE, set to IN_PROGRESS
             if (gameStatus == com.gomoku.client.domain.model.GameStatus.IDLE) {
                 Log.d(TAG, "Reconnect restored game, setting gameStatus to IN_PROGRESS")
                 viewModel.setGameStatus(com.gomoku.client.domain.model.GameStatus.IN_PROGRESS)

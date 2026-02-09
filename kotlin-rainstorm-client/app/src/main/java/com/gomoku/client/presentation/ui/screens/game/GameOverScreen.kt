@@ -116,24 +116,24 @@ fun GameOverScreen(
                     "Variant" to g.rules.variant.name,
                     "Your Color" to g.myColor.name
                 )
-                // 显示 ELO 变化信息
+                // Display ELO change info
                 val (oldElo, newElo) = g.finalEloChanges ?: (0 to 0)
                 val totalChange = newElo - oldElo
                 val totalSign = if (totalChange >= 0) "+" else ""
                 rows.add("Total" to "$totalSign$totalChange")
 
-                // 显示基础变化和奖励
+                // Display base change and bonus
                 g.adBonus?.let { bonus ->
                     val baseSign = if (g.eloChange!! - bonus >= 0) "+" else ""
                     rows.add("Base" to "$baseSign${g.eloChange!! - bonus}")
                     rows.add("Bonus" to "+$bonus")
                 }
-                // 显示 ELO 变化：原始 → 最终
+                // Display ELO change: original → final
                 rows.add("ELO" to "$oldElo → $newElo")
                 rows
             } ?: emptyList()
 
-            // 计算是否显示广告按钮
+            // Calculate whether to show ad button
             val canShowAd = game?.let { g ->
                 val (oldElo, newElo) = g.finalEloChanges ?: (0 to 0)
                 val totalChange = newElo - oldElo

@@ -96,7 +96,7 @@ fun ModeSelectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .background(MaterialTheme.colorScheme.background)  // 确保背景色应用
+                .background(MaterialTheme.colorScheme.background)  // Ensure background color is applied
                 .padding(horizontal = 16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
             contentPadding = PaddingValues(vertical = 16.dp)

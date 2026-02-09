@@ -72,7 +72,7 @@ fun ProfileScreen(
                 ) {
                     CircularProgressIndicator()
                     Text(
-                        text = if (isConnecting) "连接中..." else "加载中...",
+                        text = if (isConnecting) stringResource(R.string.connectting) else stringResource(R.string.loading),
                         style = MaterialTheme.typography.bodyMedium
                     )
                 }

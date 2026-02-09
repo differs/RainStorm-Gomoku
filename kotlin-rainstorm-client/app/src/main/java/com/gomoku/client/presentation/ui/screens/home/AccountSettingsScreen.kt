@@ -663,10 +663,7 @@ private fun BackupKeyCard(
                     onClick = {
                         onDeleteKey()
                         showDeleteDialog = false
-                    },
-                    colors = ButtonDefaults.textButtonColors(
-                        contentColor = MaterialTheme.colorScheme.error
-                    )
+                    }
                 ) {
                     Text(stringResource(R.string.delete))
                 }

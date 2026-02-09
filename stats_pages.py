@@ -218,11 +218,11 @@ def check_custom_color_class(lines: List[str]) -> List[Dict]:
     issues = []
 
     for i, line in enumerate(lines):
-        # 检测 import
+        # 检测 import（排除从 theme 导入的）
         if "import" in line and (
-            "Success" in line or "Error" in line or "Warning" in line
+            "Success" in line or " Error" in line or " Warning" in line
         ):
-            if "MaterialTheme" not in line:
+            if "theme" not in line and "presentation.ui.theme" not in line:
                 issues.append(
                     {
                         "line": i + 1,
@@ -231,12 +231,24 @@ def check_custom_color_class(lines: List[str]) -> List[Dict]:
                     }
                 )
 
-        # 检测使用
+        # 检测使用（排除从 theme 导入的）
         if (
             re.search(r"\b(Success|Error|Warning)\b", line)
             and "MaterialTheme" not in line
         ):
-            if "import" not in line:
+            # 排除 theme 导入的
+            in_theme_import = False
+            for j in range(max(0, i - 20), i):
+                if "import" in lines[j] and (
+                    "theme" in lines[j]
+                    or "Success" in lines[j]
+                    or "Error" in lines[j]
+                    or "Warning" in lines[j]
+                ):
+                    in_theme_import = True
+                    break
+
+            if not in_theme_import and "import" not in line:
                 issues.append(
                     {
                         "line": i + 1,

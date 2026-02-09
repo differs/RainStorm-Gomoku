@@ -128,13 +128,13 @@ private fun SpectatorGameInfo(gameRoom: SpectatorGameRoom) {
         verticalAlignment = Alignment.CenterVertically
     ) {
         Text(
-            text = "回合: ${gameRoom.moveNumber}",
+            text = stringResource(R.string.move_counter, gameRoom.moveNumber),
             style = MaterialTheme.typography.bodyMedium
         )
 
         gameRoom.winnerName?.let { winner ->
             Text(
-                text = "胜者: $winner",
+                text = stringResource(R.string.spectator_winner, winner),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary
             )
@@ -145,7 +145,7 @@ private fun SpectatorGameInfo(gameRoom: SpectatorGameRoom) {
 @Composable
 private fun MoveCounter(moveNumber: Int) {
     Text(
-        text = "当前回合: $moveNumber",
+        text = stringResource(R.string.spectator_current_turn, moveNumber),
         style = MaterialTheme.typography.bodyLarge,
         textAlign = TextAlign.Center
     )
@@ -166,13 +166,13 @@ private fun GameOverMessage(gameRoom: SpectatorGameRoom) {
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Text(
-                text = "游戏结束",
+                text = stringResource(R.string.spectator_game_over),
                 style = MaterialTheme.typography.headlineSmall
             )
 
             gameRoom.winnerName?.let { winner ->
                 Text(
-                    text = "胜者: $winner",
+                    text = stringResource(R.string.spectator_winner, winner),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
