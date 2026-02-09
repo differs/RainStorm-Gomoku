@@ -10,6 +10,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
@@ -334,7 +336,9 @@ private fun StatCard(
             Text(
                 text = value,
                 style = MaterialTheme.typography.headlineMedium,
-                color = contentColor
+                color = contentColor,
+                modifier = Modifier.widthIn(min = 80.dp),  // Fixed width to prevent jitter
+                textAlign = TextAlign.Center  // Center text for consistent appearance
             )
         }
     }
