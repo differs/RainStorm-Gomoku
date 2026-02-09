@@ -51,9 +51,6 @@ class GameRepository @Inject constructor(
     private val _isMyTurnTimer = MutableStateFlow(false)
     val isMyTurnTimer: StateFlow<Boolean> = _isMyTurnTimer.asStateFlow()
 
-    private val _nicknameEnabled = MutableStateFlow(false)
-    val nicknameEnabled: StateFlow<Boolean> = _nicknameEnabled.asStateFlow()
-
     private val _userNickname = MutableStateFlow("")
     val userNickname: StateFlow<String> = _userNickname.asStateFlow()
 
@@ -94,7 +91,6 @@ class GameRepository @Inject constructor(
                     nickname = response.yourNickname
                 )
                 _userNickname.value = response.yourNickname ?: ""
-                _nicknameEnabled.value = response.nicknameEnabled
                 Log.d(TAG, "  _player.value set, about to emit to flow...")
                 val emitted = _handshakeOk.tryEmit(response)
                 Log.d(TAG, "=== [REPO] HandshakeOk tryEmit result: $emitted ===")
@@ -105,16 +101,6 @@ class GameRepository @Inject constructor(
                 }
                 // Request player stats after handshake
                 requestPlayerStats()
-            }
-            .launchIn(scope)
-
-        webSocketClient.serverMessages
-            .filterIsInstance<NicknameEnabled>()
-            .onEach { response ->
-                Log.d(TAG, "NicknameEnabled: success=${response.success}, message=${response.message}")
-                if (response.success) {
-                    _nicknameEnabled.value = true
-                }
             }
             .launchIn(scope)
 
@@ -135,6 +121,7 @@ class GameRepository @Inject constructor(
             .onEach { stats ->
                 Log.d(TAG, "[StatsResponse] Received: elo=${stats.elo}, wins=${stats.wins}, losses=${stats.losses}")
                 val currentElo = _player.value?.elo ?: 1000
+                val currentNickname = _player.value?.nickname ?: ""
                 // Only update if game is not in progress (avoid overwriting game result ELO)
                 if (_gameStatus.value != GameStatus.GAME_OVER) {
                     Log.d(TAG, "[StatsResponse] Updating player stats (gameStatus=${_gameStatus.value})")
@@ -147,7 +134,8 @@ class GameRepository @Inject constructor(
                         maxStreak = stats.maxStreak,
                         rank = 0,  // Not in new response
                         rankName = stats.rankName,
-                        country = stats.country
+                        country = stats.country,
+                        nickname = currentNickname  // Preserve nickname from handshake
                     )
                 } else {
                     Log.d(TAG, "[StatsResponse] SKIPPED - game just ended. Current ELO=$currentElo, Stats ELO=${stats.elo}")
@@ -159,7 +147,8 @@ class GameRepository @Inject constructor(
                         streak = stats.streak,
                         maxStreak = stats.maxStreak,
                         rankName = stats.rankName,
-                        country = stats.country
+                        country = stats.country,
+                        nickname = currentNickname  // Preserve nickname from handshake
                     )
                 }
             }

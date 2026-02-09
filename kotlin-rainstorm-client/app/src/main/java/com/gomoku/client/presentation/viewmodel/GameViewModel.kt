@@ -79,9 +79,6 @@ class GameViewModel @Inject constructor(
     val userNickname: StateFlow<String> = preferencesManager.userNickname
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), "")
 
-    private val _nicknameEnabled = MutableStateFlow(false)
-    val nicknameEnabled: StateFlow<Boolean> = _nicknameEnabled.asStateFlow()
-
     fun setAppTheme(theme: com.gomoku.client.presentation.ui.theme.AppTheme) {
         viewModelScope.launch {
             preferencesManager.setAppTheme(theme)
@@ -157,16 +154,7 @@ class GameViewModel @Inject constructor(
         observeConnectionEvents()
         observePendingGames()
         observeSpectatorEvents()
-        observeNicknameEnabled()
         observeUserNickname()
-    }
-
-    private fun observeNicknameEnabled() {
-        viewModelScope.launch {
-            repository.nicknameEnabled.collect { enabled ->
-                _nicknameEnabled.value = enabled
-            }
-        }
     }
 
     fun setUserNickname(nickname: String) {

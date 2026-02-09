@@ -228,8 +228,7 @@ async fn handle_client_message(
 
             let elo = state.db.get_elo(&pid).await;
 
-            let (nickname, nickname_enabled) =
-                state.db.get_nickname_status(&pid).await.unwrap_or((None, false));
+            let nickname = state.db.get_nickname(&pid).await.unwrap_or(None);
 
             state.insert_player_hot(
                 pid.clone(),
@@ -354,7 +353,6 @@ async fn handle_client_message(
                 your_id: pid,
                 your_elo: elo,
                 your_nickname: nickname,
-                nickname_enabled,
             }))
         },
 
@@ -1249,20 +1247,6 @@ async fn handle_client_message(
 
         ClientMessage::SetNickname { nickname, signature } => {
             let pid = player_id.as_ref().ok_or("Not authenticated")?;
-
-            // Verify nickname_set is true first
-            let (_, nickname_set) = match state.db.get_nickname_status(pid).await {
-                Ok(status) => status,
-                Err(e) => {
-                    return Ok(Some(ServerMessage::NicknameSet {
-                        success: false,
-                        nickname: None,
-                        message: format!("Database error: {}", e),
-                    }));
-                },
-            };
-
-            // Removed nickname_set check - users can set nickname directly
 
             // Get player's public key for signature verification
             let player_info = state.get_player_hot(pid).ok_or("Player not found")?;

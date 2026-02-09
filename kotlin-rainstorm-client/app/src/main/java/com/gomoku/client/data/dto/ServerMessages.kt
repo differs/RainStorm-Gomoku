@@ -14,8 +14,7 @@ data class HandshakeOk(
     @SerialName("server_public_key") val serverPublicKey: String,
     @SerialName("your_id") val yourId: String,
     @SerialName("your_elo") val yourElo: Int,
-    @SerialName("your_nickname") val yourNickname: String? = null,
-    @SerialName("nickname_enabled") val nicknameEnabled: Boolean = false
+    @SerialName("your_nickname") val yourNickname: String? = null
 ) : ServerMessage() {
     override val type: String = "handshake_ok"
 }

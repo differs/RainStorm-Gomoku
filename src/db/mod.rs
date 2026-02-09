@@ -590,23 +590,19 @@ impl PlayerDatabase {
         Ok(result.is_none())
     }
 
-    /// Get player's nickname status
-    ///
-    /// Returns (nickname, nickname_set) tuple.
-    pub async fn get_nickname_status(
-        &self,
-        player_id: &str,
-    ) -> Result<(Option<String>, bool), sqlx::Error> {
-        let result = sqlx::query(
+    /// Get player's nickname
+    pub async fn get_nickname(&self, player_id: &str) -> Result<Option<String>, sqlx::Error> {
+        type Row = (Option<String>,);
+        let result: Option<Row> = sqlx::query_as(
             r#"
-            SELECT nickname, nickname_set FROM player_stats WHERE player_id = $1
+            SELECT nickname FROM player_stats WHERE player_id = $1
             "#,
         )
         .bind(player_id)
-        .fetch_one(&self.pool)
+        .fetch_optional(&self.pool)
         .await?;
 
-        Ok((result.get("nickname"), result.get("nickname_set")))
+        Ok(result.map(|(nickname,)| nickname).flatten())
     }
 }
 

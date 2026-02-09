@@ -139,8 +139,6 @@ pub enum ServerMessage {
         your_elo: i32,
         /// Player's nickname (None if not set)
         your_nickname: Option<String>,
-        /// Whether player has enabled nickname feature (watched ad)
-        nickname_enabled: bool,
     },
     /// Error response
     #[serde(rename = "error")]
