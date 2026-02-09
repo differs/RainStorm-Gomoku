@@ -284,13 +284,16 @@ def check_dismiss_button_primary(lines: List[str]) -> List[Dict]:
 
 
 def check_card_error_background(lines: List[str]) -> List[Dict]:
-    """检测 Card 使用 error/warning 作为背景色"""
+    """检测 Card 使用 error/warning 作为背景色（排除 errorContainer/warningContainer）"""
     issues = []
 
     for i, line in enumerate(lines):
         if "Card" in line and "cardColors" in line:
             context = " ".join(lines[i : i + 5])
-            if "error" in context.lower() or "warning" in context.lower():
+            # 只检测硬编码的 error/warning，不检测 errorContainer/warningContainer
+            if (
+                "error" in context.lower() or "warning" in context.lower()
+            ) and "Container" not in context:
                 issues.append(
                     {
                         "line": i + 1,
