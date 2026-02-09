@@ -250,7 +250,8 @@ sealed class GameStateWrapper {
         @SerialName("final_board") val finalBoard: List<Int>,
         @SerialName("ad_bonus_available") val adBonusAvailable: Boolean,
         @SerialName("new_elo_black") val newEloBlack: Int,
-        @SerialName("new_elo_white") val newEloWhite: Int
+        @SerialName("new_elo_white") val newEloWhite: Int,
+        @SerialName("winning_line") val winningLine: List<Int>? = null
     ) : GameStateWrapper()
 }
 

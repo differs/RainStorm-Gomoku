@@ -493,7 +493,19 @@ class GameRepository @Inject constructor(
                         moveNumbers = newMoveNumbers,
                         lastMove = newLastMove,
                         lastMovesHistory = newHistory,
-                        outcome = newOutcome
+                        outcome = newOutcome,
+                        // winningLine 保持不变 unless game is over with winner
+                        winningLine = if (newOutcome != null) {
+                            // Calculate winning line if game is over
+                            val winnerColor = when (state.winner) {
+                                "black" -> Stone.BLACK
+                                "white" -> Stone.WHITE
+                                else -> null
+                            }
+                            winnerColor?.let { findWinningLine(board, it) }
+                        } else {
+                            current.winningLine
+                        }
                     )
                     Log.d(TAG, "  Updated board from server, isMyTurn=${nextPlayer == current.myColor}, gameOver=${newOutcome != null}")
 
@@ -690,7 +702,21 @@ class GameRepository @Inject constructor(
                                 val myColor = _currentGame.value?.myColor ?: Stone.BLACK
                                 val myElo = if (myColor == Stone.BLACK) state.newEloBlack else state.newEloWhite
                                 val opponentElo = if (myColor == Stone.BLACK) state.newEloWhite else state.newEloBlack
-
+                                
+                                // Calculate winning line from server data or compute locally
+                                val computedWinningLine = if (state.winningLine != null) {
+                                    // Use server-provided winning line
+                                    state.winningLine!!.chunked(2).map { Point(it[0], it[1]) }
+                                } else {
+                                    // Fallback: compute winning line locally
+                                    val winnerColor = when (state.winner.lowercase()) {
+                                        "black" -> Stone.BLACK
+                                        "white" -> Stone.WHITE
+                                        else -> null
+                                    }
+                                    winnerColor?.let { findWinningLine(board, it) }
+                                }
+                                
                                 _currentGame.value = _currentGame.value?.copy(
                                     board = board,
                                     outcome = when (state.winner.lowercase()) {
@@ -698,11 +724,12 @@ class GameRepository @Inject constructor(
                                         "white" -> if (myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
                                         else -> GameOutcome.DRAW
                                     },
-                                    finalEloChanges = Pair(state.newEloBlack, state.newEloWhite)
+                                    finalEloChanges = Pair(state.newEloBlack, state.newEloWhite),
+                                    winningLine = computedWinningLine
                                 )
 
                                 _gameStatus.value = GameStatus.GAME_OVER
-                                Log.d(TAG, "=== [Reconnect] Game over shown, winner=${state.winner}")
+                                Log.d(TAG, "=== [Reconnect] Game over shown, winner=${state.winner}, hasWinningLine=${computedWinningLine != null}")
                             } catch (e: Exception) {
                                 Log.e(TAG, "[Reconnect] FAILED to parse GameOver state: ${e.message}")
                             }
