@@ -54,7 +54,7 @@ class GameViewModel @Inject constructor(
     val gameHistory: StateFlow<List<GameHistoryItem>> = historyRepository.gameHistory
 
     // Turn timer state from repository
-    val turnTimeRemaining: StateFlow<Float?> = repository.turnTimeRemaining
+    val turnTimeRemaining: StateFlow<Long?> = repository.turnTimeRemaining
     val turnTimeLimit: StateFlow<Int> = repository.turnTimeLimit
     val isMyTurnTimer: StateFlow<Boolean> = repository.isMyTurnTimer
 
@@ -796,6 +796,12 @@ class GameViewModel @Inject constructor(
         viewModelScope.launch {
             historyRepository.deleteItem(id)
         }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        repository.close()
+        Log.d(TAG, "GameViewModel onCleared: repository closed")
     }
 }
 

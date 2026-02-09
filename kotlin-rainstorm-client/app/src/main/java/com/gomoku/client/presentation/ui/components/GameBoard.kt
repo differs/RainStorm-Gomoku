@@ -389,7 +389,7 @@ fun TurnIndicator(
     isMyTurn: Boolean,
     modifier: Modifier = Modifier,
     theme: com.gomoku.client.presentation.ui.theme.AppTheme = com.gomoku.client.presentation.ui.theme.AppTheme.CLASSIC,
-    timeRemaining: Float? = null,
+    timeRemaining: Long? = null,
     timeLimit: Int? = null
 ) {
     val (_, _) = getStoneColors(theme)
@@ -398,12 +398,15 @@ fun TurnIndicator(
         else -> OnBackground
     }
 
+    // Convert milliseconds to seconds for display
+    val timeRemainingSeconds = timeRemaining?.let { it / 1000f }
+
     // Timer color: green > 30s, yellow > 10s, red ≤ 10s
     val timerColor by animateColorAsState(
         targetValue = when {
-            timeRemaining == null -> textColor
-            timeRemaining > 30f -> Success
-            timeRemaining > 10f -> Warning
+            timeRemainingSeconds == null -> textColor
+            timeRemainingSeconds > 30f -> Success
+            timeRemainingSeconds > 10f -> Warning
             else -> Error
         },
         animationSpec = tween(durationMillis = 300),
@@ -426,8 +429,9 @@ fun TurnIndicator(
 
             // Show countdown timer if available
             if (timeRemaining != null) {
-                val minutes = (timeRemaining / 60).toInt()
-                val seconds = (timeRemaining % 60).toInt()
+                val totalSeconds = timeRemaining / 1000
+                val minutes = (totalSeconds / 60).toInt()
+                val seconds = (totalSeconds % 60).toInt()
                 val timeText = if (minutes > 0) {
                     String.format("%d:%02d", minutes, seconds)
                 } else {

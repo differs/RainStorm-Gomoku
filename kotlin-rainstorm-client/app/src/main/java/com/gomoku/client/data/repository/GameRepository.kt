@@ -10,6 +10,7 @@ import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.viewmodel.GameViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,6 +22,16 @@ class GameRepository @Inject constructor(
     private val historyRepository: GameHistoryRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /**
+     * Close the repository and cancel all coroutines.
+     * Should be called when the ViewModel is cleared.
+     */
+    fun close() {
+        stopTurnTimer()
+        scope.cancel()
+        Log.d(TAG, "GameRepository closed")
+    }
     private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>(extraBufferCapacity = 4)
     val uiEvents: SharedFlow<GameViewModel.UiEvent> = _uiEvents.asSharedFlow()
 
@@ -42,19 +53,20 @@ class GameRepository @Inject constructor(
     private val _connectionState = MutableStateFlow(ConnectionState())
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
-    private val _turnTimeRemaining = MutableStateFlow<Float?>(null)
-    val turnTimeRemaining: StateFlow<Float?> = _turnTimeRemaining.asStateFlow()
+    private val _turnTimeRemaining = MutableStateFlow<Long?>(null)
+    val turnTimeRemaining: StateFlow<Long?> = _turnTimeRemaining.asStateFlow()
 
     private val _turnTimeLimit = MutableStateFlow(60)
     val turnTimeLimit: StateFlow<Int> = _turnTimeLimit.asStateFlow()
+
+    // Use AtomicReference for thread-safe timer job management
+    private val timerJob = AtomicReference<Job?>(null)
 
     private val _isMyTurnTimer = MutableStateFlow(false)
     val isMyTurnTimer: StateFlow<Boolean> = _isMyTurnTimer.asStateFlow()
 
     private val _userNickname = MutableStateFlow("")
     val userNickname: StateFlow<String> = _userNickname.asStateFlow()
-
-    private var timerJob: Job? = null
 
     private val _handshakeOk = MutableSharedFlow<HandshakeOk>(extraBufferCapacity = 1)
     val handshakeOk: SharedFlow<HandshakeOk> = _handshakeOk.asSharedFlow()
@@ -235,9 +247,9 @@ class GameRepository @Inject constructor(
                 val startMyColor = Stone.fromString(start.yourColor)
                 val startNextPlayer = Stone.fromString(start.nextTurn)
                 if (startNextPlayer == startMyColor) {
-                    startTurnTimer(60f, 60, isMyTurn = true)
+                    startTurnTimer(60000L, 60, isMyTurn = true)
                 } else {
-                    startTurnTimer(60f, 60, isMyTurn = false)
+                    startTurnTimer(60000L, 60, isMyTurn = false)
                 }
             }
             .launchIn(scope)
@@ -256,8 +268,8 @@ class GameRepository @Inject constructor(
                         // winningLine 保持不变
                     )
                     Log.d(TAG, "YourTurn updated: nextPlayer=${current.nextPlayer}, hasWinningLine=${current.winningLine != null}")
-                    // Start countdown timer for our turn
-                    startTurnTimer(turn.remainingTime, turn.timeLimit, isMyTurn = true)
+                    // Start countdown timer for our turn (convert seconds to milliseconds)
+                    startTurnTimer(turn.remainingTime.toLong() * 1000L, turn.timeLimit, isMyTurn = true)
                 }
                 scope.launch {
                     _uiEvents.emit(GameViewModel.UiEvent.YourTurn)
@@ -303,7 +315,7 @@ class GameRepository @Inject constructor(
                     // optimistically start a full timer here (it will be overwritten by YourTurn)
                     if (moved.winner == null) {
                         // Don't start timer if game is over
-                        startTurnTimer(_turnTimeLimit.value.toFloat(), _turnTimeLimit.value, isMyTurn = true)
+                        startTurnTimer(_turnTimeLimit.value * 1000L, _turnTimeLimit.value, isMyTurn = true)
                     }
 
                     // Check if game is over
@@ -787,7 +799,7 @@ class GameRepository @Inject constructor(
                 lastMovesHistory = (current.lastMovesHistory + point).takeLast(2)
             )
             // We made our move → now waiting for opponent, start opponent's timer
-            startTurnTimer(_turnTimeLimit.value.toFloat(), _turnTimeLimit.value, isMyTurn = false)
+            startTurnTimer(_turnTimeLimit.value * 1000L, _turnTimeLimit.value, isMyTurn = false)
         }
         webSocketClient.sendMessage(ClientMessage.MakeMove(roomId = roomId, x = x, y = y))
     }
@@ -882,37 +894,39 @@ class GameRepository @Inject constructor(
         }
     }
 
-    private fun startTurnTimer(remainingTime: Float, timeLimit: Int, isMyTurn: Boolean) {
-        // First, stop any existing timer completely
-        val existingJob = timerJob
-        timerJob = null
+    private fun startTurnTimer(remainingTime: Long, timeLimit: Int, isMyTurn: Boolean) {
+        // Atomically cancel existing timer and get reference
+        val existingJob = timerJob.getAndSet(null)
         existingJob?.cancel()
 
-        // Update values atomically
+        // Update values
         _turnTimeLimit.value = timeLimit
         _turnTimeRemaining.value = remainingTime
         _isMyTurnTimer.value = isMyTurn
-        Log.d(TAG, "startTurnTimer: remaining=${remainingTime}s, limit=${timeLimit}s, isMyTurn=$isMyTurn")
+        Log.d(TAG, "startTurnTimer: remaining=${remainingTime}ms, limit=${timeLimit}s, isMyTurn=$isMyTurn")
 
         // Start new timer only if there's time remaining and it's active
-        if (remainingTime > 0f) {
-            timerJob = scope.launch {
+        if (remainingTime > 0L) {
+            val newJob = scope.launch {
                 var remaining = remainingTime
-                while (remaining > 0f && isActive) {
+                val endTime = System.currentTimeMillis() + remaining
+                while (remaining > 0L && isActive) {
                     delay(100L) // Update every 100ms for smooth countdown
-                    remaining = (remaining - 0.1f).coerceAtLeast(0f)
+                    remaining = (endTime - System.currentTimeMillis()).coerceAtLeast(0L)
                     _turnTimeRemaining.value = remaining
                 }
             }
+            timerJob.set(newJob)
         }
     }
 
     private fun stopTurnTimer() {
-        val existingJob = timerJob
-        timerJob = null
+        // Atomically cancel and clear timer
+        val existingJob = timerJob.getAndSet(null)
         existingJob?.cancel()
         _turnTimeRemaining.value = null
         _isMyTurnTimer.value = false
+        Log.d(TAG, "stopTurnTimer: timer stopped")
     }
 
     private fun findNewMove(previousBoard: Board, newBoard: Board): Point? {
