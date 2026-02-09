@@ -297,48 +297,48 @@ async fn handle_client_message(
                             // Register room in state.rooms so Move commands can find it
                             rooms.insert(room_id.clone(), room_handle.clone());
 
-                            // Add both players to the room so they receive broadcasts
-                            // Use the correct tx for each player from the matchmaking event
-                            let mut players_added = 0;
+                            // Add ONLY THIS PLAYER to the room, not both
+                            // This prevents race conditions where both players' handlers try to add both players
                             info!(
-                                "[MatchFound] Processing for player {} (black: {}, white: {})",
-                                pid_for_match, player1_id, player2_id
+                                "[MatchFound] Processing for player {} (color: {}, black: {}, white: {})",
+                                pid_for_match, your_color, player1_id, player2_id
                             );
-                            info!(
-                                "[MatchFound] player1_tx present: {}, player2_tx present: {}",
-                                player1_tx.is_some(),
-                                player2_tx.is_some()
-                            );
-                            if let Some(tx1) = player1_tx {
-                                info!("[MatchFound] Adding player1 {} as black", player1_id);
+
+                            let (player_id, public_key, elo, tx, role) =
+                                if player1_id == pid_for_match {
+                                    // This handler is for player1 (black)
+                                    (
+                                        player1_id.clone(),
+                                        player1_public_key.clone(),
+                                        player1_elo,
+                                        player1_tx.clone(),
+                                        "black",
+                                    )
+                                } else {
+                                    // This handler is for player2 (white)
+                                    (
+                                        player2_id.clone(),
+                                        player2_public_key.clone(),
+                                        player2_elo,
+                                        player2_tx.clone(),
+                                        "white",
+                                    )
+                                };
+
+                            if let Some(player_tx) = tx {
+                                info!("[MatchFound] Adding player {} as {}", player_id, role);
                                 let _ = room_handle.send(RoomCommand::AddPlayer {
-                                    player_id: player1_id.clone(),
-                                    public_key: player1_public_key,
-                                    elo: player1_elo,
-                                    tx: tx1,
+                                    player_id,
+                                    public_key,
+                                    elo,
+                                    tx: player_tx,
                                 });
-                                players_added += 1;
                             }
-                            if let Some(tx2) = player2_tx {
-                                info!("[MatchFound] Adding player2 {} as white", player2_id);
-                                let _ = room_handle.send(RoomCommand::AddPlayer {
-                                    player_id: player2_id.clone(),
-                                    public_key: player2_public_key,
-                                    elo: player2_elo,
-                                    tx: tx2,
-                                });
-                                players_added += 1;
-                            }
-                            info!(
-                                "[MatchFound] players_added: {}, is_player1: {}",
-                                players_added,
-                                player1_id == pid_for_match
-                            );
 
                             // Only send StartGame when this event is for player1 (black)
                             // This prevents duplicate StartGame when both players' events are processed
-                            if player1_id == pid_for_match && players_added >= 2 {
-                                info!("[MatchFound] Sending StartGame command");
+                            if player1_id == pid_for_match {
+                                info!("[MatchFound] Player1 (black) processed, sending StartGame command");
                                 let _ = room_handle.send(RoomCommand::StartGame);
                             }
                         },

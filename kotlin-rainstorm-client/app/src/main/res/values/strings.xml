@@ -250,14 +250,41 @@
 
     <!-- Privacy Policy -->
     <string name="privacy_policy">Privacy Policy</string>
+    <string name="terms_and_privacy">Terms &amp; Privacy</string>
+    <string name="user_terms">User Terms of Service</string>
+    <string name="privacy_policy_header">Privacy Policy</string>
+    <string name="permissions_explanation">Permissions Explanation</string>
+    
+    <!-- User Terms -->
+    <string name="terms_intro">By downloading and using Five in a Row: RainStorm, you agree to these Terms of Service and Privacy Policy. Please read them carefully.</string>
+    <string name="terms_acceptance">Acceptance of Terms</string>
+    <string name="terms_acceptance_content">By installing, accessing, or using Five in a Row: RainStorm, you acknowledge that you have read, understood, and agree to be bound by these Terms of Service and our Privacy Policy. If you do not agree to these terms, please do not use the application.</string>
+    <string name="terms_account">Account and Identity</string>
+    <string name="terms_account_content">For online play, we generate a unique cryptographic identity (Ed25519 key pair) stored locally on your device. This identity is used to verify your gameplay records. We do not collect personal information. Your private key is never transmitted to our servers.</string>
+    <string name="terms_gameplay">Game Rules and Fair Play</string>
+    <string name="terms_gameplay_content">All online game results are recorded on the server with cryptographic verification to ensure fairness. Players are responsible for maintaining stable internet connections. Timeout losses are final and cannot be appealed. We reserve the right to terminate accounts that engage in cheating or abusive behavior.</string>
+    <string name="terms_disclaimer">Disclaimer</string>
+    <string name="terms_disclaimer_content">Five in a Row: RainStorm is provided \"as is\". We are not responsible for any indirect, incidental, or consequential damages arising from the use of this application. We reserve the right to modify, suspend, or discontinue any aspect of the service at any time.</string>
+    
+    <!-- Permissions -->
+    <string name="permissions_intro">This application requests only the following permissions, with clear explanations of why each is needed:</string>
+    <string name="permission_purpose_label">Purpose:</string>
+    <string name="permission_data_label">Data Accessed:</string>
+    <string name="permission_internet_purpose">Required for online multiplayer gameplay, connecting to game servers, matchmaking, and receiving game state updates from opponents.</string>
+    <string name="permission_internet_data">Game data transmitted: move positions, chat messages (if enabled), and cryptographic identity verification. No personal information is collected or stored on our servers.</string>
+    <string name="permission_network_purpose">Used to check network connectivity status before attempting online connections, ensuring better user experience by alerting you when offline.</string>
+    <string name="permission_network_data">No data is accessed or stored. Only checks if network interfaces are available.</string>
+    
+    <!-- Privacy Policy -->
     <string name="privacy_title">Five in a Row: RainStorm - Privacy Policy</string>
     <string name="privacy_last_updated">Last updated: %1$s</string>
     <string name="privacy_intro_title">Introduction</string>
     <string name="privacy_intro_content">Five in a Row: RainStorm is committed to protecting your privacy. This policy explains how we collect, use, and protect your information.</string>
     <string name="privacy_data_title">Data Collection</string>
-    <string name="privacy_data_1">Game statistics (wins, losses, moves)</string>
-    <string name="privacy_data_2">Public cryptographic key for online play</string>
-    <string name="privacy_data_3">Local game history on your device</string>
+    <string name="privacy_data_1">Game statistics (wins, losses, moves, ELO rating)</string>
+    <string name="privacy_data_2">Public cryptographic key for online play verification</string>
+    <string name="privacy_data_3">Local game history stored ONLY on your device - NOT collected or uploaded</string>
+    <string name="privacy_data_4">Device connection status for online features</string>
     <string name="privacy_crypto_title">Cryptographic Security</string>
     <string name="privacy_crypto_content">Your identity is protected using Ed25519 elliptic curve cryptography. Your private key is stored securely on your device and is never transmitted to our servers. Biometric authentication (fingerprint or face) is used to protect access to your key.</string>
     <string name="privacy_third_party_title">Third-Party Services</string>

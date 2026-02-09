@@ -10,7 +10,7 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 
 private const val TAG = "ConnectionManager"
-private const val DEFAULT_SERVER_URL = "ws://localhost:8765/ws"
+    private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
 private const val HANDSHAKE_TIMEOUT_MS = 10000L
 
 class ConnectionManager(

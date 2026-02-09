@@ -185,9 +185,10 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
     board.cells.forEachIndexed { rowIndex, row ->
         row.forEachIndexed { colIndex, stone ->
             val point = Point(colIndex, rowIndex)
-            Log.d("GameBoard", "Checking point=($colIndex, $rowIndex), stone=$stone")
-
+            
+            // Only log non-empty cells to reduce log spam
             if (stone != null && stone != Stone.EMPTY) {
+                Log.d("GameBoard", "Drawing stone at point=($colIndex, $rowIndex), stone=$stone")
                 val centerX = cellSize / 2 + colIndex * cellSize
                 val centerY = cellSize / 2 + rowIndex * cellSize
 

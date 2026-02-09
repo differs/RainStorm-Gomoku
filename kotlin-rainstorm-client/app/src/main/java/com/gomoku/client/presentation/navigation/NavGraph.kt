@@ -16,7 +16,6 @@ import com.gomoku.client.presentation.ui.screens.home.NicknameSettingsScreen
 import com.gomoku.client.presentation.ui.screens.home.PrivacyScreen
 import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
 import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
-import com.gomoku.client.presentation.ui.screens.profile.AboutScreen
 import com.gomoku.client.presentation.ui.screens.profile.ProfileScreen
 import com.gomoku.client.presentation.ui.screens.spectator.SpectatorScreen
 import com.gomoku.client.presentation.viewmodel.GameViewModel
@@ -108,9 +107,6 @@ fun NavGraph(
                 onPrivacy = {
                     navController.navigate(Screen.Privacy.route)
                 },
-                onAbout = {
-                    navController.navigate(Screen.About.route)
-                },
                 onProfile = {
                     navController.navigate(Screen.Profile.route)
                 }
@@ -132,14 +128,6 @@ fun NavGraph(
         composable(Screen.Privacy.route) {
             PrivacyScreen(
                 onBack = {
-                    navController.popBackStack()
-                }
-            )
-        }
-
-        composable(Screen.About.route) {
-            AboutScreen(
-                onNavigateBack = {
                     navController.popBackStack()
                 }
             )
@@ -174,7 +162,8 @@ fun NavGraph(
                     navController.navigate(Screen.GameOver.route)
                 },
                 onBackToMenu = {
-                    viewModel.clearGame()
+                    // 使用 exitToMenu 保存状态并退出，而不是直接 clearGame
+                    viewModel.exitToMenu()
                     navController.navigate(Screen.ModeSelection.route) {
                         popUpTo(Screen.ModeSelection.route) { inclusive = true }
                     }

@@ -79,8 +79,8 @@ pub struct MatchmakingConfig {
 impl Default for MatchmakingConfig {
     fn default() -> Self {
         Self {
-            max_wait_seconds: 30,
-            max_elo_diff: 200,
+            max_wait_seconds: 60,
+            max_elo_diff: 500,
             queue_check_interval_ms: 500,
         }
     }

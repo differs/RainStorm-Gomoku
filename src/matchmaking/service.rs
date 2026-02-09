@@ -227,7 +227,7 @@ impl MatchmakingService {
                     let player2 = &queue[j];
                     let elo_diff = (player1.elo - player2.elo).abs();
 
-                    if elo_diff <= elo_threshold && elo_diff < best_elo_diff {
+                    if elo_diff <= elo_threshold && elo_diff <= best_elo_diff {
                         best_elo_diff = elo_diff;
                         best_match = Some(j);
 

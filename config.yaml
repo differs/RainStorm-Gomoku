@@ -15,8 +15,8 @@ game:
   ad_bonus_loser_multiplier: 0.5
 
 matchmaking:
-  max_wait_seconds: 30
-  max_elo_diff: 200
+  max_wait_seconds: 60
+  max_elo_diff: 500
   queue_check_interval_ms: 500
 
 redis:

@@ -1204,17 +1204,22 @@ class GameRepository @Inject constructor(
 
         Log.d(TAG, "💾 [RESTORE] 保存游戏状态: roomId=${game.id}, moveNumber=${game.moveNumber}")
         // 保存到 SharedPreferences
-        val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
-        prefs.edit().apply {
-            putString("room_id", game.id)
-            putInt("move_number", game.moveNumber)
-            putString("my_color", game.myColor.name)
-            putInt("board_size", game.board.size)
-            putStringSet("move_numbers", game.moveNumbers.entries.map { "${it.key.x},${it.key.y}:${it.value}" }.toSet())
-            putLong("timestamp", System.currentTimeMillis())
-            apply()
+        return try {
+            val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
+            prefs.edit().apply {
+                putString("room_id", game.id)
+                putInt("move_number", game.moveNumber)
+                putString("my_color", game.myColor.name)
+                putInt("board_size", game.board.size)
+                putStringSet("move_numbers", game.moveNumbers.entries.map { "${it.key.x},${it.key.y}:${it.value}" }.toSet())
+                putLong("timestamp", System.currentTimeMillis())
+                apply()
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "💾 [RESTORE] 保存游戏状态失败: ${e.message}")
+            false
         }
-        return true
     }
 
     /**
@@ -1243,9 +1248,13 @@ class GameRepository @Inject constructor(
      * 清除恢复状态
      */
     fun clearRestoreState() {
-        val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
-        prefs.edit().clear().apply()
-        Log.d(TAG, "🗑️ [RESTORE] 清除恢复状态")
+        try {
+            val prefs = android.content.ContextWrapper(null).getSharedPreferences("game_restore", android.content.Context.MODE_PRIVATE)
+            prefs.edit().clear().apply()
+            Log.d(TAG, "🗑️ [RESTORE] 清除恢复状态")
+        } catch (e: Exception) {
+            Log.w(TAG, "🗑️ [RESTORE] 清除恢复状态失败: ${e.message}")
+        }
     }
 
     fun exitSpectatorMode() {

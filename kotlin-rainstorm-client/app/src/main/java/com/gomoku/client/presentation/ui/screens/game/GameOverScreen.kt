@@ -381,7 +381,10 @@ fun GameOverScreen(
                 horizontalArrangement = Arrangement.spacedBy(16.dp)
             ) {
                 IconButton(
-                    onClick = onBackToMenu,
+                    onClick = {
+                        Log.d(TAG, "onBackToMenu clicked!")
+                        onBackToMenu()
+                    },
                     modifier = Modifier.size(48.dp)
                 ) {
                     Icon(
@@ -392,7 +395,10 @@ fun GameOverScreen(
                 }
 
                 Button(
-                    onClick = onPlayAgain,
+                    onClick = {
+                        Log.d(TAG, "onPlayAgain clicked!")
+                        onPlayAgain()
+                    },
                     modifier = Modifier.weight(1f)
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null)

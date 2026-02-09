@@ -45,7 +45,6 @@ fun AccountSettingsScreen(
     onBack: () -> Unit,
     onOnlinePlay: () -> Unit,
     onPrivacy: () -> Unit,
-    onAbout: () -> Unit,
     onProfile: () -> Unit = {},
     viewModel: GameViewModel = hiltViewModel()
 ) {
@@ -306,22 +305,7 @@ fun AccountSettingsScreen(
                         modifier = Modifier.size(16.dp)
                     )
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.privacy_policy))
-                }
-            }
-
-            item {
-                TextButton(
-                    onClick = onAbout,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Info,
-                        contentDescription = null,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text(stringResource(R.string.about))
+                    Text(stringResource(R.string.terms_and_privacy))
                 }
             }
         }
