@@ -521,6 +521,7 @@ fun ThemeSelectorDialog(
         ThemeOption(AppTheme.OCEAN, R.string.theme_ocean, R.string.theme_ocean_desc),
         ThemeOption(AppTheme.SAKURA, R.string.theme_sakura, R.string.theme_sakura_desc),
         ThemeOption(AppTheme.MONOCHROME, R.string.theme_monochrome, R.string.theme_monochrome_desc),
+        ThemeOption(AppTheme.PROFESSIONAL, R.string.theme_professional, R.string.theme_professional_desc),
     )
 
     AlertDialog(

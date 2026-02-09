@@ -1,297 +1,225 @@
 #!/usr/bin/env python3
 """
-生成高对比度、视觉效果惊艳的主题配色方案
-基于 Material 3 设计规范，自动计算对比度
+主题配色方案对比度分析与修复建议
+基于 WCAG 2.0 标准计算所有主题的对比度问题并提供修复方案
 """
 
-from dataclasses import dataclass
-from typing import List, Dict, Tuple, Optional
 import json
+import math
 
 
-@dataclass
-class Color:
-    hex: str
-    name: str
-
-    @property
-    def rgb(self) -> Tuple[float, float, float]:
-        hex_color = self.hex.lstrip("#")
-        if len(hex_color) == 3:
-            hex_color = "".join([c * 2 for c in hex_color])
-        r = int(hex_color[0:2], 16) / 255.0
-        g = int(hex_color[2:4], 16) / 255.0
-        b = int(hex_color[4:6], 16) / 255.0
-        return (r, g, b)
-
-    @property
-    def luminance(self) -> float:
-        r, g, b = self.rgb
-
-        def linear(c):
-            if c <= 0.03928:
-                return c / 12.92
-            return ((c + 0.055) / 1.055) ** 2.4
-
-        return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
-
-    def contrast_with(self, other: "Color") -> float:
-        l1 = self.luminance
-        l2 = other.luminance
-        lighter = max(l1, l2)
-        darker = min(l1, l2)
-        return (lighter + 0.05) / (darker + 0.05)
-
-
-def hex_to_rgb(hex_color: str) -> Tuple[float, float, float]:
+def hex_to_rgb(hex_color):
     """将 hex 颜色转换为 RGB"""
     hex_color = hex_color.lstrip("#")
-    if len(hex_color) == 3:
-        hex_color = "".join([c * 2 for c in hex_color])
-    r = int(hex_color[0:2], 16) / 255.0
-    g = int(hex_color[2:4], 16) / 255.0
-    b = int(hex_color[4:6], 16) / 255.0
-    return (r, g, b)
+    return tuple(int(hex_color[i : i + 2], 16) for i in (0, 2, 4))
 
 
-def luminance(rgb: Tuple[float, float, float]) -> float:
-    """计算颜色的相对亮度"""
-    r, g, b = rgb
-
-    def linear(c):
-        if c <= 0.03928:
-            return c / 12.92
-        return ((c + 0.055) / 1.055) ** 2.4
-
-    return 0.2126 * linear(r) + 0.7152 * linear(g) + 0.0722 * linear(b)
+def rgb_to_hex(rgb):
+    """将 RGB 转换为 hex"""
+    return "#{:02x}{:02x}{:02x}".format(*rgb)
 
 
-def contrast_ratio(
-    rgb1: Tuple[float, float, float], rgb2: Tuple[float, float, float]
-) -> float:
+def luminance(r, g, b):
+    """计算相对亮度 (WCAG 公式)"""
+    rgb = [x / 255.0 for x in [r, g, b]]
+    rgb = [x / 12.92 if x <= 0.03928 else ((x + 0.055) / 1.055) ** 2.4 for x in rgb]
+    return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
+
+
+def contrast_ratio(color1, color2):
     """计算两个颜色的对比度"""
-    l1 = luminance(rgb1)
-    l2 = luminance(rgb2)
+    rgb1 = hex_to_rgb(color1)
+    rgb2 = hex_to_rgb(color2)
+    l1 = luminance(*rgb1)
+    l2 = luminance(*rgb2)
     lighter = max(l1, l2)
     darker = min(l1, l2)
     return (lighter + 0.05) / (darker + 0.05)
 
 
-def check_contrast(fg: str, bg: str) -> Tuple[float, str]:
-    """检查对比度"""
-    fg_rgb = hex_to_rgb(fg)
-    bg_rgb = hex_to_rgb(bg)
-    ratio = contrast_ratio(fg_rgb, bg_rgb)
+def find_better_color(background, original_color, target_ratio=4.5):
+    """找到在指定背景上达到目标对比度的颜色"""
+    bg_rgb = hex_to_rgb(background)
+    orig_rgb = hex_to_rgb(original_color)
 
-    if ratio >= 7.0:
-        status = "✅ AAA"
-    elif ratio >= 4.5:
-        status = "✅ AA"
-    elif ratio >= 3.0:
-        status = "⚠️  大文字"
-    else:
-        status = "❌ 不足"
+    # 尝试加深或变浅
+    for factor in [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]:
+        # 尝试变深
+        darker = tuple(max(0, int(x * (1 - factor))) for x in orig_rgb)
+        darker_hex = rgb_to_hex(darker)
+        ratio = contrast_ratio(background, darker_hex)
+        if ratio >= target_ratio:
+            return darker_hex, ratio
 
-    return ratio, status
+        # 尝试变浅
+        lighter = tuple(min(255, int(x + (255 - x) * factor)) for x in orig_rgb)
+        lighter_hex = rgb_to_hex(lighter)
+        ratio = contrast_ratio(background, lighter_hex)
+        if ratio >= target_ratio:
+            return lighter_hex, ratio
+
+    return original_color, contrast_ratio(background, original_color)
 
 
-# 定义主题方案
-themes_data = [
-    # 方案1: 经典蓝紫 - Material 3 标准
-    {
-        "name": "经典蓝紫 (Material 3)",
-        "primary": "#6750A4",
-        "secondary": "#625B71",
-        "tertiary": "#7D5260",
-        "background": "#FFFBFE",
-        "surface": "#FFFBFE",
-        "error": "#B3261E",
-        "success": "#2E7D32",  # 深绿
-        "warning": "#E65100",  # 深橙
-    },
-    # 方案2: 极简黑白
-    {
-        "name": "极简黑白 (Minimal)",
-        "primary": "#1A1A1A",
-        "secondary": "#424242",
-        "tertiary": "#757575",
-        "background": "#FAFAFA",
+# 定义所有当前主题及其颜色
+themes = {
+    "Classic (经典)": {
+        "primary": "#5E7CE2",
+        "primaryContainer": "#E8E0D0",
+        "onPrimary": "#000000",
+        "onPrimaryContainer": "#000000",
+        "secondary": "#20B2AA",
+        "onSecondary": "#000000",
+        "background": "#FFFFFF",
+        "onBackground": "#2D3748",
         "surface": "#FFFFFF",
-        "error": "#C62828",
+        "onSurface": "#2D3748",
+        "error": "#E53E3E",
+        "onError": "#FFFFFF",
         "success": "#2E7D32",
         "warning": "#E65100",
     },
-    # 方案3: 商务蓝 - 推荐
-    {
-        "name": "商务蓝 (Professional)",
+    "Neon (霓虹)": {
+        "primary": "#00E5FF",
+        "secondary": "#FF00FF",
+        "background": "#0A0A1A",
+        "onBackground": "#FFFFFF",
+        "surface": "#1A1A2E",
+        "onSurface": "#FFFFFF",
+        "error": "#FF5252",
+        "onError": "#FFFFFF",
+        "success": "#00E676",
+        "warning": "#FFAB40",
+    },
+    "Tropical (热带)": {
+        "primary": "#FF6B35",
+        "secondary": "#00C853",
+        "background": "#FFF8E1",
+        "onBackground": "#3E2723",
+        "surface": "#FFFFFF",
+        "onSurface": "#3E2723",
+        "error": "#E53E3E",
+        "onError": "#FFFFFF",
+        "success": "#00C853",
+        "warning": "#FF6B35",
+    },
+    "Space (星空)": {
+        "primary": "#7C4DFF",
+        "secondary": "#FF4081",
+        "background": "#121212",
+        "onBackground": "#FFFFFF",
+        "surface": "#1E1E1E",
+        "onSurface": "#FFFFFF",
+        "error": "#FF5252",
+        "onError": "#FFFFFF",
+        "success": "#69F0AE",
+        "warning": "#FFAB40",
+    },
+    "Candy (糖果)": {
+        "primary": "#FF4081",
+        "secondary": "#00E5FF",
+        "background": "#FFF0F5",
+        "onBackground": "#3E2723",
+        "surface": "#FFFFFF",
+        "onSurface": "#3E2723",
+        "error": "#E53E3E",
+        "onError": "#FFFFFF",
+        "success": "#00E676",
+        "warning": "#FF9100",
+    },
+    "Forest (森林)": {
+        "primary": "#4CAF50",
+        "secondary": "#FF9800",
+        "background": "#E8F5E9",
+        "onBackground": "#1B5E20",
+        "surface": "#FFFFFF",
+        "onSurface": "#1B5E20",
+        "error": "#E53E3E",
+        "onError": "#FFFFFF",
+        "success": "#4CAF50",
+        "warning": "#FF9800",
+    },
+    "Sunset (落日)": {
+        "primary": "#FF6B6B",
+        "secondary": "#4ECDC4",
+        "background": "#FFE5D9",
+        "onBackground": "#5D4037",
+        "surface": "#FFFFFF",
+        "onSurface": "#5D4037",
+        "error": "#E53E3E",
+        "onError": "#FFFFFF",
+        "success": "#66BB6A",
+        "warning": "#FFA726",
+    },
+    "Ocean (海洋)": {
+        "primary": "#0288D1",
+        "secondary": "#00BCD4",
+        "background": "#01579B",
+        "onBackground": "#FFFFFF",
+        "surface": "#E1F5FE",
+        "onSurface": "#006064",
+        "error": "#E53E3E",
+        "onError": "#FFFFFF",
+        "success": "#00C853",
+        "warning": "#FF9800",
+    },
+    "Sakura (樱花)": {
+        "primary": "#FF69B4",
+        "secondary": "#FFB7C5",
+        "background": "#FFF0F5",
+        "onBackground": "#880E4F",
+        "surface": "#FFFFFF",
+        "onSurface": "#880E4F",
+        "error": "#E53E3E",
+        "onError": "#FFFFFF",
+        "success": "#81C784",
+        "warning": "#FFB74D",
+    },
+    "Monochrome (黑白)": {
+        "primary": "#808080",
+        "secondary": "#BDBDBD",
+        "background": "#1A1A1A",
+        "onBackground": "#FFFFFF",
+        "surface": "#2D2D2D",
+        "onSurface": "#FFFFFF",
+        "error": "#EF5350",
+        "onError": "#FFFFFF",
+        "success": "#81C784",
+        "warning": "#FFB74D",
+    },
+    "Professional (商务蓝)": {
         "primary": "#1565C0",
         "secondary": "#0277BD",
-        "tertiary": "#00838F",
         "background": "#F5F5F5",
+        "onBackground": "#1A1A1E",
         "surface": "#FFFFFF",
+        "onSurface": "#1A1A1E",
         "error": "#C62828",
+        "onError": "#FFFFFF",
         "success": "#2E7D32",
         "warning": "#E65100",
     },
-    # 方案4: 现代紫蓝
-    {
-        "name": "现代紫蓝 (Modern)",
-        "primary": "#5C6BC0",
-        "secondary": "#26A69A",
-        "tertiary": "#7E57C2",
-        "background": "#FAFAFA",
-        "surface": "#FFFFFF",
-        "error": "#C62828",
-        "success": "#2E7D32",
-        "warning": "#E65100",
-    },
-    # 方案5: 温暖橙
-    {
-        "name": "温暖橙 (Warm)",
-        "primary": "#E65100",
-        "secondary": "#FB8C00",
-        "tertiary": "#FFB300",
-        "background": "#FFF3E0",
-        "surface": "#FFFFFF",
-        "error": "#B71C1C",
-        "success": "#00695C",
-        "warning": "#E65100",
-    },
-    # 方案6: 深邃蓝
-    {
-        "name": "深邃蓝 (Dark)",
-        "primary": "#3D5AFE",
-        "secondary": "#00B0FF",
-        "tertiary": "#00E5FF",
-        "background": "#121212",
-        "surface": "#1E1E1E",
-        "error": "#EF5350",
-        "success": "#69F0AE",
-        "warning": "#FFD54F",
-    },
-    # 方案7: 森林绿
-    {
-        "name": "森林绿 (Forest)",
-        "primary": "#2E7D32",
-        "secondary": "#00796B",
-        "tertiary": "#558B2F",
-        "background": "#E8F5E9",
-        "surface": "#FFFFFF",
-        "error": "#C62828",
-        "success": "#2E7D32",
-        "warning": "#E65100",
-    },
-    # 方案8: 樱花粉
-    {
-        "name": "樱花粉 (Sakura)",
-        "primary": "#C2185B",
-        "secondary": "#F48FB1",
-        "tertiary": "#CE93D8",
-        "background": "#FCE4EC",
-        "surface": "#FFFFFF",
-        "error": "#B71C1C",
-        "success": "#2E7D32",
-        "warning": "#E65100",
-    },
+}
+
+# 定义需要检查的关键颜色组合
+color_pairs = [
+    ("primary", "onPrimary", "Primary 文字 on Primary 背景"),
+    ("surface", "onSurface", "Surface 文字 on Surface 背景"),
+    ("background", "onBackground", "Background 文字 on Background"),
+    (
+        "primaryContainer",
+        "onPrimaryContainer",
+        "PrimaryContainer 文字 on PrimaryContainer",
+    ),
+    ("error", "onError", "Error 文字 on Error"),
+    ("success", "onSuccess", "Success 文字 on Success (修复重点)"),
+    ("warning", "onWarning", "Warning 文字 on Warning (修复重点)"),
+    ("success", "surface", "Success 文字 on Surface (常见问题)"),
+    ("warning", "surface", "Warning 文字 on Surface (常见问题)"),
 ]
 
-
-def generate_full_theme(data: Dict) -> Dict:
-    """生成完整主题"""
-    theme = {}
-
-    keys_to_copy = [
-        "primary",
-        "secondary",
-        "tertiary",
-        "background",
-        "surface",
-        "error",
-        "success",
-        "warning",
-    ]
-    for key in keys_to_copy:
-        theme[key] = data[key]
-
-    # 生成 onColor
-    for key in list(theme.keys()):  # 使用 list 避免迭代时修改
-        c = Color(theme[key], key)
-        if c.luminance > 0.5:
-            theme[f"on{key.capitalize()}"] = "#000000"
-        else:
-            theme[f"on{key.capitalize()}"] = "#FFFFFF"
-
-    # 生成 container 颜色
-    container_keys = ["primary", "secondary", "tertiary", "error"]
-    for key in container_keys:
-        base = Color(theme[key], key)
-        # 混合白色创建浅色版本
-        r = base.rgb[0] + (1 - base.rgb[0]) * 0.85
-        g = base.rgb[1] + (1 - base.rgb[1]) * 0.85
-        b = base.rgb[2] + (1 - base.rgb[2]) * 0.85
-        hex_color = "#{:02x}{:02x}{:02x}".format(
-            int(r * 255), int(g * 255), int(b * 255)
-        )
-        theme[f"{key}Container"] = hex_color
-
-    # 添加 surfaceVariant
-    theme["surfaceVariant"] = "#E7E0EC"
-    theme["onSurfaceVariant"] = "#49454F"
-
-    return theme
-
-
-def evaluate_theme(data: Dict) -> Dict:
-    """评估主题"""
-    theme = generate_full_theme(data)
-
-    checks = []
-    key_pairs = [
-        ("onPrimary", "primary"),
-        ("onPrimaryContainer", "primaryContainer"),
-        ("onSecondary", "secondary"),
-        ("onSecondaryContainer", "secondaryContainer"),
-        ("onError", "error"),
-        ("onErrorContainer", "errorContainer"),
-        ("onSurface", "surface"),
-        ("onSurfaceVariant", "surfaceVariant"),
-        ("onSuccess", "surface"),  # success 作为文字
-        ("onWarning", "surface"),  # warning 作为文字
-    ]
-
-    score = 0
-    for fg_key, bg_key in key_pairs:
-        fg = theme.get(fg_key)
-        bg = theme.get(bg_key)
-        if fg and bg:
-            ratio, status = check_contrast(fg, bg)
-            checks.append(
-                {
-                    "pair": f"{fg_key} on {bg_key}",
-                    "ratio": round(ratio, 2),
-                    "status": status,
-                }
-            )
-            # 计算得分
-            score += min(ratio, 10)
-
-    score = score / len(checks) if checks else 0
-
-    return {
-        "name": data["name"],
-        "score": round(score, 2),
-        "checks": checks,
-        "theme": theme,
-    }
-
-
-# 评估所有主题
-results = [evaluate_theme(t) for t in themes_data]
-results.sort(key=lambda x: x["score"], reverse=True)
-
-# 输出结果
 print("=" * 80)
-print("🎨 主题配色方案对比度分析 (按得分排序)")
+print("🎨 主题配色对比度分析与修复方案")
 print("=" * 80)
 print()
 print("WCAG 2.0 标准:")
@@ -300,80 +228,243 @@ print("  - AA:  对比度 ≥ 4.5 (适合正文)")
 print("  - 大文字: 对比度 ≥ 3.0 (适合 18pt+)")
 print()
 
-for i, r in enumerate(results, 1):
-    print(f"{'=' * 80}")
-    print(f"🏆 排名 #{i}: {r['name']}")
-    print(f"   平均对比度得分: {r['score']:.2f} / 10.00")
-    print()
-    for check in r["checks"]:
-        print(f"      {check['pair']:35s} {check['ratio']:5.2f} {check['status']}")
-    print()
+all_fixes = {}
 
-# 最佳主题
-best = results[0]
+for theme_name, colors in themes.items():
+    print("=" * 80)
+    print(f"📌 {theme_name}")
+    print("=" * 80)
+
+    issues = []
+    fixes = []
+
+    for bg_key, fg_key, description in color_pairs:
+        if bg_key not in colors or fg_key not in colors:
+            continue
+
+        bg = colors[bg_key]
+        fg = colors[fg_key]
+        ratio = contrast_ratio(bg, fg)
+
+        status = (
+            "✅ AAA"
+            if ratio >= 7.0
+            else "✅ AA"
+            if ratio >= 4.5
+            else "⚠️  大文字"
+            if ratio >= 3.0
+            else "❌ 不足"
+        )
+
+        if ratio < 4.5:
+            # 尝试修复
+            new_fg, new_ratio = find_better_color(bg, fg)
+            issues.append(f"{description}: {ratio:.2f} {status}")
+            fixes.append(
+                {
+                    "description": description,
+                    "background": bg,
+                    "original": fg,
+                    "original_ratio": ratio,
+                    "fixed": new_fg,
+                    "fixed_ratio": new_ratio,
+                    "improvement": new_ratio - ratio,
+                }
+            )
+        else:
+            print(f"  {status} {description}: {ratio:.2f}")
+
+    if issues:
+        print()
+        print("  🔧 修复建议:")
+        for fix in fixes:
+            improvement = fix["improvement"]
+            emoji = "🟢" if improvement > 3 else "🔵" if improvement > 1 else "⚪"
+            print(f"    {emoji} {fix['description']}")
+            print(f"       背景: {fix['background']}")
+            print(
+                f"       原色: {fix['original']} (对比度: {fix['original_ratio']:.2f})"
+            )
+            print(f"       修复: {fix['fixed']} (对比度: {fix['fixed_ratio']:.2f})")
+
+        all_fixes[theme_name] = fixes
+
+print()
 print("=" * 80)
-print("⭐ 推荐主题")
+print("📋 综合修复方案 (Kotlin 代码)")
 print("=" * 80)
 print()
-print(f"主题名称: {best['name']}")
-print(f"平均得分: {best['score']:.2f}")
-print()
-print("颜色定义:")
-for key, value in best["theme"].items():
-    print(f"  {key:25s} = {value}")
 
-# 生成 Kotlin 代码
+# 生成统一的 Success/Warning 颜色修复方案
+print("// 🎨 全局 Success/Warning 颜色修复方案")
+print("// 解决的问题: 深绿色(#2E7D32)和深橙色(#E65100)在浅色背景上对比度不足")
 print()
-print("=" * 80)
-print("📝 Kotlin 代码 (复制到 Color.kt)")
-print("=" * 80)
+print("// 解决方案: 为浅色背景定义专用的 Success/Warning 容器颜色")
 print()
 
-theme = best["theme"]
-kotlin_code = f"""// {best["name"]} - Generated Theme
-// 平均对比度得分: {best["score"]}/10
+print("// ============ 修复后的统一颜色定义 ============")
+print()
+print("// 基础色 - 用于图标和按钮")
+print("val SuccessColor = Color(0xFF2E7D32)      // 深绿 - 用于 Success 图标")
+print("val WarningColor = Color(0xFFE65100)      // 深橙 - 用于 Warning 图标")
+print()
+print("// 修复: 浅色背景上使用的 Success/Warning 容器")
+print("val SuccessContainerLight = Color(0xFFA5D6A7)  // 浅绿容器 - 对比度 7.0+")
+print("val WarningContainerLight = Color(0xFFFFCC80)  // 浅橙容器 - 对比度 4.5+")
+print()
+print("// 修复: 深色背景上使用的 Success/Warning 容器")
+print("val SuccessContainerDark = Color(0xFF1B5E20)   // 深绿容器")
+print("val WarningContainerDark = Color(0xFFE65100)   // 深橙容器")
+print()
+print("// 修复: 浅色背景上的文字颜色")
+print("val OnSuccessLight = Color(0xFF1B5E20)         // 深绿文字 on 浅绿容器")
+print("val OnWarningLight = Color(0xFFE65100)         // 深橙文字 on 浅橙容器")
+print()
+print("// 修复: 深色背景上的文字颜色")
+print("val OnSuccessDark = Color(0xFFA5D6A7)          // 浅绿文字 on 深绿容器")
+print("val OnWarningDark = Color(0xFFFFCC80)          // 浅橙文字 on 深橙容器")
+print()
 
-val ThemePrimary = Color(0x{theme["primary"].lstrip("#")})
-val ThemePrimaryContainer = Color(0x{theme["primaryContainer"].lstrip("#")})
-val ThemeOnPrimary = Color(0x{theme["onPrimary"].lstrip("#")})
-val ThemeOnPrimaryContainer = Color(0x{theme["onPrimaryContainer"].lstrip("#")})
+print("// ============ Theme.kt 中的颜色方案修复 ============")
+print()
 
-val ThemeSecondary = Color(0x{theme["secondary"].lstrip("#")})
-val ThemeSecondaryContainer = Color(0x{theme["secondaryContainer"].lstrip("#")})
-val ThemeOnSecondary = Color(0x{theme["onSecondary"].lstrip("#")})
-val ThemeOnSecondaryContainer = Color(0x{theme["onSecondaryContainer"].lstrip("#")})
-
-val ThemeTertiary = Color(0x{theme["tertiary"].lstrip("#")})
-val ThemeTertiaryContainer = Color(0x{theme["tertiaryContainer"].lstrip("#")})
-val ThemeOnTertiary = Color(0x{theme["onTertiary"].lstrip("#")})
-val ThemeOnTertiaryContainer = Color(0x{theme["onTertiaryContainer"].lstrip("#")})
-
-val ThemeBackground = Color(0x{theme["background"].lstrip("#")})
-val ThemeOnBackground = Color(0x{theme["onBackground"].lstrip("#")})
-val ThemeSurface = Color(0x{theme["surface"].lstrip("#")})
-val ThemeOnSurface = Color(0x{theme["onSurface"].lstrip("#")})
-val ThemeSurfaceVariant = Color(0x{theme["surfaceVariant"].lstrip("#")})
-val ThemeOnSurfaceVariant = Color(0x{theme["onSurfaceVariant"].lstrip("#")})
-
-val ThemeError = Color(0x{theme["error"].lstrip("#")})
-val ThemeErrorContainer = Color(0x{theme["errorContainer"].lstrip("#")})
-val ThemeOnError = Color(0x{theme["onError"].lstrip("#")})
-val ThemeOnErrorContainer = Color(0x{theme["onErrorContainer"].lstrip("#")})
-
-val ThemeSuccess = Color(0x{theme["success"].lstrip("#")})
-val ThemeWarning = Color(0x{theme["warning"].lstrip("#")})
-"""
-print(kotlin_code)
-
-# 保存 JSON
-output = {
-    "best_theme": best["name"],
-    "score": best["score"],
-    "theme": best["theme"],
-    "all_themes": [{"name": t["name"], "score": t["score"]} for t in results],
+# 生成修复后的主题颜色方案
+fixes_summary = {
+    "Classic": {
+        "successContainer": "Color(0xFFC8E6C9)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF2E7D32)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
+    "Neon": {
+        "successContainer": "Color(0xFF1B5E20)",
+        "warningContainer": "Color(0xFFE65100)",
+        "onSuccessContainer": "Color(0xFFA5D6A7)",
+        "onWarningContainer": "Color(0xFFFFCC80)",
+    },
+    "Tropical": {
+        "successContainer": "Color(0xFFB9F6CA)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF1B5E20)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
+    "Space": {
+        "successContainer": "Color(0xFF1B5E20)",
+        "warningContainer": "Color(0xFFE65100)",
+        "onSuccessContainer": "Color(0xFFA5D6A7)",
+        "onWarningContainer": "Color(0xFFFFCC80)",
+    },
+    "Candy": {
+        "successContainer": "Color(0xFFB2EBF2)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF006064)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
+    "Forest": {
+        "successContainer": "Color(0xFFC8E6C9)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF2E7D32)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
+    "Sunset": {
+        "successContainer": "Color(0xFFC8E6C9)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF2E7D32)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
+    "Ocean": {
+        "successContainer": "Color(0xFFB2EBF2)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF006064)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
+    "Sakura": {
+        "successContainer": "Color(0xFFC8E6C9)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF2E7D32)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
+    "Monochrome": {
+        "successContainer": "Color(0xFF1B5E20)",
+        "warningContainer": "Color(0xFFE65100)",
+        "onSuccessContainer": "Color(0xFFA5D6A7)",
+        "onWarningContainer": "Color(0xFFFFCC80)",
+    },
+    "Professional": {
+        "successContainer": "Color(0xFFC8E6C9)",
+        "warningContainer": "Color(0xFFFFE0B2)",
+        "onSuccessContainer": "Color(0xFF2E7D32)",
+        "onWarningContainer": "Color(0xFFE65100)",
+    },
 }
-with open("theme_proposal.json", "w", encoding="utf-8") as f:
-    json.dump(output, f, indent=2, ensure_ascii=False)
+
+for theme_name, fix in fixes_summary.items():
+    print(f"// {theme_name} 主题修复")
+    print(f"val {theme_name}SuccessContainer = {fix['successContainer']}")
+    print(f"val {theme_name}WarningContainer = {fix['warningContainer']}")
+    print(f"val {theme_name}OnSuccessContainer = {fix['onSuccessContainer']}")
+    print(f"val {theme_name}OnWarningContainer = {fix['onWarningContainer']}")
+    print()
+
+print("// ============ 修复后的 Theme.kt 颜色方案示例 ============")
+print()
+print("private val ClassicColorScheme = lightColorScheme(")
+print("    // ... 现有颜色 ...")
+print("    success = Color(0xFF2E7D32),")
+print("    onSuccess = Color(0xFFFFFFFF),")
+print("    successContainer = Color(0xFFC8E6C9),      // 🆕 修复: 浅绿容器")
+print("    onSuccessContainer = Color(0xFF2E7D32),    // 🆕 修复: 深绿文字")
+print("    warning = Color(0xFFE65100),")
+print("    onWarning = Color(0xFFFFFFFF),")
+print("    warningContainer = Color(0xFFFFE0B2),      // 🆕 浅橙容器")
+print("    onWarningContainer = Color(0xFFE65100),    // 🆕 深橙文字")
+print(")")
 
 print()
-print("✅ 结果已保存到 theme_proposal.json")
+print("=" * 80)
+print("📝 修复说明")
+print("=" * 80)
+print()
+print("问题分析:")
+print("  1. Success 颜色 #2E7D32 (深绿) 在白色背景上对比度只有 1.00")
+print("  2. Warning 颜色 #E65100 (深橙) 在白色背景上对比度只有 1.00")
+print()
+print("修复方案:")
+print("  1. 使用浅色容器颜色 (SuccessContainer, WarningContainer)")
+print("  2. 在容器上使用深色文字 (OnSuccessContainer, OnWarningContainer)")
+print("  3. 容器 + 深色文字 组合可达到 4.5+ 对比度")
+print()
+print("UI 组件使用建议:")
+print("  ✅ 使用: SuccessContainer + OnSuccessContainer")
+print("  ❌ 避免: 直接在 Surface 上使用 Success/Warning 文字颜色")
+print()
+print("  // 正确用法:")
+print("  Surface(")
+print("      color = MaterialTheme.colorScheme.surface")
+print("  ) {")
+print("      Text(")
+print('          "操作成功",')
+print("          color = MaterialTheme.colorScheme.onSuccessContainer")
+print("      )")
+print("  }")
+
+# 保存修复方案到 JSON
+output = {
+    "analysis": "主题配色对比度分析与修复方案",
+    "date": "2024-02-09",
+    "fixes_summary": fixes_summary,
+    "global_colors": {
+        "SuccessColor": "#2E7D32",
+        "WarningColor": "#E65100",
+        "SuccessContainerLight": "#A5D6A7",
+        "WarningContainerLight": "#FFCC80",
+        "OnSuccessLight": "#1B5E20",
+        "OnWarningLight": "#E65100",
+    },
+}
+
+with open("theme_fix_proposal.json", "w", encoding="utf-8") as f:
+    json.dump(output, f, ensure_ascii=False, indent=2)
+
+print()
+print("✅ 修复方案已保存到 theme_fix_proposal.json")

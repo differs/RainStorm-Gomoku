@@ -1,0 +1,62 @@
+{
+  "best_theme": "极简黑白 (Minimal)",
+  "score": 6.41,
+  "theme": {
+    "primary": "#1A1A1A",
+    "secondary": "#424242",
+    "tertiary": "#757575",
+    "background": "#FAFAFA",
+    "surface": "#FFFFFF",
+    "error": "#C62828",
+    "success": "#2E7D32",
+    "warning": "#E65100",
+    "onPrimary": "#FFFFFF",
+    "onSecondary": "#FFFFFF",
+    "onTertiary": "#FFFFFF",
+    "onBackground": "#000000",
+    "onSurface": "#000000",
+    "onError": "#FFFFFF",
+    "onSuccess": "#FFFFFF",
+    "onWarning": "#FFFFFF",
+    "primaryContainer": "#dcdcdc",
+    "secondaryContainer": "#e2e2e2",
+    "tertiaryContainer": "#eaeaea",
+    "errorContainer": "#f6dede",
+    "surfaceVariant": "#E7E0EC",
+    "onSurfaceVariant": "#49454F"
+  },
+  "all_themes": [
+    {
+      "name": "极简黑白 (Minimal)",
+      "score": 6.41
+    },
+    {
+      "name": "经典蓝紫 (Material 3)",
+      "score": 5.53
+    },
+    {
+      "name": "商务蓝 (Professional)",
+      "score": 5.06
+    },
+    {
+      "name": "森林绿 (Forest)",
+      "score": 5.04
+    },
+    {
+      "name": "樱花粉 (Sakura)",
+      "score": 4.84
+    },
+    {
+      "name": "现代紫蓝 (Modern)",
+      "score": 4.67
+    },
+    {
+      "name": "温暖橙 (Warm)",
+      "score": 4.57
+    },
+    {
+      "name": "深邃蓝 (Dark)",
+      "score": 4.4
+    }
+  ]
+}

@@ -5,28 +5,114 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 
+// ============ 自定义扩展 ColorScheme ============
+// 用于添加 success/warning 等扩展颜色
+data class ExtendedColorScheme(
+    val colorScheme: ColorScheme,
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    val warning: Color,
+    val onWarning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color
+)
+
+// 全局扩展颜色提供者
+val LocalExtendedColors = staticCompositionLocalOf {
+    ExtendedColorScheme(
+        colorScheme = lightColorScheme(
+            primary = Color(0xFF5E7CE2),
+            onPrimary = Color.White,
+            background = Color.White,
+            onBackground = Color.Black,
+            surface = Color.White,
+            onSurface = Color.Black,
+            error = Color(0xFFE53E3E),
+            onError = Color.White
+        ),
+        success = Color(0xFF2E7D32),
+        onSuccess = Color.White,
+        successContainer = Color(0xFFC8E6C9),
+        onSuccessContainer = Color(0xFF2E7D32),
+        warning = Color(0xFFE65100),
+        onWarning = Color.White,
+        warningContainer = Color(0xFFFFE0B2),
+        onWarningContainer = Color(0xFFE65100)
+    )
+}
+
+object GomokuThemeExtension {
+    val success: Color
+        @Composable
+        get() = LocalExtendedColors.current.success
+
+    val onSuccess: Color
+        @Composable
+        get() = LocalExtendedColors.current.onSuccess
+
+    val successContainer: Color
+        @Composable
+        get() = LocalExtendedColors.current.successContainer
+
+    val onSuccessContainer: Color
+        @Composable
+        get() = LocalExtendedColors.current.onSuccessContainer
+
+    val warning: Color
+        @Composable
+        get() = LocalExtendedColors.current.warning
+
+    val onWarning: Color
+        @Composable
+        get() = LocalExtendedColors.current.onWarning
+
+    val warningContainer: Color
+        @Composable
+        get() = LocalExtendedColors.current.warningContainer
+
+    val onWarningContainer: Color
+        @Composable
+        get() = LocalExtendedColors.current.onWarningContainer
+}
+
 // ============ 经典主题 - 纯白玻璃风 ============
 private val ClassicColorScheme = lightColorScheme(
-    primary = Color(0xFFFFF8E1),      // 乳白色 - 用于图标背景
+    primary = Color(0xFFFFF8E1),
     onPrimary = Color.Black,
-    primaryContainer = Color(0xFFE8E0D0), // 稍深的乳白 - 用于选中状态
+    primaryContainer = Color(0xFFE8E0D0),
     onPrimaryContainer = Color.Black,
-    secondary = Color(0xFFFFF8E1),      // 乳白色 - 用于次要图标
+    secondary = Color(0xFFFFF8E1),
     onSecondary = Color.Black,
     secondaryContainer = Color(0xFFE8E0D0),
     onSecondaryContainer = Color.Black,
-    background = Color(0xFFFFFFFF),     // 纯白背景
-    onBackground = Color.Black,          // 黑色文字
-    surface = Color(0xFFFFFFFF),        // 纯白表面
-    onSurface = Color.Black,             // 黑色文字
-    surfaceVariant = Color(0xFFFAFAFA), // 极浅灰 - 用于卡片/弹窗，与背景形成微妙对比
-    onSurfaceVariant = Color.Black.copy(alpha = 0.7f), // 黑色次要文字
+    background = Color(0xFFFFFFFF),
+    onBackground = Color.Black,
+    surface = Color(0xFFFFFFFF),
+    onSurface = Color.Black,
+    surfaceVariant = Color(0xFFFAFAFA),
+    onSurfaceVariant = Color.Black.copy(alpha = 0.7f),
     error = Color(0xFFE53E3E),
     onError = Color.White
+)
+
+private val ClassicExtendedColors = ExtendedColorScheme(
+    colorScheme = ClassicColorScheme,
+    success = ClassicSuccessContainer,
+    onSuccess = ClassicOnSuccessContainer,
+    successContainer = ClassicSuccessContainer,
+    onSuccessContainer = ClassicOnSuccessContainer,
+    warning = ClassicWarningContainer,
+    onWarning = ClassicOnWarningContainer,
+    warningContainer = ClassicWarningContainer,
+    onWarningContainer = ClassicOnWarningContainer
 )
 
 // ============ 霓虹主题 (高对比度) ============
@@ -46,7 +132,19 @@ private val NeonColorScheme = darkColorScheme(
     surfaceVariant = Color(0xFF2A2A4A),
     onSurfaceVariant = NeonPrimary,
     error = Color(0xFFFF5252),
-    onError = Color.White
+    onError = Color(0xFF191919)
+)
+
+private val NeonExtendedColors = ExtendedColorScheme(
+    colorScheme = NeonColorScheme,
+    success = NeonSuccessContainer,
+    onSuccess = NeonOnSuccessContainer,
+    successContainer = NeonSuccessContainer,
+    onSuccessContainer = NeonOnSuccessContainer,
+    warning = NeonWarningContainer,
+    onWarning = NeonOnWarningContainer,
+    warningContainer = NeonWarningContainer,
+    onWarningContainer = NeonOnWarningContainer
 )
 
 // ============ 热带主题 ============
@@ -69,6 +167,18 @@ private val TropicalLightColorScheme = lightColorScheme(
     onError = OnError
 )
 
+private val TropicalLightExtendedColors = ExtendedColorScheme(
+    colorScheme = TropicalLightColorScheme,
+    success = TropicalSuccessContainer,
+    onSuccess = TropicalOnSuccessContainer,
+    successContainer = TropicalSuccessContainer,
+    onSuccessContainer = TropicalOnSuccessContainer,
+    warning = TropicalWarningContainer,
+    onWarning = TropicalOnWarningContainer,
+    warningContainer = TropicalWarningContainer,
+    onWarningContainer = TropicalOnWarningContainer
+)
+
 private val TropicalDarkColorScheme = darkColorScheme(
     primary = TropicalPrimaryLight,
     onPrimary = Color.Black,
@@ -88,6 +198,18 @@ private val TropicalDarkColorScheme = darkColorScheme(
     onError = OnError
 )
 
+private val TropicalDarkExtendedColors = ExtendedColorScheme(
+    colorScheme = TropicalDarkColorScheme,
+    success = SpaceSuccessContainer,
+    onSuccess = SpaceOnSuccessContainer,
+    successContainer = SpaceSuccessContainer,
+    onSuccessContainer = SpaceOnSuccessContainer,
+    warning = SpaceWarningContainer,
+    onWarning = SpaceOnWarningContainer,
+    warningContainer = SpaceWarningContainer,
+    onWarningContainer = SpaceOnWarningContainer
+)
+
 // ============ 星空主题 ============
 private val SpaceColorScheme = darkColorScheme(
     primary = SpacePrimary,
@@ -98,14 +220,26 @@ private val SpaceColorScheme = darkColorScheme(
     onSecondary = Color.White,
     secondaryContainer = SpaceSecondary,
     onSecondaryContainer = Color.White,
-    background = SpaceBackground,  // 浅黑
+    background = SpaceBackground,
     onBackground = Color.White,
-    surface = SpaceSurface,        // 浅黑
+    surface = SpaceSurface,
     onSurface = Color.White,
     surfaceVariant = Color(0xFF2A2A4A),
     onSurfaceVariant = SpacePrimaryLight,
     error = Color(0xFFFF5252),
-    onError = Color.White
+    onError = Color(0xFF191919)
+)
+
+private val SpaceExtendedColors = ExtendedColorScheme(
+    colorScheme = SpaceColorScheme,
+    success = SpaceSuccessContainer,
+    onSuccess = SpaceOnSuccessContainer,
+    successContainer = SpaceSuccessContainer,
+    onSuccessContainer = SpaceOnSuccessContainer,
+    warning = SpaceWarningContainer,
+    onWarning = SpaceOnWarningContainer,
+    warningContainer = SpaceWarningContainer,
+    onWarningContainer = SpaceOnWarningContainer
 )
 
 // ============ 糖果主题 ============
@@ -128,6 +262,18 @@ private val CandyLightColorScheme = lightColorScheme(
     onError = OnError
 )
 
+private val CandyLightExtendedColors = ExtendedColorScheme(
+    colorScheme = CandyLightColorScheme,
+    success = CandySuccessContainer,
+    onSuccess = CandyOnSuccessContainer,
+    successContainer = CandySuccessContainer,
+    onSuccessContainer = CandyOnSuccessContainer,
+    warning = CandyWarningContainer,
+    onWarning = CandyOnWarningContainer,
+    warningContainer = CandyWarningContainer,
+    onWarningContainer = CandyOnWarningContainer
+)
+
 private val CandyDarkColorScheme = darkColorScheme(
     primary = CandyPrimaryLight,
     onPrimary = Color.Black,
@@ -145,6 +291,18 @@ private val CandyDarkColorScheme = darkColorScheme(
     onSurfaceVariant = CandyPrimary,
     error = Error,
     onError = OnError
+)
+
+private val CandyDarkExtendedColors = ExtendedColorScheme(
+    colorScheme = CandyDarkColorScheme,
+    success = SpaceSuccessContainer,
+    onSuccess = SpaceOnSuccessContainer,
+    successContainer = SpaceSuccessContainer,
+    onSuccessContainer = SpaceOnSuccessContainer,
+    warning = SpaceWarningContainer,
+    onWarning = SpaceOnWarningContainer,
+    warningContainer = SpaceWarningContainer,
+    onWarningContainer = SpaceOnWarningContainer
 )
 
 // ============ 森林主题 ============
@@ -167,6 +325,18 @@ private val ForestLightColorScheme = lightColorScheme(
     onError = OnError
 )
 
+private val ForestLightExtendedColors = ExtendedColorScheme(
+    colorScheme = ForestLightColorScheme,
+    success = ForestSuccessContainer,
+    onSuccess = ForestOnSuccessContainer,
+    successContainer = ForestSuccessContainer,
+    onSuccessContainer = ForestOnSuccessContainer,
+    warning = ForestWarningContainer,
+    onWarning = ForestOnWarningContainer,
+    warningContainer = ForestWarningContainer,
+    onWarningContainer = ForestOnWarningContainer
+)
+
 private val ForestDarkColorScheme = darkColorScheme(
     primary = ForestPrimaryLight,
     onPrimary = Color.Black,
@@ -186,8 +356,19 @@ private val ForestDarkColorScheme = darkColorScheme(
     onError = OnError
 )
 
+private val ForestDarkExtendedColors = ExtendedColorScheme(
+    colorScheme = ForestDarkColorScheme,
+    success = SpaceSuccessContainer,
+    onSuccess = SpaceOnSuccessContainer,
+    successContainer = SpaceSuccessContainer,
+    onSuccessContainer = SpaceOnSuccessContainer,
+    warning = SpaceWarningContainer,
+    onWarning = SpaceOnWarningContainer,
+    warningContainer = SpaceWarningContainer,
+    onWarningContainer = SpaceOnWarningContainer
+)
+
 // ============ 商务蓝主题 (高对比度) ============
-// 平均对比度得分: 5.06/10.00 - 所有关键组合都达到 AA 标准
 private val ProfessionalColorScheme = lightColorScheme(
     primary = ProfessionalPrimary,
     onPrimary = ProfessionalOnPrimary,
@@ -213,24 +394,16 @@ private val ProfessionalColorScheme = lightColorScheme(
     onErrorContainer = ProfessionalOnErrorContainer
 )
 
-// ============ 默认暗色主题 ============
-private val DefaultDarkColorScheme = darkColorScheme(
-    primary = DarkPrimary,
-    onPrimary = Color.Black,
-    primaryContainer = DarkPrimaryDark,
-    onPrimaryContainer = Color.White,
-    secondary = ClassicSecondary,
-    onSecondary = OnSecondary,
-    secondaryContainer = ClassicSecondary,
-    onSecondaryContainer = Color.White,
-    background = DarkBackground,
-    onBackground = Color.White,
-    surface = DarkSurface,
-    onSurface = Color.White,
-    surfaceVariant = Color(0xFF2D2D2D),
-    onSurfaceVariant = Color.White,
-    error = Error,
-    onError = OnError
+private val ProfessionalExtendedColors = ExtendedColorScheme(
+    colorScheme = ProfessionalColorScheme,
+    success = ProfessionalSuccessContainer,
+    onSuccess = ProfessionalOnSuccessContainer,
+    successContainer = ProfessionalSuccessContainer,
+    onSuccessContainer = ProfessionalOnSuccessContainer,
+    warning = ProfessionalWarningContainer,
+    onWarning = ProfessionalOnWarningContainer,
+    warningContainer = ProfessionalWarningContainer,
+    onWarningContainer = ProfessionalOnWarningContainer
 )
 
 // ============ 落日主题 ============
@@ -253,6 +426,18 @@ private val SunsetColorScheme = lightColorScheme(
     onError = OnError
 )
 
+private val SunsetExtendedColors = ExtendedColorScheme(
+    colorScheme = SunsetColorScheme,
+    success = SunsetSuccessContainer,
+    onSuccess = SunsetOnSuccessContainer,
+    successContainer = SunsetSuccessContainer,
+    onSuccessContainer = SunsetOnSuccessContainer,
+    warning = SunsetWarningContainer,
+    onWarning = SunsetOnWarningContainer,
+    warningContainer = SunsetWarningContainer,
+    onWarningContainer = SunsetOnWarningContainer
+)
+
 // ============ 海洋主题 ============
 private val OceanColorScheme = lightColorScheme(
     primary = OceanPrimary,
@@ -271,6 +456,18 @@ private val OceanColorScheme = lightColorScheme(
     onSurfaceVariant = Color(0xFF00838F),
     error = Error,
     onError = OnError
+)
+
+private val OceanExtendedColors = ExtendedColorScheme(
+    colorScheme = OceanColorScheme,
+    success = OceanSuccessContainer,
+    onSuccess = OceanOnSuccessContainer,
+    successContainer = OceanSuccessContainer,
+    onSuccessContainer = OceanOnSuccessContainer,
+    warning = OceanWarningContainer,
+    onWarning = OceanOnWarningContainer,
+    warningContainer = OceanWarningContainer,
+    onWarningContainer = OceanOnWarningContainer
 )
 
 // ============ 樱花主题 ============
@@ -293,6 +490,18 @@ private val SakuraColorScheme = lightColorScheme(
     onError = OnError
 )
 
+private val SakuraExtendedColors = ExtendedColorScheme(
+    colorScheme = SakuraColorScheme,
+    success = SakuraSuccessContainer,
+    onSuccess = SakuraOnSuccessContainer,
+    successContainer = SakuraSuccessContainer,
+    onSuccessContainer = SakuraOnSuccessContainer,
+    warning = SakuraWarningContainer,
+    onWarning = SakuraOnWarningContainer,
+    warningContainer = SakuraWarningContainer,
+    onWarningContainer = SakuraOnWarningContainer
+)
+
 // ============ 黑白主题 ============
 private val MonoColorScheme = darkColorScheme(
     primary = Color(0xFF808080),
@@ -310,7 +519,19 @@ private val MonoColorScheme = darkColorScheme(
     surfaceVariant = Color(0xFF3D3D3D),
     onSurfaceVariant = Color(0xFFBDBDBD),
     error = Color(0xFFEF5350),
-    onError = Color.White
+    onError = Color(0xFF191919)
+)
+
+private val MonoExtendedColors = ExtendedColorScheme(
+    colorScheme = MonoColorScheme,
+    success = MonochromeSuccessContainer,
+    onSuccess = MonochromeOnSuccessContainer,
+    successContainer = MonochromeSuccessContainer,
+    onSuccessContainer = MonochromeOnSuccessContainer,
+    warning = MonochromeWarningContainer,
+    onWarning = MonochromeOnWarningContainer,
+    warningContainer = MonochromeWarningContainer,
+    onWarningContainer = MonochromeOnWarningContainer
 )
 
 @Composable
@@ -319,25 +540,27 @@ fun GomokuClientTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     content: @Composable () -> Unit
 ) {
-    val colorScheme = when (theme) {
-        AppTheme.CLASSIC -> ClassicColorScheme
-        AppTheme.NEON -> NeonColorScheme
-        AppTheme.TROPICAL -> if (darkTheme) TropicalDarkColorScheme else TropicalLightColorScheme
-        AppTheme.SPACE -> SpaceColorScheme
-        AppTheme.CANDY -> if (darkTheme) CandyDarkColorScheme else CandyLightColorScheme
-        AppTheme.FOREST -> if (darkTheme) ForestDarkColorScheme else ForestLightColorScheme
-        AppTheme.SUNSET -> SunsetColorScheme
-        AppTheme.OCEAN -> OceanColorScheme
-        AppTheme.SAKURA -> SakuraColorScheme
-        AppTheme.MONOCHROME -> MonoColorScheme
-        AppTheme.PROFESSIONAL -> ProfessionalColorScheme
+    val (colorScheme, extendedColors) = when (theme) {
+        AppTheme.CLASSIC -> ClassicColorScheme to ClassicExtendedColors
+        AppTheme.NEON -> NeonColorScheme to NeonExtendedColors
+        AppTheme.TROPICAL -> if (darkTheme) TropicalDarkColorScheme to TropicalDarkExtendedColors else TropicalLightColorScheme to TropicalLightExtendedColors
+        AppTheme.SPACE -> SpaceColorScheme to SpaceExtendedColors
+        AppTheme.CANDY -> if (darkTheme) CandyDarkColorScheme to CandyDarkExtendedColors else CandyLightColorScheme to CandyLightExtendedColors
+        AppTheme.FOREST -> if (darkTheme) ForestDarkColorScheme to ForestDarkExtendedColors else ForestLightColorScheme to ForestLightExtendedColors
+        AppTheme.SUNSET -> SunsetColorScheme to SunsetExtendedColors
+        AppTheme.OCEAN -> OceanColorScheme to OceanExtendedColors
+        AppTheme.SAKURA -> SakuraColorScheme to SakuraExtendedColors
+        AppTheme.MONOCHROME -> MonoColorScheme to MonoExtendedColors
+        AppTheme.PROFESSIONAL -> ProfessionalColorScheme to ProfessionalExtendedColors
     }
 
-    MaterialTheme(
-        colorScheme = colorScheme,
-        typography = Typography,
-        content = content
-    )
+    CompositionLocalProvider(LocalExtendedColors provides extendedColors) {
+        MaterialTheme(
+            colorScheme = colorScheme,
+            typography = Typography,
+            content = content
+        )
+    }
 }
 
 // 获取棋盘背景色
@@ -350,10 +573,10 @@ fun getBoardBackground(theme: AppTheme): Color {
         AppTheme.CANDY -> CandyBoardBg
         AppTheme.FOREST -> ForestBoardBg
         AppTheme.SUNSET -> SunsetBoardBg
-        AppTheme.OCEAN -> OceanBoardBgGradientEnd  // 渐变使用 end color 作为 fallback
+        AppTheme.OCEAN -> OceanBoardBgGradientEnd
         AppTheme.SAKURA -> SakuraBoardBg
         AppTheme.MONOCHROME -> MonoBoardBg
-        AppTheme.PROFESSIONAL -> Color(0xFFF5F5F5)  // 商务蓝使用浅灰背景
+        AppTheme.PROFESSIONAL -> Color(0xFFF5F5F5)
     }
 }
 
@@ -380,7 +603,7 @@ fun getBoardLineColor(theme: AppTheme): Color {
         AppTheme.OCEAN -> OceanBoardLine
         AppTheme.SAKURA -> SakuraBoardLine
         AppTheme.MONOCHROME -> MonoBoardLine
-        AppTheme.PROFESSIONAL -> Color(0xFF1565C0)  // 商务蓝线条
+        AppTheme.PROFESSIONAL -> Color(0xFF1565C0)
     }
 }
 
@@ -397,7 +620,7 @@ fun getStoneColors(theme: AppTheme): Pair<Color, Color> {
         AppTheme.OCEAN -> Pair(OceanStoneBlackNew, OceanStoneWhiteNew)
         AppTheme.SAKURA -> Pair(SakuraStoneBlackNew, SakuraStoneWhiteNew)
         AppTheme.MONOCHROME -> Pair(MonoStoneBlackNew, MonoStoneWhiteNew)
-        AppTheme.PROFESSIONAL -> Pair(ClassicStoneBlackNew, ClassicStoneWhiteNew)  // 商务蓝使用经典棋子
+        AppTheme.PROFESSIONAL -> Pair(ClassicStoneBlackNew, ClassicStoneWhiteNew)
     }
 }
 

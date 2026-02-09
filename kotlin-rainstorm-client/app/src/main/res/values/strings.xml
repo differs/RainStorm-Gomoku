@@ -172,6 +172,7 @@
     <string name="theme_ocean">Ocean</string>
     <string name="theme_sakura">Sakura</string>
     <string name="theme_monochrome">Monochrome</string>
+    <string name="theme_professional">Professional</string>
 
     <!-- Theme Descriptions -->
     <string name="theme_classic_desc">Pure white</string>
@@ -184,6 +185,7 @@
     <string name="theme_ocean_desc">Deep sea blue</string>
     <string name="theme_sakura_desc">Cherry blossoms</string>
     <string name="theme_monochrome_desc">Minimalist black &amp; white</string>
+    <string name="theme_professional_desc">Business blue - High contrast</string>
 
     <!-- Mode Selection -->
     <string name="select_game_mode">Select Game Mode</string>
