@@ -37,8 +37,9 @@ sealed class OnlineGameEvent : GameEvent {
     data class GameOverWithHistory(
         val gameRoom: GameRoom,
         val outcome: GameOutcome,
-        val eloChange: Int?
+        val eloChange: Int
     ) : OnlineGameEvent()
+    data class AdBonusApplied(val bonusAmount: Int) : OnlineGameEvent()
 }
 
 /**

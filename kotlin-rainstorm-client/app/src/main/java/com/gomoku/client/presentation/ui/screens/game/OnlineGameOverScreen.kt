@@ -1,7 +1,7 @@
 package com.gomoku.client.presentation.ui.screens.game
 
 import android.app.Activity
-import android.util.Log
+import timber.log.Timber
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -104,19 +104,20 @@ fun OnlineGameOverScreen(
                 TextButton(
                     onClick = {
                         showAdDialog = false
-                        Log.d(TAG, "User clicked Watch Ad, action=$adAction")
+                        Timber.tag(TAG).d("User clicked Watch Ad, action=$adAction")
                         AdManager.showRewardedAd(
                             activity = activity,
                             onAdDismissed = { earned ->
-                                Log.d(TAG, "Ad dismissed, earned=$earned")
+                                Timber.tag(TAG).d("Ad dismissed, earned=$earned")
                                 if (earned) {
-                                    Log.d(TAG, "Would apply ad bonus")
+                                    Timber.tag(TAG).d("Applying ad bonus via network request")
+                                    onlineGameViewModel.requestAdBonus()
                                 } else {
-                                    Log.w(TAG, "Ad not earned or dismissed early")
+                                    Timber.tag(TAG).w("Ad not earned or dismissed early")
                                 }
                             },
                             onAdFailed = {
-                                Log.e(TAG, "Ad failed to show")
+                                Timber.tag(TAG).e("Ad failed to show")
                             }
                         )
                     }
@@ -252,7 +253,7 @@ fun OnlineGameOverScreen(
             ) {
                 IconButton(
                     onClick = {
-                        Log.d(TAG, "onBackToMenu clicked!")
+                        Timber.tag(TAG).d("onBackToMenu clicked!")
                         onBackToMenu()
                     },
                     modifier = Modifier.size(48.dp)
@@ -266,7 +267,7 @@ fun OnlineGameOverScreen(
 
                 Button(
                     onClick = {
-                        Log.d(TAG, "onPlayAgain clicked!")
+                        Timber.tag(TAG).d("onPlayAgain clicked!")
                         onPlayAgain()
                     },
                     modifier = Modifier.weight(1f)

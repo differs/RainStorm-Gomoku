@@ -24,79 +24,63 @@ import androidx.navigation.compose.rememberNavController
 import com.gomoku.client.ads.AdManager
 import com.gomoku.client.presentation.navigation.NavGraph
 import com.gomoku.client.presentation.ui.theme.GomokuClientTheme
-import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import timber.log.Timber
 
 private const val TAG = "MainActivity"
-private const val AD_LOAD_TIMEOUT_MS = 10000L // 广告加载超时 10 秒
+private const val AD_LOAD_TIMEOUT_MS = 10000L
 
 @AndroidEntryPoint
 class MainActivity : BiometricActivity() {
     private var isPaused = false
-    private var isAppOpenAdShown = false
     private var isMainContentReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        Timber.tag(TAG).i("⏺ onCreate")
         super.onCreate(savedInstanceState)
-
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
-
         enableImmersiveMode()
 
-        // 先渲染等待界面
         setContent {
             GomokuClientTheme {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
-                    // 等待开屏广告的加载界面
-                    Box(
-                        modifier = Modifier.fillMaxSize(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CircularProgressIndicator(
-                            strokeWidth = 3.dp,
-                            color = MaterialTheme.colorScheme.primary
-                        )
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(strokeWidth = 3.dp)
                     }
                 }
             }
         }
 
-        // 异步加载开屏广告
+        Timber.tag(TAG).d("📺 Starting ad load...")
         loadAppOpenAdWithWait()
     }
 
     private fun loadAppOpenAdWithWait() {
-        Log.d(TAG, "开始加载开屏广告")
-
-        // 设置超时处理
+        Timber.tag(TAG).d("⏺ loadAppOpenAdWithWait")
         val timeoutHandler = Handler(Looper.getMainLooper())
         val timeoutRunnable = Runnable {
-            Log.w(TAG, "开屏广告加载超时，直接显示主界面")
+            Timber.tag(TAG).w("⏰ Ad load timeout, entering main content")
             showMainContent()
         }
         timeoutHandler.postDelayed(timeoutRunnable, AD_LOAD_TIMEOUT_MS)
 
-        // 开始加载广告
         if (AdManager.isInitialized()) {
             startAdLoad(timeoutHandler, timeoutRunnable)
         } else {
-            // 等待 AdMob 初始化
             var waitCount = 0
             val checkHandler = Handler(Looper.getMainLooper())
             val checkRunnable = object : Runnable {
                 override fun run() {
                     waitCount++
+                    Timber.tag(TAG).d("⏳ Waiting for AdManager init: $waitCount")
                     if (AdManager.isInitialized()) {
-                        Log.d(TAG, "AdMob 已初始化，开始加载开屏广告")
+                        Timber.tag(TAG).d("✅ AdManager initialized")
                         startAdLoad(timeoutHandler, timeoutRunnable)
-                    } else if (waitCount < 30) { // 最多等 3 秒
-                        checkHandler.postDelayed(this, 100)
+                    } else if (waitCount < 10) {
+                        checkHandler.postDelayed(this, 500)
                     } else {
-                        Log.w(TAG, "AdMob 初始化超时，直接显示主界面")
+                        Timber.tag(TAG).w("⚠️ AdManager init timeout")
                         showMainContent()
                     }
                 }
@@ -106,73 +90,61 @@ class MainActivity : BiometricActivity() {
     }
 
     private fun startAdLoad(timeoutHandler: Handler, timeoutRunnable: Runnable) {
-        AdManager.loadRewardedAd(this)
-
+        Timber.tag(TAG).d("⏺ startAdLoad")
         AdManager.loadAppOpenAd(
             context = this,
-            onAdLoaded = { isLoaded ->
-                Log.d(TAG, "开屏广告加载完成, isLoaded=$isLoaded")
-                if (isLoaded && !isAppOpenAdShown) {
-                    // 取消超时
-                    timeoutHandler.removeCallbacks(timeoutRunnable)
-                    isAppOpenAdShown = true
-                    Log.d(TAG, "显示开屏广告")
+            onAdLoaded = { success ->
+                Timber.tag(TAG).d("✅ App open ad loaded: $success")
+                isMainContentReady = true
+                timeoutHandler.removeCallbacks(timeoutRunnable)
+                if (success) {
+                    Timber.tag(TAG).d("📺 Showing app open ad...")
                     AdManager.showAppOpenAd(
                         activity = this,
                         onAdDismissed = {
-                            Log.d(TAG, "开屏广告已关闭，显示主界面")
+                            Timber.tag(TAG).d("📺 App open ad dismissed")
                             showMainContent()
                         },
                         onAdFailed = {
-                            Log.w(TAG, "开屏广告显示失败，显示主界面")
+                            Timber.tag(TAG).e("📺 App open ad failed to show")
                             showMainContent()
                         }
                     )
-                } else if (!isLoaded && !isAppOpenAdShown) {
-                    // 加载失败，超时后会显示主界面
-                    Log.w(TAG, "开屏广告加载失败，将等待超时后显示主界面")
+                } else {
+                    showMainContent()
                 }
             }
         )
     }
 
     private fun showMainContent() {
-        if (isMainContentReady) return
+        Timber.tag(TAG).d("⏺ showMainContent")
         isMainContentReady = true
-
-        Log.d(TAG, "显示主界面内容")
-
         setContent {
-            val settingsViewModel: SettingsViewModel = hiltViewModel()
-            val currentTheme by settingsViewModel.appTheme.collectAsState()
-
-            GomokuClientTheme(theme = currentTheme) {
-                Surface(
-                    modifier = Modifier.fillMaxSize(),
-                    color = MaterialTheme.colorScheme.background
-                ) {
+            GomokuClientTheme {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val navController = rememberNavController()
-
-                    NavGraph(
-                        navController = navController
-                    )
+                    Timber.tag(TAG).d("🎮 Setting up navigation...")
+                    NavGraph(navController = navController)
                 }
             }
         }
     }
 
     override fun onResume() {
+        Timber.tag(TAG).d("⏺ onResume")
         super.onResume()
-        enableImmersiveMode()
         isPaused = false
     }
 
     override fun onPause() {
+        Timber.tag(TAG).d("⏺ onPause")
         super.onPause()
         isPaused = true
     }
 
     private fun enableImmersiveMode() {
+        Timber.tag(TAG).d("⏺ enableImmersiveMode")
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             window.insetsController?.let { controller ->
                 controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())

@@ -120,6 +120,18 @@ class OnlineGameViewModel @Inject constructor(
     }
 
     /**
+     * 请求广告奖励
+     */
+    fun requestAdBonus() {
+        viewModelScope.launch {
+            val result = ensureConnected()
+            if (result.isSuccess) {
+                networkRepository.requestAdBonus()
+            }
+        }
+    }
+
+    /**
      * 断开连接
      */
     fun disconnect() {
@@ -130,7 +142,17 @@ class OnlineGameViewModel @Inject constructor(
     // ========== 匹配操作 ==========
 
     fun quickMatch(variant: GameVariant = GameVariant.FREESTYLE) {
+        Log.d(TAG, "quickMatch called with variant=$variant")
         viewModelScope.launch {
+            // 先确保已连接服务器
+            Log.d(TAG, "Calling ensureConnected()...")
+            val result = ensureConnected()
+            Log.d(TAG, "ensureConnected() result: ${result.isSuccess}")
+            if (result.isFailure) {
+                Log.e(TAG, "Failed to connect: ${result.exceptionOrNull()?.message}")
+                return@launch
+            }
+            Log.d(TAG, "Calling networkRepository.quickMatch()...")
             stateRepository.updateGameStatus(GameStatus.MATCHMAKING)
             networkRepository.quickMatch(variant)
         }
@@ -176,7 +198,7 @@ class OnlineGameViewModel @Inject constructor(
                 stateRepository.optimisticMove(point)
 
                 // Send to server
-                networkRepository.sendMove(game.id, point.x, point.y)
+                networkRepository.sendMove(point.x, point.y)
 
                 // Update UI state
                 val newMoveNumber = game.moveNumber + 1
@@ -193,7 +215,7 @@ class OnlineGameViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                networkRepository.resign(game.id)
+                networkRepository.resign()
                 _onlineGameEvents.emit(OnlineGameEvent.GameResigned)
             } catch (e: Exception) {
                 _uiEvents.emit(UiEvent.ShowError("Resign failed: ${e.message}"))
@@ -272,8 +294,12 @@ class OnlineGameViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        networkRepository.close()
-        stateRepository.close()
-        Log.d(TAG, "OnlineGameViewModel cleared")
+        // 只清除游戏状态，不关闭 Singleton Repository
+        // 关闭 Repository 会导致：
+        // 1. 协程被取消
+        // 2. WebSocket 连接被断开
+        // 3. 无法接收服务器消息
+        stateRepository.clearGame()
+        Log.d(TAG, "onCleared: game cleared, repositories kept alive")
     }
 }

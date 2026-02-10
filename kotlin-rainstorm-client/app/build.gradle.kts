@@ -11,6 +11,10 @@ android {
     namespace = "com.gomoku.client"
     compileSdk = 36
 
+    buildFeatures {
+        buildConfig = true
+    }
+
     defaultConfig {
         applicationId = "org.wedevs.gomokurainstorm"
         minSdk = 26
@@ -88,6 +92,12 @@ android {
         abortOnError = false
         checkDependencies = true
     }
+
+    testOptions {
+        unitTests {
+            isReturnDefaultValues = true
+        }
+    }
 }
 
 dependencies {
@@ -117,6 +127,9 @@ dependencies {
     implementation("org.bouncycastle:bcprov-jdk18on:1.77")
     implementation("org.bouncycastle:bcpkix-jdk18on:1.77")
     implementation("org.bouncycastle:bcutil-jdk18on:1.77")
+
+    // Timber 日志框架
+    implementation("com.jakewharton.timber:timber:5.0.1")
 
     implementation("com.google.android.material:material:1.12.0")
 

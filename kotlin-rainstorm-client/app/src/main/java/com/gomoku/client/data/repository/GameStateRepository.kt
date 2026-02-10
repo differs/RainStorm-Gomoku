@@ -10,17 +10,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import timber.log.Timber
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val TAG = "GameStateRepository"
+private const val TAG = "State"
 
-/**
- * 游戏状态仓库
- *
- * 单一职责：管理游戏状态，不包含任何网络操作。
- */
 @Singleton
 class GameStateRepository @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -81,9 +77,9 @@ class GameStateRepository @Inject constructor(
      * 应用暂停时保存状态
      */
     fun onAppPaused() {
-        Log.d(TAG, "⏸️ [LIFECYCLE] 应用暂停")
         if (_gameStatus.value == GameStatus.IN_PROGRESS) {
             saveTimerStateForReconnect()
+            Log.d(TAG, "⏸️ [LIFECYCLE] Game paused, timer state saved")
         }
     }
 
@@ -91,9 +87,14 @@ class GameStateRepository @Inject constructor(
      * 应用恢复时检查状态
      */
     fun onAppResumed() {
-        Log.d(TAG, "▶️ [LIFECYCLE] 应用恢复")
         if (_gameStatus.value == GameStatus.IN_PROGRESS) {
             restoreTimerStateForReconnect()
+            Log.d(TAG, "▶️ [LIFECYCLE] Game resumed, timer state restored")
+
+            // 检查是否需要重连
+            if (_currentGame.value == null) {
+                Log.w(TAG, "⚠️ [LIFECYCLE] Game in progress but currentGame is null, may need re-sync")
+            }
         }
     }
 
@@ -112,6 +113,7 @@ class GameStateRepository @Inject constructor(
     // ========== 状态更新方法 ==========
 
     fun clearGame() {
+        Timber.tag(TAG).d("🗑️ clearGame")
         stopTurnTimer()
         _currentGame.value = null
         _spectatorGame.value = null
@@ -120,30 +122,37 @@ class GameStateRepository @Inject constructor(
     }
 
     fun updateGameStatus(status: GameStatus) {
+        Timber.tag(TAG).d("📍 updateGameStatus: $status")
         _gameStatus.value = status
     }
 
     fun updatePlayer(player: Player?) {
+        Timber.tag(TAG).d("👤 updatePlayer: ${player?.id}")
         _player.value = player
     }
 
     fun updateUserNickname(nickname: String) {
+        Timber.tag(TAG).d("📝 updateUserNickname: $nickname")
         _userNickname.value = nickname
     }
 
     fun updateCurrentGame(game: GameRoom?) {
+        Timber.tag(TAG).d("🎮 updateCurrentGame: ${game?.id}")
         _currentGame.value = game
     }
 
     fun updateSpectatorGame(game: SpectatorGameRoom?) {
+        Timber.tag(TAG).d("👁️ updateSpectatorGame: ${game?.id}")
         _spectatorGame.value = game
     }
 
     fun updateConnectionState(state: ConnectionState) {
+        Timber.tag(TAG).d("📡 updateConnectionState: ${state.status}")
         _connectionState.value = state
     }
 
     fun updateMatchmakingState(state: MatchmakingState) {
+        Timber.tag(TAG).d("🔍 updateMatchmakingState: ${state.status}")
         _matchmakingState.value = state
     }
 
@@ -153,6 +162,7 @@ class GameStateRepository @Inject constructor(
 
     fun emitEvent(event: GameEvent) {
         scope.launch {
+            Timber.tag(TAG).d("📣 emitEvent: ${event::class.simpleName}")
             _uiEvents.emit(event)
         }
     }
@@ -189,9 +199,12 @@ class GameStateRepository @Inject constructor(
         opponentCountry: String?,
         variant: GameVariant
     ) {
+        Timber.tag(TAG).d("🎮 processGameStart: roomId=$roomId, myColor=$myColor, nextPlayer=$nextPlayer")
+
         val current = _currentGame.value
 
         if (current != null) {
+            Timber.tag(TAG).d("🔄 Updating existing game")
             _currentGame.value = current.copy(
                 board = board,
                 myColor = myColor,
@@ -218,6 +231,7 @@ class GameStateRepository @Inject constructor(
             )
             _currentGame.value = gameRoom
             _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.FOUND)
+            Timber.tag(TAG).d("✅ New game created: $roomId")
         }
 
         _gameStatus.value = GameStatus.IN_PROGRESS
@@ -238,9 +252,21 @@ class GameStateRepository @Inject constructor(
         moveTime: Int?,
         winner: String?
     ) {
+        Timber.tag(TAG).d("📥 processOpponentMoved: x=$x, y=$y, num=$moveNumber")
         scope.launch {
             stateUpdateMutex.withLock {
-                val current = _currentGame.value ?: return@withLock
+                val current = _currentGame.value
+                if (current == null) {
+                    Timber.tag(TAG).w("⚠️ processOpponentMoved: NO GAME!")
+                    return@withLock
+                }
+
+                if (moveNumber <= current.moveNumber) {
+                    Timber.tag(TAG).d("🔁 processOpponentMoved: SKIP stale, incoming=$moveNumber <= current=${current.moveNumber}")
+                    return@withLock
+                }
+
+                Timber.tag(TAG).d("✅ processOpponentMoved: ACCEPT moveNumber=$moveNumber")
                 val lastMovePoint = Point(x, y)
                 val newHistory = (current.lastMovesHistory + lastMovePoint).takeLast(2)
                 val newMoveNumbers = current.moveNumbers + (lastMovePoint to moveNumber)
@@ -251,7 +277,7 @@ class GameStateRepository @Inject constructor(
                     else -> null
                 }
 
-                _currentGame.value = current.copy(
+                val updatedGame = current.copy(
                     board = board,
                     nextPlayer = nextTurn,
                     moveNumber = moveNumber,
@@ -261,6 +287,9 @@ class GameStateRepository @Inject constructor(
                     outcome = null,
                     winningLine = winningLine
                 )
+                _currentGame.value = updatedGame
+                val pieceCount = updatedGame.board.cells.flatten().count { it != Stone.EMPTY }
+                Timber.tag(TAG).d("✅ processOpponentMoved: DONE, pieces=$pieceCount")
 
                 winner?.let { w ->
                     val gameOutcome = when {
@@ -276,11 +305,10 @@ class GameStateRepository @Inject constructor(
                         _currentGame.value = _currentGame.value?.copy(outcome = gameOutcome)
                         _gameStatus.value = GameStatus.GAME_OVER
                         stopTurnTimer()
+                        Timber.tag(TAG).d("🏁 Game over: $gameOutcome")
                     }
                 }
             }
-
-            emitEvent(OnlineGameEvent.YourTurn)
         }
     }
 
@@ -293,10 +321,12 @@ class GameStateRepository @Inject constructor(
         eloAfter: Int,
         winningLine: List<Point>?
     ) {
+        Timber.tag(TAG).d("🏁 processGameOver: winner=$winner, eloChange=$baseChange")
         stopTurnTimer()
 
         val currentGame = _currentGame.value ?: return
         if (currentGame.outcome != null) {
+            Timber.tag(TAG).d("🔁 processGameOver: already processed")
             return
         }
 
@@ -336,9 +366,18 @@ class GameStateRepository @Inject constructor(
         ))
 
         when (playerOutcome) {
-            GameOutcome.WIN -> emitEvent(OnlineGameEvent.GameWon)
-            GameOutcome.LOSE -> emitEvent(OnlineGameEvent.GameLost)
-            GameOutcome.DRAW -> emitEvent(OnlineGameEvent.GameDraw)
+            GameOutcome.WIN -> {
+                Timber.tag(TAG).d("🏆 You WIN! Elo: $eloBefore -> $eloAfter")
+                emitEvent(OnlineGameEvent.GameWon)
+            }
+            GameOutcome.LOSE -> {
+                Timber.tag(TAG).d("💀 You LOSE. Elo: $eloBefore -> $eloAfter")
+                emitEvent(OnlineGameEvent.GameLost)
+            }
+            GameOutcome.DRAW -> {
+                Timber.tag(TAG).d("🤝 DRAW. Elo: $eloBefore -> $eloAfter")
+                emitEvent(OnlineGameEvent.GameDraw)
+            }
             else -> {}
         }
     }
@@ -349,19 +388,33 @@ class GameStateRepository @Inject constructor(
         remainingTime: Long?,
         timeLimit: Int?
     ) {
+        Timber.tag(TAG).d("🎯 processYourTurn: num=$moveNumber, color=$yourColor")
         scope.launch {
             stateUpdateMutex.withLock {
-                val current = _currentGame.value ?: return@withLock
+                val current = _currentGame.value
+                if (current == null) {
+                    Timber.tag(TAG).w("⚠️ processYourTurn: NO GAME!")
+                    return@withLock
+                }
+
+                if (moveNumber < current.moveNumber) {
+                    Timber.tag(TAG).d("🔁 processYourTurn: SKIP stale, incoming=$moveNumber < current=${current.moveNumber}")
+                    return@withLock
+                }
+
                 _currentGame.value = current.copy(
-                    nextPlayer = Stone.fromString(yourColor),
-                    moveNumber = moveNumber
+                    nextPlayer = Stone.fromString(yourColor)
                 )
-            }
+                Timber.tag(TAG).d("✅ processYourTurn: ACCEPT moveNumber=$moveNumber")
 
-            emitEvent(OnlineGameEvent.YourTurn)
+                emitEvent(OnlineGameEvent.YourTurn)
 
-            if (remainingTime != null && timeLimit != null) {
-                startTurnTimer(remainingTime * 1000L, timeLimit, isMyTurn = true)
+                if (remainingTime != null && timeLimit != null) {
+                    Timber.tag(TAG).d("⏱️ Starting timer: ${remainingTime}s / ${timeLimit}s")
+                    startTurnTimer(remainingTime * 1000L, timeLimit, isMyTurn = true)
+                } else {
+                    Timber.tag(TAG).d("⏱️ Timer not started")
+                }
             }
         }
     }

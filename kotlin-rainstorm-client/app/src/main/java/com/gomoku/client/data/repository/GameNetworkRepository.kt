@@ -2,6 +2,7 @@ package com.gomoku.client.data.repository
 
 import android.util.Log
 import com.gomoku.client.crypto.CryptoService
+import com.gomoku.client.crypto.KeyPairResult
 import com.gomoku.client.data.dto.*
 import com.gomoku.client.data.dto.GameStateWrapper
 import com.gomoku.client.data.websocket.GomokuWebSocketClient
@@ -12,23 +13,14 @@ import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import timber.log.Timber
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val TAG = "GameNetworkRepository"
+private const val TAG = "Network"
 private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
 private const val HANDSHAKE_TIMEOUT_MS = 10000L
 
-/**
- * 游戏网络仓库
- *
- * 单一职责：管理所有与服务器的通信。
- *
- * 接管了原 [ConnectionManager] 的所有功能：
- * - WebSocket 连接管理
- * - 握手认证
- * - 连接状态事件
- */
 @Singleton
 class GameNetworkRepository @Inject constructor(
     private val webSocketClient: GomokuWebSocketClient,
@@ -43,7 +35,7 @@ class GameNetworkRepository @Inject constructor(
     private var playerId: String? = null
 
     /**
-     * 连接事件流 (原 ConnectionManager.connectionEvents)
+     * 连接事件流
      */
     private val _connectionEvents = MutableSharedFlow<ConnectionEvent>(extraBufferCapacity = 4)
     val connectionEvents: SharedFlow<ConnectionEvent> = _connectionEvents.asSharedFlow()
@@ -55,6 +47,7 @@ class GameNetworkRepository @Inject constructor(
     }
 
     init {
+        Timber.tag(TAG).d("⏺ init: GameNetworkRepository initialized")
         observeServerMessages()
         observeConnectionState()
     }
@@ -62,34 +55,58 @@ class GameNetworkRepository @Inject constructor(
     // ========== 连接管理 ==========
 
     suspend fun connect(url: String = DEFAULT_SERVER_URL): Result<Unit> {
-        Log.d(TAG, "connect: url=$url, isReady=$isReady")
+        Timber.tag(TAG).d("⏺ connect: url=$url")
+        Timber.tag(TAG).d("📍 State: isReady=$isReady, isConnecting=$isConnecting")
+
+        if (isConnecting && !isReady) {
+            Timber.tag(TAG).w("⚠️ Resetting stale connecting state")
+            isConnecting = false
+            isReady = false
+        }
 
         if (isReady) {
+            Timber.tag(TAG).d("✅ Already ready, skipping connect")
             return Result.success(Unit)
         }
         if (isConnecting) {
+            Timber.tag(TAG).w("⏳ Already connecting, returning failure")
             return Result.failure(IllegalStateException("Already connecting"))
         }
 
         isConnecting = true
         serverUrl = url
+        Timber.tag(TAG).d("🚀 Starting WebSocket connection...")
 
         val connectResult = webSocketClient.connect(url)
         if (connectResult.isFailure) {
+            Timber.tag(TAG).e(connectResult.exceptionOrNull(), "❌ WebSocket connect failed")
             isConnecting = false
             isReady = false
             return connectResult
         }
+        Timber.tag(TAG).d("✅ WebSocket TCP connected")
 
-        val publicKey = cryptoService.getPublicKey()
-            ?: run {
-                isConnecting = false
-                isReady = false
-                return Result.failure(IllegalStateException("No key pair"))
+        var publicKey = cryptoService.getPublicKey()
+        if (publicKey == null) {
+            Timber.tag(TAG).w("🔑 No key pair, generating new one...")
+            val generateResult = cryptoService.generateKeyPair()
+            when (generateResult) {
+                is KeyPairResult.Success -> {
+                    Timber.tag(TAG).d("✅ Key pair generated")
+                    publicKey = cryptoService.getPublicKey()
+                }
+                is KeyPairResult.Error -> {
+                    Timber.tag(TAG).e(generateResult.message, "❌ Key gen failed")
+                    isConnecting = false
+                    isReady = false
+                    return Result.failure(IllegalStateException(generateResult.message))
+                }
             }
+        }
 
         val timestamp = System.currentTimeMillis()
-        sendHandshake(publicKey, timestamp)
+        Timber.tag(TAG).d("📤 Sending handshake... timestamp=$timestamp")
+        sendHandshake(publicKey!!, timestamp)
 
         return withTimeoutOrNull(HANDSHAKE_TIMEOUT_MS) {
             while (playerId == null && isConnecting) {
@@ -97,11 +114,13 @@ class GameNetworkRepository @Inject constructor(
             }
 
             if (playerId != null) {
+                Timber.tag(TAG).d("✅ Handshake SUCCESS! playerId=$playerId")
                 isReady = true
                 isConnecting = false
                 _connectionEvents.tryEmit(ConnectionEvent.Ready)
                 Result.success(Unit)
             } else {
+                Timber.tag(TAG).e("❌ Handshake TIMEOUT")
                 isReady = false
                 isConnecting = false
                 disconnect()
@@ -109,6 +128,7 @@ class GameNetworkRepository @Inject constructor(
                 Result.failure(Exception("Handshake timeout"))
             }
         } ?: run {
+            Timber.tag(TAG).e("❌ Handshake TIMEOUT (null)")
             isReady = false
             isConnecting = false
             disconnect()
@@ -118,11 +138,14 @@ class GameNetworkRepository @Inject constructor(
     }
 
     fun disconnect() {
+        Timber.tag(TAG).d("⏺ disconnect")
+        Timber.tag(TAG).d("📍 Before: isReady=$isReady, isConnecting=$isConnecting")
         isReady = false
         isConnecting = false
         playerId = null
         webSocketClient.disconnect()
         _connectionEvents.tryEmit(ConnectionEvent.Disconnected)
+        Timber.tag(TAG).d("📍 After: isReady=$isReady, isConnecting=$isConnecting")
     }
 
     suspend fun ensureConnected(): Result<Unit> {
@@ -141,511 +164,245 @@ class GameNetworkRepository @Inject constructor(
         }
     }
 
+    // ========== 消息发送 ==========
+
     fun sendHandshake(publicKey: String, timestamp: Long) {
+        Timber.tag(TAG).d("📤 sendHandshake: pubKey=${publicKey.take(20)}..., ts=$timestamp")
         webSocketClient.sendMessage(ClientMessage.Handshake(publicKey = publicKey, timestamp = timestamp))
     }
 
-    // ========== 游戏操作 ==========
-
     fun quickMatch(variant: GameVariant) {
         if (webSocketClient.connectionState.value.status != ConnectionStatus.READY) {
+            Timber.tag(TAG).w("⚠️ quickMatch: not ready, status=${webSocketClient.connectionState.value.status}")
             return
         }
+        Timber.tag(TAG).d("🎮 quickMatch: variant=$variant")
         webSocketClient.sendMessage(ClientMessage.QuickMatch(variant = variant.toServerString()))
         stateRepository.updateGameStatus(GameStatus.MATCHMAKING)
     }
 
     fun cancelMatch() {
+        Timber.tag(TAG).d("🎮 cancelMatch")
         webSocketClient.sendMessage(ClientMessage.CancelMatch)
         stateRepository.updateGameStatus(GameStatus.IDLE)
     }
 
     fun createRoom(variant: GameVariant) {
+        Timber.tag(TAG).d("🏠 createRoom: variant=$variant")
         webSocketClient.sendMessage(ClientMessage.CreateRoom(variant = variant.toServerString()))
     }
 
     fun joinRoom(roomId: String) {
+        Timber.tag(TAG).d("🚪 joinRoom: roomId=$roomId")
         webSocketClient.sendMessage(ClientMessage.JoinRoom(roomId = roomId))
     }
 
-    fun watchRoom(roomId: String) {
-        webSocketClient.sendMessage(ClientMessage.WatchRoom(roomId = roomId))
+    fun sendMove(x: Int, y: Int) {
+        Timber.tag(TAG).d("🎳 sendMove: x=$x, y=$y")
+        webSocketClient.sendMessage(ClientMessage.MakeMove(
+            roomId = stateRepository.currentGame.value?.id ?: "",
+            x = x,
+            y = y
+        ))
     }
 
-    suspend fun sendMove(roomId: String, x: Int, y: Int) {
-        webSocketClient.sendMessage(ClientMessage.MakeMove(roomId = roomId, x = x, y = y))
-    }
-
-    suspend fun resign(roomId: String) {
-        webSocketClient.sendMessage(ClientMessage.Resign(roomId = roomId))
-    }
-
-    fun requestAdBonus() {
-        webSocketClient.sendMessage(ClientMessage.RequestAdBonus)
-    }
-
-    fun getTurn(roomId: String) {
-        webSocketClient.sendMessage(ClientMessage.GetTurn(roomId = roomId))
-    }
-
-    fun ping() {
-        webSocketClient.sendMessage(ClientMessage.Ping())
-    }
-
-    fun requestReconnect(gameId: String) {
-        webSocketClient.sendMessage(ClientMessage.Reconnect(gameId = gameId))
-    }
-
-    // ========== 查询操作 ==========
-
-    fun requestPlayerStats(playerId: String? = null) {
-        if (webSocketClient.connectionState.value.status == ConnectionStatus.READY) {
-            webSocketClient.sendMessage(ClientMessage.GetStats(playerId = playerId))
-        }
-    }
-
-    fun getLeaderboard(limit: Int? = null) {
-        webSocketClient.sendMessage(ClientMessage.GetLeaderboard(limit = limit))
+    fun resign() {
+        Timber.tag(TAG).d("🏳️ resign")
+        webSocketClient.sendMessage(ClientMessage.Resign(
+            roomId = stateRepository.currentGame.value?.id ?: ""
+        ))
     }
 
     fun getGameHistory(playerId: String? = null, limit: Int? = null) {
+        Timber.tag(TAG).d("📜 getGameHistory: playerId=$playerId, limit=$limit")
         webSocketClient.sendMessage(ClientMessage.GetGameHistory(playerId = playerId, limit = limit))
+    }
+
+    fun getLeaderboard(limit: Int? = null) {
+        Timber.tag(TAG).d("🏆 getLeaderboard: limit=$limit")
+        webSocketClient.sendMessage(ClientMessage.GetLeaderboard(limit = limit))
+    }
+
+    fun watchRoom(roomId: String) {
+        Timber.tag(TAG).d("👁️ watchRoom: roomId=$roomId")
+        webSocketClient.sendMessage(ClientMessage.WatchRoom(roomId = roomId))
+    }
+
+    fun reconnect(gameId: String) {
+        Timber.tag(TAG).d("🔄 reconnect: gameId=$gameId")
+        webSocketClient.sendMessage(ClientMessage.Reconnect(gameId = gameId))
+    }
+
+    fun requestPlayerStats() {
+        Timber.tag(TAG).d("📊 requestPlayerStats")
+        webSocketClient.sendMessage(ClientMessage.GetStats())
+    }
+
+    fun requestAdBonus() {
+        Timber.tag(TAG).d("🎁 requestAdBonus")
+        webSocketClient.sendMessage(ClientMessage.RequestAdBonus)
     }
 
     // ========== 消息观察 ==========
 
     private fun observeServerMessages() {
+        Timber.tag(TAG).d("⏺ observeServerMessages")
         webSocketClient.serverMessages
             .onEach { message ->
-                Log.d(TAG, "[WS] ${message.type}")
-            }
-            .catch { e ->
-                Log.e(TAG, "Observer error: ${e.message}")
-            }
-            .launchIn(scope)
+                Timber.tag(TAG).d("📥 RECEIVED: type=${message.type}, class=${message::class.simpleName}")
 
-        // HandshakeOk
-        webSocketClient.serverMessages
-            .filterIsInstance<HandshakeOk>()
-            .onEach { response ->
-                playerId = response.yourId
-                val player = Player(
-                    id = response.yourId,
-                    publicKey = "",
-                    nickname = response.yourNickname ?: "",
-                    elo = response.yourElo
-                )
-                stateRepository.updatePlayer(player)
-                stateRepository.updateUserNickname(response.yourNickname ?: "")
-                stateRepository.emitEvent(com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.HandshakeComplete(response.yourId))
-                requestPlayerStats()
-            }
-            .launchIn(scope)
-
-        // StatsResponse
-        webSocketClient.serverMessages
-            .filterIsInstance<StatsResponse>()
-            .onEach { stats ->
-                val currentPlayer = stateRepository.player.value
-                if (currentPlayer != null && stateRepository.gameStatus.value != GameStatus.GAME_OVER) {
-                    stateRepository.updatePlayer(currentPlayer.copy(
-                        elo = stats.elo,
-                        wins = stats.wins,
-                        losses = stats.losses,
-                        draws = stats.draws,
-                        streak = stats.streak,
-                        maxStreak = stats.maxStreak,
-                        rankName = stats.rankName,
-                        country = stats.country
-                    ))
-                }
-            }
-            .launchIn(scope)
-
-        // MatchFound
-        webSocketClient.serverMessages
-            .filterIsInstance<MatchFound>()
-            .onEach { match ->
-                val myColor = if (match.yourColor == "black") Stone.BLACK else Stone.WHITE
-                val variant = GameVariant.fromString(match.rules)
-                val opponentId = if (myColor == Stone.BLACK) match.playerWhite else match.playerBlack
-
-                val gameRoom = GameRoom(
-                    id = match.roomId,
-                    playerBlack = match.playerBlack,
-                    playerWhite = match.playerWhite,
-                    board = Board(size = 15),
-                    nextPlayer = Stone.BLACK,
-                    moveNumber = 0,
-                    lastMove = null,
-                    rules = GameRules(boardSize = 15, variant = variant),
-                    myColor = myColor,
-                    opponentId = opponentId,
-                    opponentElo = if (myColor == Stone.BLACK) match.playerWhiteElo else match.playerBlackElo,
-                    opponentRankName = if (myColor == Stone.BLACK) match.playerWhiteRankName else match.playerBlackRankName,
-                    opponentCountry = if (myColor == Stone.BLACK) match.playerWhiteCountry else match.playerBlackCountry,
-                    moveNumbers = emptyMap(),
-                    lastMovesHistory = emptyList()
-                )
-
-                stateRepository.updateCurrentGame(gameRoom)
-                stateRepository.updateGameStatus(GameStatus.IN_PROGRESS)
-            }
-            .launchIn(scope)
-
-        // GameStart
-        webSocketClient.serverMessages
-            .filterIsInstance<GameStart>()
-            .onEach { start ->
-                val boardSize = kotlin.math.sqrt(start.board.size.toDouble()).toInt()
-                val board = Board.fromFlatList(start.board, boardSize)
-                val myColor = Stone.fromString(start.yourColor)
-                val nextPlayer = Stone.fromString(start.nextTurn)
-
-                stateRepository.processGameStart(
-                    roomId = start.roomId,
-                    board = board,
-                    myColor = myColor,
-                    nextPlayer = nextPlayer,
-                    opponentId = start.opponentId,
-                    opponentElo = 1000,
-                    opponentRankName = "Opponent",
-                    opponentCountry = null,
-                    variant = GameVariant.FREESTYLE
-                )
-            }
-            .launchIn(scope)
-
-        // YourTurn
-        webSocketClient.serverMessages
-            .filterIsInstance<YourTurn>()
-            .onEach { turn ->
-                stateRepository.processYourTurn(
-                    moveNumber = turn.moveNumber,
-                    yourColor = turn.yourColor,
-                    remainingTime = turn.remainingTime.toLong(),
-                    timeLimit = turn.timeLimit
-                )
-            }
-            .launchIn(scope)
-
-        // OpponentMoved
-        webSocketClient.serverMessages
-            .filterIsInstance<OpponentMoved>()
-            .onEach { moved ->
-                val board = Board.fromFlatList(moved.board, 15)
-                val nextPlayer = Stone.fromString(moved.nextTurn)
-
-                stateRepository.processOpponentMoved(
-                    board = board,
-                    x = moved.x,
-                    y = moved.y,
-                    moveNumber = moved.moveNumber,
-                    nextTurn = nextPlayer,
-                    moveTime = moved.moveTime.toInt(),
-                    winner = moved.winner
-                )
-            }
-            .launchIn(scope)
-
-        // GameOver
-        webSocketClient.serverMessages
-            .filterIsInstance<GameOver>()
-            .onEach { over ->
-                val finalBoardIntList = over.finalBoard.map { it.toInt() }
-                val finalBoard = Board.fromFlatList(finalBoardIntList, 15)
-
-                val winningLine = if (over.winningLine != null && over.winningLine.size >= 4) {
-                    calculateWinningLine(over.winningLine)
-                } else {
-                    null
-                }
-
-                stateRepository.processGameOver(
-                    winner = over.winner,
-                    finalBoard = finalBoard,
-                    baseChange = over.baseChange,
-                    bonusChange = over.bonus,
-                    eloBefore = over.eloBefore,
-                    eloAfter = over.eloAfter,
-                    winningLine = winningLine
-                )
-            }
-            .launchIn(scope)
-
-        // MatchmakingUpdate
-        webSocketClient.serverMessages
-            .filterIsInstance<MatchmakingUpdate>()
-            .onEach { msg ->
-                stateRepository.updateMatchmakingState(
-                    stateRepository.matchmakingState.value.copy(
-                        status = when (msg.status) {
-                            "searching" -> MatchmakingStatus.SEARCHING
-                            "found" -> MatchmakingStatus.FOUND
-                            "cancelled" -> MatchmakingStatus.CANCELLED
-                            else -> MatchmakingStatus.IDLE
-                        },
-                        waitTimeSeconds = msg.queueSize,
-                        estimatedWait = msg.estimatedWait ?: 0
-                    )
-                )
-            }
-            .launchIn(scope)
-
-        // PendingGames
-        webSocketClient.serverMessages
-            .filterIsInstance<ListPendingGamesResponse>()
-            .onEach { response ->
-                stateRepository.emitEvent(UiEvent.ShowPendingGames(response.games))
-            }
-            .launchIn(scope)
-
-        // SpectatorGameStart
-        webSocketClient.serverMessages
-            .filterIsInstance<SpectatorGameStart>()
-            .onEach { start ->
-                val board = Board.fromFlatList(start.board, 15)
-                val nextPlayer = Stone.fromString(start.nextTurn)
-                val winner = start.winner?.let { Stone.fromString(it) }
-
-                val spectatorGame = SpectatorGameRoom(
-                    id = start.roomId,
-                    board = board,
-                    playerBlack = start.playerBlack,
-                    playerWhite = start.playerWhite,
-                    eloBlack = start.eloBlack,
-                    eloWhite = start.eloWhite,
-                    nextPlayer = nextPlayer,
-                    moveNumber = start.moveNumber,
-                    gameOver = start.gameOver,
-                    winner = winner
-                )
-
-                stateRepository.updateSpectatorGame(spectatorGame)
-                stateRepository.emitEvent(OnlineGameEvent.EnterSpectatorMode(spectatorGame))
-            }
-            .launchIn(scope)
-
-        // Error messages
-        webSocketClient.serverMessages
-            .filterIsInstance<ErrorMessage>()
-            .onEach { error ->
-                Log.w(TAG, "Error from server: code=${error.code}, message=${error.message}")
-
-                val currentStatus = stateRepository.gameStatus.value
-                val matchmakingStatus = stateRepository.matchmakingState.value.status
-
-                // Don't disconnect if we're in an active game
-                if (currentStatus == GameStatus.IN_PROGRESS) {
-                    stateRepository.emitEvent(UiEvent.ShowError(error.message))
-                    return@onEach
-                }
-
-                // 403 "Room is full" during SEARCHING is normal
-                if (matchmakingStatus == MatchmakingStatus.SEARCHING &&
-                    error.code == 403 &&
-                    error.message.contains("full", ignoreCase = true)) {
-                    Log.w(TAG, "Room full during matchmaking, ignoring")
-                    return@onEach
-                }
-
-                // Handle specific errors
-                val needsReconnect = when {
-                    error.message.contains("player", ignoreCase = true) ||
-                    error.message.contains("handshake", ignoreCase = true) ||
-                    error.message.contains("auth", ignoreCase = true) ||
-                    error.code == 403 || error.code == 500 -> true
-                    else -> false
-                }
-
-                if (needsReconnect) {
-                    stateRepository.updateMatchmakingState(
-                        stateRepository.matchmakingState.value.copy(
-                            status = MatchmakingStatus.IDLE,
-                            errorMessage = error.message
+                when (message) {
+                    is HandshakeOk -> {
+                        Timber.tag(TAG).d("✅ HandshakeOk: id=${message.yourId}, elo=${message.yourElo}")
+                        playerId = message.yourId
+                        val player = Player(
+                            id = message.yourId,
+                            publicKey = "",
+                            nickname = message.yourNickname ?: "",
+                            elo = message.yourElo
                         )
-                    )
-                    disconnect()
-                }
-            }
-            .launchIn(scope)
-
-        // NicknameSet
-        webSocketClient.serverMessages
-            .filterIsInstance<NicknameSet>()
-            .onEach { response ->
-                Log.d(TAG, "NicknameSet: success=${response.success}")
-                if (response.success && response.nickname != null) {
-                    stateRepository.updateUserNickname(response.nickname)
-                }
-            }
-            .launchIn(scope)
-
-        // AdBonusApplied
-        webSocketClient.serverMessages
-            .filterIsInstance<AdBonusApplied>()
-            .onEach { bonus ->
-                Log.d(TAG, "AdBonusApplied: bonus=${bonus.bonus}")
-                stateRepository.updatePlayer(
-                    stateRepository.player.value?.copy(elo = bonus.eloAfter)
-                )
-                requestPlayerStats()
-            }
-            .launchIn(scope)
-
-        // SpectatorJoined
-        webSocketClient.serverMessages
-            .filterIsInstance<SpectatorJoined>()
-            .onEach { joined ->
-                Log.d(TAG, "SpectatorJoined: roomId=${joined.roomId}, count=${joined.spectatorCount}")
-            }
-            .launchIn(scope)
-
-        // SpectatorGameOver
-        webSocketClient.serverMessages
-            .filterIsInstance<SpectatorGameOver>()
-            .onEach { over ->
-                Log.d(TAG, "SpectatorGameOver: roomId=${over.roomId}")
-                stateRepository.spectatorGame.value?.let { current ->
-                    val board = Board.fromFlatList(over.finalBoard, 15)
-                    val winner = Stone.fromString(over.winner)
-                    stateRepository.updateSpectatorGame(
-                        current.copy(board = board, gameOver = true, winner = winner)
-                    )
-                }
-            }
-            .launchIn(scope)
-
-        // GameStateMessage
-        webSocketClient.serverMessages
-            .filterIsInstance<GameStateMessage>()
-            .onEach { state ->
-                Log.d(TAG, "GameStateMessage: moveNumber=${state.moveNumber}")
-                val currentStatus = stateRepository.gameStatus.value
-
-                if (currentStatus == GameStatus.IN_PROGRESS) {
-                    // Queue for processing when not in active game
-                    Log.d(TAG, "  [QUEUED] 游戏进行中，等待处理")
-                    return@onEach
-                }
-
-                // Reconnect scenario - apply state
-                val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
-                val board = Board.fromFlatList(state.board, boardSize)
-                val nextPlayer = when (state.nextPlayer) {
-                    1 -> Stone.BLACK
-                    2 -> Stone.WHITE
-                    else -> Stone.EMPTY
-                }
-
-                stateRepository.currentGame.value?.let { current ->
-                    if (current.outcome != null) return@let
-
-                    val dtoLastMove = state.getLastMovePoint()
-                    val newLastMove = dtoLastMove?.let { Point(it.x, it.y) }
-                    val newHistory = if (newLastMove != null) {
-                        (current.lastMovesHistory + newLastMove).takeLast(2)
-                    } else {
-                        current.lastMovesHistory
+                        stateRepository.updatePlayer(player)
+                        stateRepository.updateUserNickname(message.yourNickname ?: "")
+                        stateRepository.emitEvent(OnlineGameEvent.HandshakeComplete(message.yourId))
+                        requestPlayerStats()
                     }
 
-                    val newOutcome = if (state.gameOver) {
-                        when (state.winner) {
-                            "black" -> if (current.myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
-                            "white" -> if (current.myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
-                            "draw" -> GameOutcome.DRAW
-                            else -> null
+                    is StatsResponse -> {
+                        Timber.tag(TAG).d("📊 StatsResponse: elo=${message.elo}, wins=${message.wins}, losses=${message.losses}")
+                        val player = stateRepository.player.value
+                        if (player != null) {
+                            stateRepository.updatePlayer(player.copy(
+                                elo = message.elo,
+                                wins = message.wins,
+                                losses = message.losses,
+                                draws = message.draws,
+                                streak = message.streak,
+                                rankName = message.rankName
+                            ))
                         }
-                    } else null
+                    }
 
-                    stateRepository.updateCurrentGame(
-                        current.copy(
+                    is GameStart -> {
+                        Timber.tag(TAG).d("🎮 GameStart: roomId=${message.roomId}, color=${message.yourColor}")
+                        val boardSize = kotlin.math.sqrt(message.board.size.toDouble()).toInt()
+                        val board = Board.fromFlatList(message.board, boardSize)
+                        val myColor = Stone.fromString(message.yourColor)
+                        val nextPlayer = Stone.fromString(message.nextTurn)
+                        stateRepository.processGameStart(
+                            roomId = message.roomId,
                             board = board,
+                            myColor = myColor,
                             nextPlayer = nextPlayer,
-                            moveNumber = state.moveNumber,
-                            lastMove = newLastMove,
-                            lastMovesHistory = newHistory,
+                            opponentId = message.opponentId,
+                            opponentElo = 0,
+                            opponentRankName = "Unknown",
+                            opponentCountry = null,
+                            variant = GameVariant.FREESTYLE
+                        )
+                    }
+
+                    is OpponentMoved -> {
+                        Timber.tag(TAG).d("� opponentMoved: x=${message.x}, y=${message.y}, num=${message.moveNumber}")
+                        val board = Board.fromFlatList(message.board, 15)
+                        val nextPlayer = Stone.fromString(message.nextTurn)
+                        stateRepository.processOpponentMoved(
+                            board = board,
+                            x = message.x,
+                            y = message.y,
+                            moveNumber = message.moveNumber,
+                            nextTurn = nextPlayer,
+                            moveTime = message.moveTime.toInt(),
+                            winner = message.winner
+                        )
+                    }
+
+                    is YourTurn -> {
+                        Timber.tag(TAG).d("🎯 YourTurn: num=${message.moveNumber}, color=${message.yourColor}")
+                        stateRepository.processYourTurn(
+                            moveNumber = message.moveNumber,
+                            yourColor = message.yourColor,
+                            remainingTime = message.remainingTime.toLong(),
+                            timeLimit = message.timeLimit
+                        )
+                    }
+
+                    is GameOver -> {
+                        Timber.tag(TAG).d("🏁 GameOver: winner=${message.winner}, eloChange=${message.baseChange}")
+                        val finalBoardIntList = message.finalBoard.map { it.toInt() }
+                        val finalBoard = Board.fromFlatList(finalBoardIntList, 15)
+                        val winningLine = if (message.winningLine != null && message.winningLine.size >= 4) {
+                            calculateWinningLine(message.winningLine)
+                        } else {
+                            null
+                        }
+                        stateRepository.processGameOver(
+                            winner = message.winner,
+                            finalBoard = finalBoard,
+                            baseChange = message.baseChange,
+                            bonusChange = message.bonus,
+                            eloBefore = message.eloBefore,
+                            eloAfter = message.eloAfter,
+                            winningLine = winningLine
+                        )
+                    }
+
+                    is AdBonusApplied -> {
+                        Timber.tag(TAG).d("🎁 AdBonusApplied: multiplier=${message.multiplier}, bonus=${message.bonus}")
+                        val currentGame = stateRepository.currentGame.value ?: return@onEach
+                        val newOutcome = when (message.outcome.lowercase()) {
+                            "win" -> GameOutcome.WIN
+                            "lose" -> GameOutcome.LOSE
+                            "draw" -> GameOutcome.DRAW
+                            else -> currentGame.outcome
+                        }
+                        val updatedGame = currentGame.copy(
+                            adBonusUsed = true,
+                            adBonus = message.bonus,
+                            adBonusMultiplier = message.multiplier,
+                            eloChange = message.baseChange + message.bonus,
+                            finalEloChanges = Pair(message.eloBefore, message.eloAfter),
                             outcome = newOutcome
                         )
-                    )
+                        stateRepository.updateCurrentGame(updatedGame)
+                        val player = stateRepository.player.value
+                        if (player != null) {
+                            stateRepository.updatePlayer(player.copy(elo = message.eloAfter))
+                        }
+                        stateRepository.emitEvent(OnlineGameEvent.AdBonusApplied(message.bonus))
+                    }
 
-                    if (newOutcome != null) {
-                        stateRepository.updateGameStatus(GameStatus.GAME_OVER)
+                    is MatchmakingUpdate -> {
+                        Timber.tag(TAG).d("🔍 MatchmakingUpdate: status=${message.status}")
+                        stateRepository.updateMatchmakingState(
+                            stateRepository.matchmakingState.value.copy(
+                                status = when (message.status) {
+                                    "searching" -> MatchmakingStatus.SEARCHING
+                                    "found" -> MatchmakingStatus.FOUND
+                                    "cancelled" -> MatchmakingStatus.CANCELLED
+                                    else -> MatchmakingStatus.IDLE
+                                },
+                                waitTimeSeconds = message.queueSize,
+                                estimatedWait = message.estimatedWait ?: 0
+                            )
+                        )
+                    }
+
+                    is MoveOk -> {
+                        Timber.tag(TAG).d("✅ MoveOk: num=${message.moveNumber}")
+                    }
+
+                    is ErrorMessage -> {
+                        Timber.tag(TAG).e("❌ ErrorMessage: code=${message.code}, msg=${message.message}")
+                        stateRepository.emitEvent(UiEvent.ShowError("${message.message} (${message.code})"))
+                    }
+
+                    else -> {
+                        Timber.tag(TAG).w("⚠️ Unhandled: type=${message.type}")
                     }
                 }
             }
-            .launchIn(scope)
-
-        // ReconnectResponse
-        webSocketClient.serverMessages
-            .filterIsInstance<ReconnectResponse>()
-            .onEach { response ->
-                Log.d(TAG, "ReconnectResponse: gameId=${response.gameId}")
-                response.gameState?.let { state ->
-                    when (state) {
-                        is GameStateWrapper.GameStartState -> {
-                            val board = Board.fromFlatList(state.board, 15)
-                            val myColor = Stone.fromString(state.yourColor)
-                            val nextPlayer = Stone.fromString(state.nextTurn)
-
-                            val newMoveNumbers = mutableMapOf<Point, Int>()
-                            var moveNum = 1
-                            for (y in 0 until 15) {
-                                for (x in 0 until 15) {
-                                    if (board.cells[y][x] != Stone.EMPTY) {
-                                        newMoveNumbers[Point(x, y)] = moveNum++
-                                    }
-                                }
-                            }
-
-                            stateRepository.updateCurrentGame(
-                                GameRoom(
-                                    id = state.roomId,
-                                    playerBlack = "",
-                                    playerWhite = "",
-                                    board = board,
-                                    nextPlayer = nextPlayer,
-                                    moveNumber = board.cells.flatten().count { it != Stone.EMPTY },
-                                    lastMove = null,
-                                    rules = GameRules(variant = GameVariant.FREESTYLE),
-                                    myColor = myColor,
-                                    opponentId = state.opponentId,
-                                    opponentElo = 0,
-                                    opponentRankName = "",
-                                    opponentCountry = null,
-                                    moveNumbers = newMoveNumbers
-                                )
-                            )
-                            stateRepository.updateGameStatus(GameStatus.IN_PROGRESS)
-                            stateRepository.updateMatchmakingState(
-                                stateRepository.matchmakingState.value.copy(status = MatchmakingStatus.FOUND)
-                            )
-                            stateRepository.restoreTimerStateForReconnect()
-                        }
-                        is GameStateWrapper.GameOverState -> {
-                            val boardSize = kotlin.math.sqrt(state.finalBoard.size.toDouble()).toInt()
-                            val board = Board.fromFlatList(state.finalBoard, boardSize)
-                            val myColor = stateRepository.currentGame.value?.myColor ?: Stone.BLACK
-
-                            val outcome = when (state.winner.lowercase()) {
-                                "black" -> if (myColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
-                                "white" -> if (myColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
-                                else -> GameOutcome.DRAW
-                            }
-
-                            stateRepository.currentGame.value?.let { current ->
-                                stateRepository.updateCurrentGame(
-                                    current.copy(
-                                        board = board,
-                                        outcome = outcome,
-                                        finalEloChanges = Pair(state.newEloBlack, state.newEloWhite)
-                                    )
-                                )
-                            }
-                            stateRepository.updateGameStatus(GameStatus.GAME_OVER)
-                        }
-                    }
-                }
+            .catch { e ->
+                Timber.tag(TAG).e(e, "❌ Observer error")
             }
             .launchIn(scope)
     }
@@ -653,45 +410,23 @@ class GameNetworkRepository @Inject constructor(
     private fun observeConnectionState() {
         webSocketClient.connectionState
             .onEach { state ->
+                Timber.tag(TAG).d("📡 ConnectionState: ${state.status}")
                 stateRepository.updateConnectionState(state)
-
-                when (state.status) {
-                    ConnectionStatus.DISCONNECTED -> {
-                        Log.d(TAG, "Disconnected")
-                    }
-                    ConnectionStatus.READY -> {
-                        if (stateRepository.gameStatus.value == GameStatus.IN_PROGRESS) {
-                            stateRepository.currentGame.value?.id?.let { gameId ->
-                                requestReconnect(gameId)
-                            }
-                        }
-                    }
-                    else -> {}
-                }
             }
             .launchIn(scope)
     }
 
-    private fun calculateWinningLine(line: List<Int>): List<Point>? {
-        if (line.size < 4) return null
-
-        val x1 = line[0]; val y1 = line[1]
-        val x2 = line[2]; val y2 = line[3]
-        val dx = if (x2 > x1) 1 else if (x2 < x1) -1 else 0
-        val dy = if (y2 > y1) 1 else if (y2 < y1) -1 else 0
-
-        val points = mutableListOf<Point>()
-        var cx = x1; var cy = y1
-        while (true) {
-            points.add(Point(cx, cy))
-            if (cx == x2 && cy == y2) break
-            cx += dx; cy += dy
+    private fun calculateWinningLine(points: List<Int>): List<Point> {
+        return try {
+            points.chunked(2).map { Point(it[0], it[1]) }
+        } catch (e: Exception) {
+            Timber.tag(TAG).e(e, "❌ Error calculating winning line")
+            emptyList()
         }
-        return points
     }
 
     fun close() {
+        Timber.tag(TAG).d("⏺ close")
         scope.cancel()
-        Log.d(TAG, "GameNetworkRepository closed")
     }
 }
