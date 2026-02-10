@@ -32,6 +32,7 @@ import com.gomoku.client.domain.model.Board
 import com.gomoku.client.domain.model.Point
 import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.ui.theme.*
+import java.util.Locale
 
 @Composable
 fun GameBoard(
@@ -435,9 +436,9 @@ fun TurnIndicator(
                 val minutes = (totalSeconds / 60).toInt()
                 val seconds = (totalSeconds % 60).toInt()
                 val timeText = if (minutes > 0) {
-                    String.format("%d:%02d", minutes, seconds)
+                    String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
                 } else {
-                    String.format("0:%02d", seconds)
+                    String.format(Locale.getDefault(), "0:%02d", seconds)
                 }
 
                 Spacer(modifier = Modifier.width(4.dp))
