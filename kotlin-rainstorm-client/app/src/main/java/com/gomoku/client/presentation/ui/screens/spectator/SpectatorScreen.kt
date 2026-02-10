@@ -16,14 +16,14 @@ import com.gomoku.client.domain.model.SpectatorGameRoom
 import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.components.TurnIndicator
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.SpectatorViewModel
 
 @Composable
 fun SpectatorScreen(
-    viewModel: GameViewModel,
+    spectatorViewModel: SpectatorViewModel = hiltViewModel(),
     onExitSpectator: () -> Unit
 ) {
-    val spectatorGame = viewModel.spectatorGame.collectAsState().value
+    val spectatorGame = spectatorViewModel.spectatorGame.collectAsState().value
 
     LaunchedEffect(spectatorGame) {
         if (spectatorGame == null) {
@@ -37,7 +37,7 @@ fun SpectatorScreen(
                 title = { Text(stringResource(R.string.spectator_mode)) },
                 navigationIcon = {
                     IconButton(onClick = {
-                        viewModel.exitSpectatorMode()
+                        spectatorViewModel.exitSpectatorMode()
                         onExitSpectator()
                     }) {
                         Icon(

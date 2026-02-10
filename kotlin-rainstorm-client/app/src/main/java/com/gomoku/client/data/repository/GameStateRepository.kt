@@ -2,7 +2,7 @@ package com.gomoku.client.data.repository
 
 import android.util.Log
 import com.gomoku.client.domain.model.*
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -28,8 +28,8 @@ class GameStateRepository @Inject constructor(
 
     // ========== UI 事件流 ==========
 
-    private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>(extraBufferCapacity = 4)
-    val uiEvents: SharedFlow<GameViewModel.UiEvent> = _uiEvents.asSharedFlow()
+    private val _uiEvents = MutableSharedFlow<OnlineGameEvent>(extraBufferCapacity = 4)
+    val uiEvents: SharedFlow<OnlineGameEvent> = _uiEvents.asSharedFlow()
 
     // ========== 核心状态流 ==========
 
@@ -115,7 +115,7 @@ class GameStateRepository @Inject constructor(
 
     // ========== 事件发送 ==========
 
-    fun emitEvent(event: GameViewModel.UiEvent) {
+    fun emitEvent(event: OnlineGameEvent) {
         scope.launch {
             _uiEvents.emit(event)
         }
@@ -225,7 +225,7 @@ class GameStateRepository @Inject constructor(
                 }
             }
 
-            emitEvent(GameViewModel.UiEvent.YourTurn)
+            emitEvent(OnlineGameEvent.YourTurn)
         }
     }
 
@@ -274,16 +274,16 @@ class GameStateRepository @Inject constructor(
         }
         _gameStatus.value = GameStatus.GAME_OVER
 
-        emitEvent(GameViewModel.UiEvent.GameOverWithHistory(
+        emitEvent(OnlineGameEvent.GameOverWithHistory(
             gameRoom = updatedGame,
             outcome = playerOutcome,
             eloChange = totalChange
         ))
 
         when (playerOutcome) {
-            GameOutcome.WIN -> emitEvent(GameViewModel.UiEvent.GameWon)
-            GameOutcome.LOSE -> emitEvent(GameViewModel.UiEvent.GameLost)
-            GameOutcome.DRAW -> emitEvent(GameViewModel.UiEvent.GameDraw)
+            GameOutcome.WIN -> emitEvent(OnlineGameEvent.GameWon)
+            GameOutcome.LOSE -> emitEvent(OnlineGameEvent.GameLost)
+            GameOutcome.DRAW -> emitEvent(OnlineGameEvent.GameDraw)
             else -> {}
         }
     }
@@ -303,7 +303,7 @@ class GameStateRepository @Inject constructor(
                 )
             }
 
-            emitEvent(GameViewModel.UiEvent.YourTurn)
+            emitEvent(OnlineGameEvent.YourTurn)
 
             if (remainingTime != null && timeLimit != null) {
                 startTurnTimer(remainingTime * 1000L, timeLimit, isMyTurn = true)

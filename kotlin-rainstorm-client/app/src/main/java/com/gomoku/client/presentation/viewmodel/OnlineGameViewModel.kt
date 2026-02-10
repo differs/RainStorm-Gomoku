@@ -9,6 +9,8 @@ import com.gomoku.client.data.repository.GameStateRepository
 import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.model.GameUiState
 import com.gomoku.client.presentation.ui.theme.AppTheme
+import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
+import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -74,8 +76,11 @@ class OnlineGameViewModel @Inject constructor(
 
     // ========== UI 事件 ==========
 
-    private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>()
-    val uiEvents: SharedFlow<GameViewModel.UiEvent> = _uiEvents.asSharedFlow()
+    private val _onlineGameEvents = MutableSharedFlow<OnlineGameEvent>()
+    val onlineGameEvents: SharedFlow<OnlineGameEvent> = _onlineGameEvents.asSharedFlow()
+
+    private val _uiEvents = MutableSharedFlow<UiEvent>()
+    val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
 
     init {
         observeRepositoryEvents()
@@ -84,7 +89,39 @@ class OnlineGameViewModel @Inject constructor(
     private fun observeRepositoryEvents() {
         viewModelScope.launch {
             stateRepository.uiEvents.collect { event ->
-                _uiEvents.emit(event)
+                when (event) {
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.EnterSpectatorMode -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.HandshakeComplete -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.YourTurn -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.MoveMade -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameResigned -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameWon -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameLost -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameDraw -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.Reconnected -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameOverWithHistory -> {
+                        _onlineGameEvents.emit(event)
+                    }
+                    else -> {}
+                }
             }
         }
     }
@@ -149,14 +186,14 @@ class OnlineGameViewModel @Inject constructor(
 
         if (!game.isMyTurn) {
             viewModelScope.launch {
-                _uiEvents.emit(GameViewModel.UiEvent.ShowError("Not your turn"))
+                _uiEvents.emit(UiEvent.ShowError("Not your turn"))
             }
             return
         }
 
         if (getStoneAt(point) != Stone.EMPTY) {
             viewModelScope.launch {
-                _uiEvents.emit(GameViewModel.UiEvent.ShowError("Position already occupied"))
+                _uiEvents.emit(UiEvent.ShowError("Position already occupied"))
             }
             return
         }
@@ -168,9 +205,9 @@ class OnlineGameViewModel @Inject constructor(
                 // 乐观更新 UI
                 val newMoveNumber = game.moveNumber + 1
                 _gameUiState.value = _gameUiState.value.withNewMove(point, newMoveNumber)
-                _uiEvents.emit(GameViewModel.UiEvent.MoveMade)
+                _onlineGameEvents.emit(OnlineGameEvent.MoveMade)
             } catch (e: Exception) {
-                _uiEvents.emit(GameViewModel.UiEvent.ShowError("Move failed: ${e.message}"))
+                _uiEvents.emit(UiEvent.ShowError("Move failed: ${e.message}"))
             }
         }
     }
@@ -181,9 +218,9 @@ class OnlineGameViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 networkRepository.resign(game.id)
-                _uiEvents.emit(GameViewModel.UiEvent.GameResigned)
+                _onlineGameEvents.emit(OnlineGameEvent.GameResigned)
             } catch (e: Exception) {
-                _uiEvents.emit(GameViewModel.UiEvent.ShowError("Resign failed: ${e.message}"))
+                _uiEvents.emit(UiEvent.ShowError("Resign failed: ${e.message}"))
             }
         }
     }
@@ -207,23 +244,14 @@ class OnlineGameViewModel @Inject constructor(
 
     // ========== 工具方法 ==========
 
-    /**
-     * 检查是否是当前玩家的回合
-     */
     fun isMyTurn(): Boolean {
         return currentGame.value?.isMyTurn ?: false
     }
 
-    /**
-     * 获取当前游戏模式
-     */
     fun getGameMode(): GameMode {
         return GameMode.ONLINE
     }
 
-    /**
-     * 获取对手信息
-     */
     fun getOpponentInfo(): OpponentInfo? {
         val game = currentGame.value ?: return null
 

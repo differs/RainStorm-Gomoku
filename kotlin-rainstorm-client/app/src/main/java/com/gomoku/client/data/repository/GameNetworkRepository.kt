@@ -234,7 +234,7 @@ class GameNetworkRepository @Inject constructor(
                 )
                 stateRepository.updatePlayer(player)
                 stateRepository.updateUserNickname(response.yourNickname ?: "")
-                stateRepository.emitEvent(GameViewModel.UiEvent.HandshakeComplete(response.yourId))
+                stateRepository.emitEvent(com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.HandshakeComplete(response.yourId))
                 requestPlayerStats()
             }
             .launchIn(scope)

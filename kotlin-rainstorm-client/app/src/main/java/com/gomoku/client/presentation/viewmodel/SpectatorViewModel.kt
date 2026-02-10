@@ -6,6 +6,8 @@ import androidx.lifecycle.viewModelScope
 import com.gomoku.client.data.repository.GameNetworkRepository
 import com.gomoku.client.data.repository.GameStateRepository
 import com.gomoku.client.domain.model.*
+import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
+import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -43,8 +45,11 @@ class SpectatorViewModel @Inject constructor(
 
     // ========== UI 事件 ==========
 
-    private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>()
-    val uiEvents: SharedFlow<GameViewModel.UiEvent> = _uiEvents.asSharedFlow()
+    private val _onlineGameEvents = MutableSharedFlow<OnlineGameEvent>()
+    val onlineGameEvents: SharedFlow<OnlineGameEvent> = _onlineGameEvents.asSharedFlow()
+
+    private val _uiEvents = MutableSharedFlow<UiEvent>()
+    val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
 
     init {
         observeSpectatorEvents()
@@ -54,9 +59,9 @@ class SpectatorViewModel @Inject constructor(
         viewModelScope.launch {
             stateRepository.uiEvents.collect { event ->
                 when (event) {
-                    is GameViewModel.UiEvent.EnterSpectatorMode -> {
+                    is OnlineGameEvent.EnterSpectatorMode -> {
                         Log.d(TAG, "Entering spectator mode: ${event.gameRoom.id}")
-                        _uiEvents.emit(event)
+                        _onlineGameEvents.emit(event)
                     }
                     else -> {}
                 }

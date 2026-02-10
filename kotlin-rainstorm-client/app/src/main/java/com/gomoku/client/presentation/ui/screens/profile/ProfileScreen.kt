@@ -16,18 +16,17 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
 import com.gomoku.client.domain.model.ConnectionStatus
-import com.gomoku.client.domain.model.Player
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 
 @Composable
 fun ProfileScreen(
-    viewModel: GameViewModel,
+    onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
     onBack: () -> Unit,
     onNavigateToNicknameSettings: () -> Unit = {}
 ) {
-    val player = viewModel.player.collectAsState().value
-    val userNickname = viewModel.userNickname.collectAsState().value
-    val connectionStatus = viewModel.connectionStatus.collectAsState().value
+    val player = onlineGameViewModel.player.collectAsState().value
+    val userNickname = onlineGameViewModel.userNickname.collectAsState().value
+    val connectionStatus = onlineGameViewModel.connectionStatus.collectAsState().value
 
     var isConnecting by remember { mutableStateOf(false) }
 
@@ -35,11 +34,11 @@ fun ProfileScreen(
         if (connectionStatus != ConnectionStatus.READY) {
             Log.d("ProfileScreen", "Not connected, auto-connecting...")
             isConnecting = true
-            val result = viewModel.ensureConnected()
+            val result = onlineGameViewModel.ensureConnected()
             isConnecting = false
             if (result.isSuccess) {
                 Log.d("ProfileScreen", "Connected, refreshing player stats...")
-                viewModel.refreshPlayerStats()
+                onlineGameViewModel.refreshPlayerStats()
             }
         }
     }

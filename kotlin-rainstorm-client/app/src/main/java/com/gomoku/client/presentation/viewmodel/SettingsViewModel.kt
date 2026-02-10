@@ -10,6 +10,7 @@ import com.gomoku.client.data.repository.GameNetworkRepository
 import com.gomoku.client.data.repository.GameStateRepository
 import com.gomoku.client.domain.model.Player
 import com.gomoku.client.presentation.ui.theme.AppTheme
+import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
@@ -184,10 +185,10 @@ class SettingsViewModel @Inject constructor(
 
     // ========== UI 事件 ==========
 
-    private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>()
-    val uiEvents: SharedFlow<GameViewModel.UiEvent> = _uiEvents.asSharedFlow()
+    private val _uiEvents = MutableSharedFlow<UiEvent>()
+    val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
 
-    private fun emitEvent(event: GameViewModel.UiEvent) {
+    private fun emitEvent(event: UiEvent) {
         viewModelScope.launch {
             _uiEvents.emit(event)
         }
@@ -204,7 +205,7 @@ class SettingsViewModel @Inject constructor(
             val result = networkRepository.ensureConnected()
             if (result.isFailure) {
                 Log.e(TAG, "Connection failed: ${result.exceptionOrNull()?.message}")
-                emitEvent(GameViewModel.UiEvent.ShowError("Connection failed: ${result.exceptionOrNull()?.message}"))
+                emitEvent(UiEvent.ShowError("Connection failed: ${result.exceptionOrNull()?.message}"))
                 return@launch
             }
 
@@ -212,13 +213,13 @@ class SettingsViewModel @Inject constructor(
             Log.d(TAG, "Ready, playerId=$currentPlayerId")
 
             if (currentPlayerId == null) {
-                emitEvent(GameViewModel.UiEvent.ShowError("Player ID not available"))
+                emitEvent(UiEvent.ShowError("Player ID not available"))
                 return@launch
             }
 
             val signature = cryptoService.signMessage("nickname:$nickname")
             if (signature == null) {
-                emitEvent(GameViewModel.UiEvent.ShowError("Failed to sign message"))
+                emitEvent(UiEvent.ShowError("Failed to sign message"))
                 return@launch
             }
 
@@ -229,7 +230,7 @@ class SettingsViewModel @Inject constructor(
             // For now, just save locally and emit success
             preferencesManager.setUserNickname(nickname)
             updateUserNickname(nickname)
-            emitEvent(GameViewModel.UiEvent.ShowMessage("Nickname saved successfully"))
+            emitEvent(UiEvent.ShowMessage("Nickname saved successfully"))
         }
     }
 
