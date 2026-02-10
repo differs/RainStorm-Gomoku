@@ -20,7 +20,9 @@ import com.gomoku.client.presentation.ui.components.TurnIndicator
 import com.gomoku.client.presentation.ui.theme.AppTheme
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
+import com.gomoku.client.presentation.viewmodel.events.OpponentInfo
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
+import com.gomoku.client.util.CountryFlags
 import kotlinx.coroutines.delay
 
 @Composable
@@ -73,7 +75,7 @@ fun GameScreen(
                 title = { Text(stringResource(R.string.game)) },
                 navigationIcon = {
                     IconButton(onClick = onBackToMenu) {
-                        Icon(Icons.Default.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
                     }
                 },
                 actions = {
@@ -145,7 +147,7 @@ fun GameScreen(
                         myColor = game.myColor,
                         isMyTurn = game.isMyTurn,
                         onCellClick = { point ->
-                            viewModel.makeMove(point)
+                            onlineGameViewModel.makeMove(point)
                         },
                         requireConfirmation = true,
                         winningLine = game.winningLine.also {
@@ -179,7 +181,7 @@ fun GameScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.resign()
+                        onlineGameViewModel.resign()
                         showResignDialog = false
                     }
                 ) {
@@ -196,7 +198,7 @@ fun GameScreen(
 }
 
 @Composable
-private fun OpponentCard(opponentInfo: com.gomoku.client.presentation.viewmodel.OpponentInfo?) {
+private fun OpponentCard(opponentInfo: com.gomoku.client.presentation.viewmodel.events.OpponentInfo?) {
     opponentInfo?.let { info ->
         Card(
             modifier = Modifier.fillMaxWidth(),

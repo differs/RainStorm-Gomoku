@@ -2,6 +2,7 @@ package com.gomoku.client.data.repository
 
 import android.util.Log
 import com.gomoku.client.domain.model.*
+import com.gomoku.client.presentation.viewmodel.events.GameEvent
 import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -28,8 +29,8 @@ class GameStateRepository @Inject constructor(
 
     // ========== UI 事件流 ==========
 
-    private val _uiEvents = MutableSharedFlow<OnlineGameEvent>(extraBufferCapacity = 4)
-    val uiEvents: SharedFlow<OnlineGameEvent> = _uiEvents.asSharedFlow()
+    private val _uiEvents = MutableSharedFlow<GameEvent>(extraBufferCapacity = 4)
+    val uiEvents: SharedFlow<GameEvent> = _uiEvents.asSharedFlow()
 
     // ========== 核心状态流 ==========
 
@@ -115,7 +116,7 @@ class GameStateRepository @Inject constructor(
 
     // ========== 事件发送 ==========
 
-    fun emitEvent(event: OnlineGameEvent) {
+    fun emitEvent(event: GameEvent) {
         scope.launch {
             _uiEvents.emit(event)
         }

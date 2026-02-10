@@ -6,6 +6,8 @@ import com.gomoku.client.data.dto.*
 import com.gomoku.client.data.websocket.GomokuWebSocketClient
 import com.gomoku.client.domain.model.*
 import com.gomoku.client.domain.model.Point
+import com.gomoku.client.presentation.viewmodel.events.GameEvent
+import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -393,7 +395,7 @@ class GameNetworkRepository @Inject constructor(
         webSocketClient.serverMessages
             .filterIsInstance<ListPendingGamesResponse>()
             .onEach { response ->
-                stateRepository.emitEvent(GameViewModel.UiEvent.ShowPendingGames(response.games))
+                stateRepository.emitEvent(UiEvent.ShowPendingGames(response.games))
             }
             .launchIn(scope)
 
@@ -419,7 +421,7 @@ class GameNetworkRepository @Inject constructor(
                 )
 
                 stateRepository.updateSpectatorGame(spectatorGame)
-                stateRepository.emitEvent(GameViewModel.UiEvent.EnterSpectatorMode(spectatorGame))
+                stateRepository.emitEvent(OnlineGameEvent.EnterSpectatorMode(spectatorGame))
             }
             .launchIn(scope)
 
@@ -428,7 +430,7 @@ class GameNetworkRepository @Inject constructor(
             .filterIsInstance<ErrorMessage>()
             .onEach { error ->
                 if (stateRepository.gameStatus.value == GameStatus.IN_PROGRESS) {
-                    stateRepository.emitEvent(GameViewModel.UiEvent.ShowError(error.message))
+                    stateRepository.emitEvent(UiEvent.ShowError(error.message))
                 }
             }
             .launchIn(scope)

@@ -6,9 +6,14 @@ import com.gomoku.client.domain.model.GameRoom
 import com.gomoku.client.domain.model.SpectatorGameRoom
 
 /**
+ * Common marker interface for all game-related UI events
+ */
+sealed interface GameEvent
+
+/**
  * 通用 UI 事件
  */
-sealed class UiEvent {
+sealed class UiEvent : GameEvent {
     data class ShowError(val message: String) : UiEvent()
     data class ShowMessage(val message: String, val isError: Boolean = false) : UiEvent()
     data class ShowPendingGames(val games: List<PendingGameInfo>) : UiEvent()
@@ -19,7 +24,7 @@ sealed class UiEvent {
 /**
  * 在线游戏 UI 事件
  */
-sealed class OnlineGameEvent {
+sealed class OnlineGameEvent : GameEvent {
     data class EnterSpectatorMode(val gameRoom: SpectatorGameRoom) : OnlineGameEvent()
     data class HandshakeComplete(val playerId: String) : OnlineGameEvent()
     data object YourTurn : OnlineGameEvent()

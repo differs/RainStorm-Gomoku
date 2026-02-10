@@ -28,7 +28,7 @@ import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.theme.AppTheme
 import com.gomoku.client.presentation.ui.theme.GoldColor
 import com.gomoku.client.presentation.viewmodel.LocalGameViewModel
-import com.gomoku.client.presentation.viewmodel.events.LocalGameEvent
+import com.gomoku.client.presentation.viewmodel.LocalGameUiEvent
 
 enum class RewardedAdAction {
     UNDO
@@ -67,14 +67,13 @@ fun LocalGameScreen(
     LaunchedEffect(Unit) {
         uiEvents.collect { event ->
             when (event) {
-                is LocalGameUiEvent.GameResigned -> { showResignDialog = false }
                 is LocalGameUiEvent.InvalidMove -> { /* Handle invalid move */ }
                 is LocalGameUiEvent.GameOver -> { showResignDialog = false }
             }
         }
     }
 
-    val gameTitle = when (uiState.selectedColor.opposite()) {
+    val gameTitle = when (uiState.selectedColor) {
         Stone.BLACK -> stringResource(R.string.local_mode_pvp)
         Stone.WHITE -> stringResource(R.string.vs_ai_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() })
         else -> stringResource(R.string.local_mode_pvp)
@@ -206,23 +205,22 @@ fun LocalGameScreen(
 
             LocalMoveCounter(moveCount = uiState.moveCount)
 
-            // Undo button for both LOCAL_PVP and LOCAL_AI (requires watching ad)
-            if (gameMode == GameMode.LOCAL_PVP || gameMode == GameMode.LOCAL_AI) {
-                Spacer(modifier = Modifier.height(8.dp))
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
+            // Undo button for local games
+            Spacer(modifier = Modifier.height(8.dp))
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                // Undo button (requires watching ad)
+                TextButton(
+                    onClick = {
+                        if (uiState.moveHistory.isNotEmpty()) {
+                            rewardedAdAction = RewardedAdAction.UNDO
+                            showRewardedAdDialog = true
+                        }
+                    },
+                    enabled = uiState.moveHistory.isNotEmpty()
                 ) {
-                    // Undo button (requires watching ad)
-                    TextButton(
-                        onClick = {
-                            if (uiState.moveHistory.isNotEmpty()) {
-                                rewardedAdAction = RewardedAdAction.UNDO
-                                showRewardedAdDialog = true
-                            }
-                        },
-                        enabled = uiState.moveHistory.isNotEmpty()
-                    ) {
-                        Icon(
+                    Icon(
                             Icons.Default.Undo,
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurface
@@ -236,7 +234,6 @@ fun LocalGameScreen(
                 }
             }
         }
-    }
 
     if (showResignDialog) {
         AlertDialog(
@@ -376,7 +373,6 @@ fun LocalGameScreen(
                 Text(
                     when (rewardedAdAction) {
                         RewardedAdAction.UNDO -> stringResource(R.string.undo)
-                        RewardedAdAction.ONLINE_GAME_BONUS -> stringResource(R.string.ad_bonus_title)
                         null -> stringResource(R.string.watch_ad)
                     }
                 )
@@ -385,7 +381,6 @@ fun LocalGameScreen(
                 Text(
                     when (rewardedAdAction) {
                         RewardedAdAction.UNDO -> stringResource(R.string.undo_ad_message)
-                        RewardedAdAction.ONLINE_GAME_BONUS -> stringResource(R.string.ad_bonus_won)
                         null -> ""
                     }
                 )
@@ -400,7 +395,6 @@ fun LocalGameScreen(
                                 if (earned) {
                                     when (rewardedAdAction) {
                                         RewardedAdAction.UNDO -> viewModel.undo()
-                                        RewardedAdAction.ONLINE_GAME_BONUS -> { /* Handle online game bonus */ }
                                         null -> {}
                                     }
                                 }

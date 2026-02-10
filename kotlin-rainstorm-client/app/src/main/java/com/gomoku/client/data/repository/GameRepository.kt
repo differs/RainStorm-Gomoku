@@ -7,6 +7,8 @@ import com.gomoku.client.domain.model.*
 import com.gomoku.client.domain.model.MatchmakingStatus
 import com.gomoku.client.domain.model.Point
 import com.gomoku.client.domain.model.Stone
+import com.gomoku.client.presentation.viewmodel.events.GameEvent
+import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
@@ -40,8 +42,8 @@ class GameRepository @Inject constructor(
         scope.cancel()
         Log.d(TAG, "GameRepository closed")
     }
-    private val _uiEvents = MutableSharedFlow<UiEvent>(extraBufferCapacity = 4)
-    val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
+    private val _uiEvents = MutableSharedFlow<GameEvent>(extraBufferCapacity = 4)
+    val uiEvents: SharedFlow<GameEvent> = _uiEvents.asSharedFlow()
 
     private val _player = MutableStateFlow<Player?>(null)
     val player: StateFlow<Player?> = _player.asStateFlow()
@@ -115,7 +117,7 @@ class GameRepository @Inject constructor(
                 if (currentGameStatus == GameStatus.IN_PROGRESS) {
                     Log.w(TAG, "Error during active game, NOT disconnecting: ${error.message}")
                     // Just emit the error as a UI event, don't disconnect
-                    _uiEvents.tryEmit(GameViewModel.UiEvent.ShowError(error.message))
+                    _uiEvents.tryEmit(UiEvent.ShowError(error.message))
                     return@onEach
                 }
 
@@ -353,7 +355,7 @@ class GameRepository @Inject constructor(
                     }
                 }
                 scope.launch {
-                    _uiEvents.emit(GameViewModel.UiEvent.YourTurn)
+                    _uiEvents.emit(OnlineGameEvent.YourTurn)
                 }
             }
             .launchIn(scope)
@@ -476,7 +478,7 @@ class GameRepository @Inject constructor(
                     winner = winner
                 )
                 scope.launch {
-                    _uiEvents.emit(GameViewModel.UiEvent.EnterSpectatorMode(_spectatorGame.value!!))
+                    _uiEvents.emit(OnlineGameEvent.EnterSpectatorMode(_spectatorGame.value!!))
                 }
             }
             .launchIn(scope)
@@ -667,7 +669,7 @@ class GameRepository @Inject constructor(
                 _gameStatus.value = GameStatus.GAME_OVER
 
                 // 发送游戏结束事件（包含历史记录数据）
-                val emitSuccess = _uiEvents.tryEmit(GameViewModel.UiEvent.GameOverWithHistory(
+                val emitSuccess = _uiEvents.tryEmit(OnlineGameEvent.GameOverWithHistory(
                     gameRoom = updatedGame,
                     outcome = playerOutcome,
                     eloChange = totalChange
@@ -676,12 +678,12 @@ class GameRepository @Inject constructor(
 
                 // 根据结果发送对应的 UI 事件
                 when (playerOutcome) {
-                    GameOutcome.WIN -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameWon)
-                    GameOutcome.LOSE -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
-                    GameOutcome.DRAW -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameDraw)
-                    GameOutcome.RESIGN -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
-                    GameOutcome.TIMEOUT -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
-                    GameOutcome.FORFEIT -> _uiEvents.tryEmit(GameViewModel.UiEvent.GameLost)
+                    GameOutcome.WIN -> _uiEvents.tryEmit(OnlineGameEvent.GameWon)
+                    GameOutcome.LOSE -> _uiEvents.tryEmit(OnlineGameEvent.GameLost)
+                    GameOutcome.DRAW -> _uiEvents.tryEmit(OnlineGameEvent.GameDraw)
+                    GameOutcome.RESIGN -> _uiEvents.tryEmit(OnlineGameEvent.GameLost)
+                    GameOutcome.TIMEOUT -> _uiEvents.tryEmit(OnlineGameEvent.GameLost)
+                    GameOutcome.FORFEIT -> _uiEvents.tryEmit(OnlineGameEvent.GameLost)
                 }
             }
             .launchIn(scope)
@@ -716,7 +718,7 @@ class GameRepository @Inject constructor(
                     Log.d(TAG, "  Game[$index]: id=${game.gameId}, move=${game.moveNumber}, yourColor=${game.yourColor}, opponent=${game.opponentId.take(8)}...")
                 }
                 // Emit event for UI to show dialog
-                _uiEvents.emit(GameViewModel.UiEvent.ShowPendingGames(response.games))
+                _uiEvents.emit(UiEvent.ShowPendingGames(response.games))
             }
             .launchIn(scope)
 
@@ -818,7 +820,7 @@ class GameRepository @Inject constructor(
                                 // 如果本地状态更新，提示用户等待
                                 if (!useServerState) {
                                     Log.d(TAG, "  [SYNC] ⚠️ 等待服务器发送最新的棋局状态...")
-                                    _uiEvents.tryEmit(GameViewModel.UiEvent.ShowMessage("正在同步最新棋局..."))
+                                    _uiEvents.tryEmit(UiEvent.ShowMessage("正在同步最新棋局..."))
                                 }
                             } catch (e: Exception) {
                                 Log.e(TAG, "[Reconnect] FAILED to parse game state: ${e.message}")
@@ -926,7 +928,7 @@ class GameRepository @Inject constructor(
                         // 如果游戏进行中，发送重连事件
                         if (_gameStatus.value == GameStatus.IN_PROGRESS) {
                             Log.d(TAG, "🔄 [RECONNECT] 游戏进行中，触发重连")
-                            _uiEvents.tryEmit(GameViewModel.UiEvent.ShowMessage("网络断开，正在重连...", isError = true))
+                            _uiEvents.tryEmit(UiEvent.ShowMessage("网络断开，正在重连...", isError = true))
                         }
                     }
 
@@ -945,12 +947,12 @@ class GameRepository @Inject constructor(
                             restoreTimerStateForReconnect()
                         }
 
-                        _uiEvents.tryEmit(GameViewModel.UiEvent.Reconnected)
+                        _uiEvents.tryEmit(OnlineGameEvent.Reconnected)
                     }
 
                     ConnectionStatus.ERROR -> {
                         Log.e(TAG, "❌ [ERROR] 连接错误: ${state.lastError}")
-                        _uiEvents.tryEmit(GameViewModel.UiEvent.ShowError(state.lastError ?: "连接错误"))
+                        _uiEvents.tryEmit(UiEvent.ShowError(state.lastError ?: "连接错误"))
                     }
                 }
             }

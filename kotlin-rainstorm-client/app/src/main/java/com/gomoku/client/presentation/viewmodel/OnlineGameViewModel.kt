@@ -91,37 +91,8 @@ class OnlineGameViewModel @Inject constructor(
         viewModelScope.launch {
             stateRepository.uiEvents.collect { event ->
                 when (event) {
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.EnterSpectatorMode -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.HandshakeComplete -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.YourTurn -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.MoveMade -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameResigned -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameWon -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameLost -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameDraw -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.Reconnected -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    is com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent.GameOverWithHistory -> {
-                        _onlineGameEvents.emit(event)
-                    }
-                    else -> {}
+                    is OnlineGameEvent -> _onlineGameEvents.emit(event)
+                    is UiEvent -> _uiEvents.emit(event)
                 }
             }
         }
