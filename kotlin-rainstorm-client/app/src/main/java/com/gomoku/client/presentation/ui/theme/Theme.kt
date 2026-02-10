@@ -200,14 +200,14 @@ private val TropicalDarkColorScheme = darkColorScheme(
 
 private val TropicalDarkExtendedColors = ExtendedColorScheme(
     colorScheme = TropicalDarkColorScheme,
-    success = SpaceSuccessContainer,
-    onSuccess = SpaceOnSuccessContainer,
-    successContainer = SpaceSuccessContainer,
-    onSuccessContainer = SpaceOnSuccessContainer,
-    warning = SpaceWarningContainer,
-    onWarning = SpaceOnWarningContainer,
-    warningContainer = SpaceWarningContainer,
-    onWarningContainer = SpaceOnWarningContainer
+    success = TropicalSuccessContainer,
+    onSuccess = TropicalOnSuccessContainer,
+    successContainer = TropicalSuccessContainer,
+    onSuccessContainer = TropicalOnSuccessContainer,
+    warning = TropicalWarningContainer,
+    onWarning = TropicalOnWarningContainer,
+    warningContainer = TropicalWarningContainer,
+    onWarningContainer = TropicalOnWarningContainer
 )
 
 // ============ 星空主题 ============
@@ -295,14 +295,14 @@ private val CandyDarkColorScheme = darkColorScheme(
 
 private val CandyDarkExtendedColors = ExtendedColorScheme(
     colorScheme = CandyDarkColorScheme,
-    success = SpaceSuccessContainer,
-    onSuccess = SpaceOnSuccessContainer,
-    successContainer = SpaceSuccessContainer,
-    onSuccessContainer = SpaceOnSuccessContainer,
-    warning = SpaceWarningContainer,
-    onWarning = SpaceOnWarningContainer,
-    warningContainer = SpaceWarningContainer,
-    onWarningContainer = SpaceOnWarningContainer
+    success = CandySuccessContainer,
+    onSuccess = CandyOnSuccessContainer,
+    successContainer = CandySuccessContainer,
+    onSuccessContainer = CandyOnSuccessContainer,
+    warning = CandyWarningContainer,
+    onWarning = CandyOnWarningContainer,
+    warningContainer = CandyWarningContainer,
+    onWarningContainer = CandyOnWarningContainer
 )
 
 // ============ 森林主题 ============
@@ -358,14 +358,14 @@ private val ForestDarkColorScheme = darkColorScheme(
 
 private val ForestDarkExtendedColors = ExtendedColorScheme(
     colorScheme = ForestDarkColorScheme,
-    success = SpaceSuccessContainer,
-    onSuccess = SpaceOnSuccessContainer,
-    successContainer = SpaceSuccessContainer,
-    onSuccessContainer = SpaceOnSuccessContainer,
-    warning = SpaceWarningContainer,
-    onWarning = SpaceOnWarningContainer,
-    warningContainer = SpaceWarningContainer,
-    onWarningContainer = SpaceOnWarningContainer
+    success = ForestSuccessContainer,
+    onSuccess = ForestOnSuccessContainer,
+    successContainer = ForestSuccessContainer,
+    onSuccessContainer = ForestOnSuccessContainer,
+    warning = ForestWarningContainer,
+    onWarning = ForestOnWarningContainer,
+    warningContainer = ForestWarningContainer,
+    onWarningContainer = ForestOnWarningContainer
 )
 
 // ============ 商务蓝主题 (高对比度) ============
