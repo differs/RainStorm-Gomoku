@@ -134,26 +134,28 @@ fun GameScreen(
 
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Game board
-                GameBoard(
-                    board = game.board,
-                    lastMoves = game.lastMovesHistory.takeLast(2),
-                    moveNumbers = game.moveNumbers,
-                    myColor = game.myColor,
-                    isMyTurn = game.isMyTurn,
-                    onCellClick = { point ->
-                        viewModel.makeMove(point)
-                    },
-                    requireConfirmation = true,
-                    winningLine = game.winningLine.also {
-                        android.util.Log.d("GameScreen", "Passing winningLine to GameBoard: ${game.winningLine}")
-                    },
-                    theme = currentTheme,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .aspectRatio(1f)
-                        .padding(4.dp)
-                )
+                // Game board - 使用 moveNumber 作为 key 强制重新渲染
+                androidx.compose.runtime.key("board_${game.id}_${game.moveNumber}") {
+                    GameBoard(
+                        board = game.board,
+                        lastMoves = game.lastMovesHistory.takeLast(2),
+                        moveNumbers = game.moveNumbers,
+                        myColor = game.myColor,
+                        isMyTurn = game.isMyTurn,
+                        onCellClick = { point ->
+                            viewModel.makeMove(point)
+                        },
+                        requireConfirmation = true,
+                        winningLine = game.winningLine.also {
+                            android.util.Log.d("GameScreen", "Passing winningLine to GameBoard: ${game.winningLine}")
+                        },
+                        theme = currentTheme,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .aspectRatio(1f)
+                            .padding(4.dp)
+                    )
+                }
 
                 Spacer(modifier = Modifier.height(16.dp))
 
