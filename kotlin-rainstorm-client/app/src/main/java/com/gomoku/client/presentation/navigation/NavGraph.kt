@@ -170,9 +170,7 @@ fun NavGraph(
                 },
                 onBackToMenu = {
                     Log.d(TAG, "NAV: Game -> ModeSelection (onBackToMenu)")
-                    navController.navigate(Screen.ModeSelection.route) {
-                        popUpTo(Screen.ModeSelection.route) { inclusive = true }
-                    }
+                    navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )
         }
@@ -194,9 +192,7 @@ fun NavGraph(
                 },
                 onBackToMenu = {
                     Log.d(TAG, "NAV: LocalGame -> ModeSelection (onBackToMenu)")
-                    navController.navigate(Screen.ModeSelection.route) {
-                        popUpTo(Screen.ModeSelection.route) { inclusive = true }
-                    }
+                    navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )
         }
@@ -212,17 +208,14 @@ fun NavGraph(
                 },
                 onBackToMenu = {
                     Log.d(TAG, "NAV: OnlineGameOver -> ModeSelection (onBackToMenu)")
-                    navController.navigate(Screen.ModeSelection.route) {
-                        popUpTo(Screen.ModeSelection.route) { inclusive = true }
-                    }
+                    navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )
         }
 
         composable(Screen.LocalGameOver.route) {
             Log.d(TAG, "NAV: Entering LocalGameOverScreen")
-            val parentEntry = navController.getBackStackEntry(Screen.LocalGame.route)
-            val viewModel: LocalGameViewModel = hiltViewModel(viewModelStoreOwner = parentEntry)
+            val viewModel: LocalGameViewModel = hiltViewModel()
             LocalGameOverScreen(
                 viewModel = viewModel,
                 gameMode = com.gomoku.client.domain.model.GameMode.LOCAL_PVP,
@@ -235,9 +228,7 @@ fun NavGraph(
                 },
                 onBackToMenu = {
                     Log.d(TAG, "NAV: LocalGameOver -> ModeSelection (onBackToMenu)")
-                    navController.navigate(Screen.ModeSelection.route) {
-                        popUpTo(Screen.ModeSelection.route) { inclusive = true }
-                    }
+                    navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )
         }
