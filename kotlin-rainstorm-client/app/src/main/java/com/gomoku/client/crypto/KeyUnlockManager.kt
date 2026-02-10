@@ -80,6 +80,12 @@ class KeyUnlockManager @Inject constructor(
         Unknown
     }
 
+    /**
+     * 清理资源 - 重置解锁状态
+     * 当应用退出或需要重新认证时调用
+     */
     fun onCleared() {
+        lock()
+        _lastError.value = null
     }
 }
