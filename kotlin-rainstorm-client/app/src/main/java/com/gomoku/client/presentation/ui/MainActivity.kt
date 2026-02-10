@@ -24,7 +24,7 @@ import androidx.navigation.compose.rememberNavController
 import com.gomoku.client.ads.AdManager
 import com.gomoku.client.presentation.navigation.NavGraph
 import com.gomoku.client.presentation.ui.theme.GomokuClientTheme
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 
 private const val TAG = "MainActivity"
@@ -32,11 +32,9 @@ private const val AD_LOAD_TIMEOUT_MS = 10000L // 广告加载超时 10 秒
 
 @AndroidEntryPoint
 class MainActivity : BiometricActivity() {
-    private var viewModel: GameViewModel? = null
     private var isPaused = false
     private var isAppOpenAdShown = false
     private var isMainContentReady = false
-    private var shouldShowMainContent = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -145,9 +143,8 @@ class MainActivity : BiometricActivity() {
         Log.d(TAG, "显示主界面内容")
 
         setContent {
-            val vm: GameViewModel = hiltViewModel()
-            viewModel = vm
-            val currentTheme by vm.appTheme.collectAsState()
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val currentTheme by settingsViewModel.appTheme.collectAsState()
 
             GomokuClientTheme(theme = currentTheme) {
                 Surface(
@@ -157,8 +154,7 @@ class MainActivity : BiometricActivity() {
                     val navController = rememberNavController()
 
                     NavGraph(
-                        navController = navController,
-                        viewModel = vm
+                        navController = navController
                     )
                 }
             }
@@ -169,20 +165,11 @@ class MainActivity : BiometricActivity() {
         super.onResume()
         enableImmersiveMode()
         isPaused = false
-        viewModel?.onAppResumed()
     }
 
     override fun onPause() {
         super.onPause()
         isPaused = true
-        viewModel?.onAppPaused()
-    }
-
-    override fun onStop() {
-        super.onStop()
-        if (isPaused) {
-            viewModel?.onAppSavingState()
-        }
     }
 
     private fun enableImmersiveMode() {

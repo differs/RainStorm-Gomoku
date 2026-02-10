@@ -6,7 +6,7 @@ import com.gomoku.client.data.dto.*
 import com.gomoku.client.data.websocket.GomokuWebSocketClient
 import com.gomoku.client.domain.model.*
 import com.gomoku.client.domain.model.Point
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import javax.inject.Inject

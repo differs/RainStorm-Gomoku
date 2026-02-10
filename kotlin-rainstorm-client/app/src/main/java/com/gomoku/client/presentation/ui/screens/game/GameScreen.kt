@@ -44,7 +44,7 @@ fun GameScreen(
     LaunchedEffect(gameStatus) {
         android.util.Log.d("GameScreen", "gameStatus changed to: $gameStatus")
         if (gameStatus == GameStatus.GAME_OVER) {
-            android.util.Log.d("GameScreen", "Game over! Navigating to GameOverScreen...")
+            android.util.Log.d("GameScreen", "Game over! Navigating to OnlineGameOverScreen...")
             onGameOver()
         }
     }

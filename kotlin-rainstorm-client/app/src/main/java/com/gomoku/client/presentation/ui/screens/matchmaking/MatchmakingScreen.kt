@@ -37,7 +37,8 @@ fun MatchmakingScreen(
     onCancel: () -> Unit
 ) {
     val matchmakingState = onlineGameViewModel.matchmakingState.collectAsState().value
-    val connectionStatus by onlineGameViewModel.connectionStatus.collectAsState()
+    val connectionState by onlineGameViewModel.connectionState.collectAsState()
+    val connectionStatus = connectionState.status
     val player by onlineGameViewModel.player.collectAsState()
     val gameStatus by onlineGameViewModel.gameStatus.collectAsState()
     val currentGame by onlineGameViewModel.currentGame.collectAsState()
@@ -119,7 +120,7 @@ fun MatchmakingScreen(
                 MatchmakingIdleContent(
                     selectedVariant = selectedVariant,
                     onVariantSelected = { selectedVariant = it },
-                    connectionStatus = connectionStatus,
+                    connectionState = connectionState,
                     player = player,
                     onFindOpponent = {
                         Log.d(TAG, "onFindOpponent clicked! connectionStatus=$connectionStatus")
@@ -134,7 +135,6 @@ fun MatchmakingScreen(
             MatchmakingStatus.SEARCHING -> {
                 MatchmakingSearchingContent(
                     selectedVariant = selectedVariant,
-                    connectionStatus = connectionStatus,
                     waitTimeSeconds = matchmakingState.waitTimeSeconds,
                     estimatedWait = matchmakingState.estimatedWait,
                     onCancel = {
@@ -178,7 +178,7 @@ fun MatchmakingScreen(
 private fun MatchmakingIdleContent(
     selectedVariant: GameVariant,
     onVariantSelected: (GameVariant) -> Unit,
-    connectionStatus: ConnectionStatus,
+    connectionState: ConnectionState,
     player: Player?,
     onFindOpponent: () -> Unit,
     onRefreshStats: () -> Unit,
@@ -191,7 +191,7 @@ private fun MatchmakingIdleContent(
         contentPadding = PaddingValues(16.dp)
     ) {
         item {
-            ConnectionStatusCard(connectionStatus = connectionStatus)
+            ConnectionStatusCard(connectionState = connectionState)
         }
 
         if (player != null) {
@@ -247,9 +247,9 @@ private fun MatchmakingIdleContent(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(56.dp),
-                enabled = connectionStatus == ConnectionStatus.READY
+                enabled = connectionState.status == ConnectionStatus.READY
             ) {
-                if (connectionStatus != ConnectionStatus.READY) {
+                if (connectionState.status != ConnectionStatus.READY) {
                     CircularProgressIndicator(
                         modifier = Modifier.size(24.dp),
                         color = MaterialTheme.colorScheme.onPrimary
@@ -273,7 +273,6 @@ private fun MatchmakingIdleContent(
 @Composable
 private fun MatchmakingSearchingContent(
     selectedVariant: GameVariant,
-    connectionStatus: ConnectionStatus,
     waitTimeSeconds: Int?,
     estimatedWait: Int,
     onCancel: () -> Unit,
@@ -349,12 +348,12 @@ private fun MatchmakingSearchingContent(
 
 @Composable
 private fun ConnectionStatusCard(
-    connectionStatus: ConnectionStatus
+    connectionState: ConnectionState
 ) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = when (connectionStatus.status) {
+            containerColor = when (connectionState.status) {
                 ConnectionStatus.READY -> MaterialTheme.colorScheme.primaryContainer
                 ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.tertiaryContainer
                 ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.errorContainer
@@ -369,15 +368,14 @@ private fun ConnectionStatusCard(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = when (connectionStatus.status) {
+                imageVector = when (connectionState.status) {
                     ConnectionStatus.READY -> Icons.Default.CloudDone
                     ConnectionStatus.CONNECTING -> Icons.Default.Cloud
                     ConnectionStatus.DISCONNECTED -> Icons.Default.CloudOff
                     ConnectionStatus.ERROR -> Icons.Default.CloudOff
-                    else -> Icons.Default.Info
                 },
                 contentDescription = null,
-                tint = when (connectionStatus.status) {
+                tint = when (connectionState.status) {
                     ConnectionStatus.READY -> MaterialTheme.colorScheme.primary
                     ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.tertiary
                     ConnectionStatus.DISCONNECTED, ConnectionStatus.ERROR -> MaterialTheme.colorScheme.error
@@ -388,7 +386,7 @@ private fun ConnectionStatusCard(
 
             Column {
                 Text(
-                    text = when (connectionStatus.status) {
+                    text = when (connectionState.status) {
                         ConnectionStatus.READY -> stringResource(R.string.connected)
                         ConnectionStatus.CONNECTING -> stringResource(R.string.connecting)
                         ConnectionStatus.DISCONNECTED -> stringResource(R.string.disconnected)
@@ -397,7 +395,7 @@ private fun ConnectionStatusCard(
                     style = MaterialTheme.typography.titleMedium
                 )
 
-                connectionStatus.lastError?.let { error ->
+                connectionState.lastError?.let { error ->
                     Text(
                         text = error,
                         style = MaterialTheme.typography.bodySmall,

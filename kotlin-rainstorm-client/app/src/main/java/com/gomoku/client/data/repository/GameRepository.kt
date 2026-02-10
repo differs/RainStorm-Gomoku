@@ -7,7 +7,7 @@ import com.gomoku.client.domain.model.*
 import com.gomoku.client.domain.model.MatchmakingStatus
 import com.gomoku.client.domain.model.Point
 import com.gomoku.client.domain.model.Stone
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -40,8 +40,8 @@ class GameRepository @Inject constructor(
         scope.cancel()
         Log.d(TAG, "GameRepository closed")
     }
-    private val _uiEvents = MutableSharedFlow<GameViewModel.UiEvent>(extraBufferCapacity = 4)
-    val uiEvents: SharedFlow<GameViewModel.UiEvent> = _uiEvents.asSharedFlow()
+    private val _uiEvents = MutableSharedFlow<UiEvent>(extraBufferCapacity = 4)
+    val uiEvents: SharedFlow<UiEvent> = _uiEvents.asSharedFlow()
 
     private val _player = MutableStateFlow<Player?>(null)
     val player: StateFlow<Player?> = _player.asStateFlow()
