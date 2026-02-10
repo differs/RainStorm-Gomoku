@@ -85,20 +85,20 @@ object GomokuThemeExtension {
 
 // ============ 经典主题 - 纯白玻璃风 ============
 private val ClassicColorScheme = lightColorScheme(
-    primary = Color(0xFFFFF8E1),
-    onPrimary = Color.Black,
-    primaryContainer = Color(0xFFE8E0D0),
+    primary = ClassicPrimary,
+    onPrimary = Color.White,
+    primaryContainer = ClassicPrimaryLight,
     onPrimaryContainer = Color.Black,
-    secondary = Color(0xFFFFF8E1),
-    onSecondary = Color.Black,
-    secondaryContainer = Color(0xFFE8E0D0),
-    onSecondaryContainer = Color.Black,
-    background = Color(0xFFFFFFFF),
-    onBackground = Color.Black,
-    surface = Color(0xFFFFFFFF),
-    onSurface = Color.Black,
-    surfaceVariant = Color(0xFFFAFAFA),
-    onSurfaceVariant = Color.Black.copy(alpha = 0.7f),
+    secondary = ClassicSecondary,
+    onSecondary = Color.White,
+    secondaryContainer = ClassicSecondary.copy(alpha = 0.2f),
+    onSecondaryContainer = ClassicSecondary,
+    background = ClassicBackground,
+    onBackground = ClassicOnBackground,
+    surface = ClassicSurface,
+    onSurface = ClassicOnSurface,
+    surfaceVariant = Color(0xFFE8EEF5),
+    onSurfaceVariant = Color(0xFF5A6778),
     error = Color(0xFFE53E3E),
     onError = Color.White
 )
