@@ -19,8 +19,8 @@ android {
         applicationId = "org.wedevs.gomokurainstorm"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1045
-        versionName = "1.4.5"
+        versionCode = 1056
+        versionName = "1.5.6"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
