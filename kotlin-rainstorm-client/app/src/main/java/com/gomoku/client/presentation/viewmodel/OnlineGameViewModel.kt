@@ -172,9 +172,13 @@ class OnlineGameViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
+                // Optimistic update via state repository
+                stateRepository.optimisticMove(point)
+
+                // Send to server
                 networkRepository.sendMove(game.id, point.x, point.y)
 
-                // 乐观更新 UI
+                // Update UI state
                 val newMoveNumber = game.moveNumber + 1
                 _gameUiState.value = _gameUiState.value.withNewMove(point, newMoveNumber)
                 _onlineGameEvents.emit(OnlineGameEvent.MoveMade)

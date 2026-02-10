@@ -7,7 +7,8 @@ import com.gomoku.client.crypto.CryptoService
 import com.gomoku.client.crypto.SecureKeyStorage
 import com.gomoku.client.data.preferences.PreferencesManager
 import com.gomoku.client.data.repository.GameHistoryRepository
-import com.gomoku.client.data.repository.GameRepository
+import com.gomoku.client.data.repository.GameNetworkRepository
+import com.gomoku.client.data.repository.GameStateRepository
 import com.gomoku.client.data.websocket.GomokuWebSocketClient
 import dagger.Module
 import dagger.Provides
@@ -41,17 +42,27 @@ object NetworkModule {
 
     @Provides
     @Singleton
-    fun provideGameRepository(
-        webSocketClient: GomokuWebSocketClient,
-        historyRepository: GameHistoryRepository
-    ): GameRepository {
-        return GameRepository(webSocketClient, historyRepository)
+    fun provideGameHistoryRepository(@ApplicationContext context: Context): GameHistoryRepository {
+        return GameHistoryRepository(context)
     }
 
     @Provides
     @Singleton
-    fun provideGameHistoryRepository(@ApplicationContext context: Context): GameHistoryRepository {
-        return GameHistoryRepository(context)
+    fun provideGameStateRepository(
+        @ApplicationContext context: Context,
+        historyRepository: GameHistoryRepository
+    ): GameStateRepository {
+        return GameStateRepository(context, historyRepository)
+    }
+
+    @Provides
+    @Singleton
+    fun provideGameNetworkRepository(
+        webSocketClient: GomokuWebSocketClient,
+        cryptoService: CryptoService,
+        stateRepository: GameStateRepository
+    ): GameNetworkRepository {
+        return GameNetworkRepository(webSocketClient, cryptoService, stateRepository)
     }
 }
 
@@ -77,10 +88,10 @@ object CryptoModule {
     @Provides
     @Singleton
     fun provideConnectionManager(
-        repository: GameRepository,
+        networkRepository: GameNetworkRepository,
         cryptoService: CryptoService
     ): ConnectionManager {
-        return ConnectionManager(repository, cryptoService)
+        return ConnectionManager(networkRepository, cryptoService)
     }
 }
 

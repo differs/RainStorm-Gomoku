@@ -1,163 +1,173 @@
 package com.gomoku.client.domain.usecase
 
-import com.gomoku.client.data.repository.GameRepository
+import com.gomoku.client.data.repository.GameNetworkRepository
+import com.gomoku.client.data.repository.GameStateRepository
 import com.gomoku.client.domain.model.*
-import kotlinx.coroutines.flow.*
+import kotlinx.coroutines.flow.StateFlow
 import javax.inject.Inject
 
 class ConnectToServerUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
-    suspend operator fun invoke(url: String): Result<Unit> {
-        return repository.connect(url)
+    suspend operator fun invoke(): Result<Unit> {
+        return networkRepository.connect()
     }
 }
 
 class SendHandshakeUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke(publicKey: String, timestamp: Long) {
-        repository.sendHandshake(publicKey, timestamp)
+        networkRepository.sendHandshake(publicKey, timestamp)
     }
 }
 
 class QuickMatchUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke(variant: GameVariant) {
-        repository.quickMatch(variant)
+        networkRepository.quickMatch(variant)
     }
 }
 
 class CreateRoomUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
-    operator fun invoke(variant: String) {
-        repository.createRoom(variant)
+    operator fun invoke(variant: GameVariant) {
+        networkRepository.createRoom(variant)
     }
 }
 
 class JoinRoomUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke(roomId: String) {
-        repository.joinRoom(roomId)
+        networkRepository.joinRoom(roomId)
     }
 }
 
 class CancelMatchUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke() {
-        repository.cancelMatch()
+        networkRepository.cancelMatch()
     }
 }
 
 class MakeMoveUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository,
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke(point: Point): Boolean {
-        val game = repository.currentGame.value ?: return false
+    suspend operator fun invoke(point: Point): Boolean {
+        val game = stateRepository.currentGame.value ?: return false
         if (game.isGameOver) return false
         if (!game.isMyTurn) return false
         if (!game.board.isValidMove(point)) return false
 
-        repository.makeMove(game.id, point.x, point.y)
+        // Optimistic update
+        stateRepository.optimisticMove(point)
+
+        // Send to server
+        networkRepository.sendMove(game.id, point.x, point.y)
         return true
     }
 }
 
 class ResignUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository,
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke() {
-        val game = repository.currentGame.value ?: return
-        repository.resign(game.id)
+    suspend operator fun invoke() {
+        val game = stateRepository.currentGame.value ?: return
+        networkRepository.resign(game.id)
     }
 }
 
 class GetCurrentGameUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke(): StateFlow<GameRoom?> = repository.currentGame
+    operator fun invoke(): StateFlow<GameRoom?> = stateRepository.currentGame
 }
 
 class GetGameStatusUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke(): StateFlow<GameStatus> = repository.gameStatus
+    operator fun invoke(): StateFlow<GameStatus> = stateRepository.gameStatus
 }
 
 class GetMatchmakingStateUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke(): StateFlow<MatchmakingState> = repository.matchmakingState
+    operator fun invoke(): StateFlow<MatchmakingState> = stateRepository.matchmakingState
 }
 
 class GetPlayerUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke(): StateFlow<Player?> = repository.player
+    operator fun invoke(): StateFlow<Player?> = stateRepository.player
 }
 
 class GetConnectionStateUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke(): StateFlow<ConnectionState> = repository.connectionState
+    operator fun invoke(): StateFlow<ConnectionState> = stateRepository.connectionState
 }
 
 class DisconnectUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke() {
-        repository.disconnect()
+        networkRepository.disconnect()
     }
 }
 
 class ClearGameUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val stateRepository: GameStateRepository
 ) {
     operator fun invoke() {
-        repository.clearGame()
+        stateRepository.clearGame()
     }
 }
 
 class GetLeaderboardUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke(limit: Int? = null) {
-        repository.getLeaderboard(limit)
+        networkRepository.getLeaderboard(limit)
     }
 }
 
 class GetGameHistoryUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke(playerId: String? = null, limit: Int? = null) {
-        repository.getGameHistory(playerId, limit)
+        networkRepository.getGameHistory(playerId, limit)
     }
 }
 
 class WatchRoomUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke(roomId: String) {
-        repository.watchRoom(roomId)
+        networkRepository.watchRoom(roomId)
     }
 }
 
 class ListPendingGamesUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository
 ) {
     operator fun invoke() {
-        repository.listPendingGames()
+        networkRepository.requestPlayerStats()
     }
 }
 
 class ReconnectUseCase @Inject constructor(
-    private val repository: GameRepository
+    private val networkRepository: GameNetworkRepository,
+    private val stateRepository: GameStateRepository
 ) {
-    operator fun invoke(gameId: String) {
-        repository.reconnect(gameId)
+    operator fun invoke() {
+        stateRepository.currentGame.value?.id?.let { gameId ->
+            networkRepository.requestReconnect(gameId)
+        }
     }
 }
