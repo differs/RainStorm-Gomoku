@@ -393,11 +393,25 @@ class GameStateRepository @Inject constructor(
     }
 
     /**
-     * 获取当前计时器状态（用于重连）
-     */
+      * 获取当前计时器状态（用于重连）
+      */
     fun getTimerState(): Pair<Long?, Int> {
         return Pair(_turnTimeRemaining.value, _turnTimeLimit.value)
     }
+
+    /**
+     * 保存计时器状态用于重连
+     */
+    fun saveTimerStateForReconnect() {
+        val remaining = _turnTimeRemaining.value
+        val limit = _turnTimeLimit.value
+        Log.d(TAG, "💾 [TIMER] 保存计时器状态: remaining=$remaining, limit=$limit")
+        val prefs = context.getSharedPreferences("game_restore", Context.MODE_PRIVATE)
+        prefs.edit().apply {
+            putLong("timer_remaining", remaining ?: -1L)
+            putInt("timer_limit", limit)
+            apply()
+        }
     }
 
     /**
@@ -472,30 +486,6 @@ class GameStateRepository @Inject constructor(
     fun getRestoreRoomId(): String? {
         val prefs = context.getSharedPreferences("game_restore", Context.MODE_PRIVATE)
         return prefs.getString("room_id", null)
-    }
-
-    private fun startTurnTimer(durationMs: Long, limitSeconds: Int, isMyTurn: Boolean) {
-        stopTurnTimer()
-        _isMyTurnTimer.value = isMyTurn
-        _turnTimeRemaining.value = durationMs
-        _turnTimeLimit.value = limitSeconds
-
-        val job = scope.launch {
-            var remaining = durationMs
-            while (remaining > 0 && isActive) {
-                delay(1000)
-                remaining -= 1000
-                _turnTimeRemaining.value = remaining
-            }
-        }
-        timerJob.set(job)
-    }
-
-    private fun stopTurnTimer() {
-        timerJob.get()?.cancel()
-        timerJob.set(null)
-        _turnTimeRemaining.value = null
-        _isMyTurnTimer.value = false
     }
 
     // ========== 辅助方法 ==========
