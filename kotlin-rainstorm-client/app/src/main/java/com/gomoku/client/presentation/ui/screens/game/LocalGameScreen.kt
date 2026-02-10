@@ -176,7 +176,7 @@ fun LocalGameScreen(
                     lastMoves = gameState.lastMovesHistory.takeLast(2),
                     moveNumbers = gameState.moveNumbers,
                     myColor = uiState.selectedColor ?: Stone.BLACK,
-                    isMyTurn = uiState.selectedColor?.let {
+                    isMyTurn = uiState.gameMode == GameMode.LOCAL_PVP || uiState.selectedColor?.let {
                         gameState.currentPlayer == it
                     } ?: false,
                     onCellClick = { point ->
