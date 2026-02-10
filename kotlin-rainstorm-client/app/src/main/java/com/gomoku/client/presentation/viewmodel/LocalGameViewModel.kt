@@ -6,6 +6,7 @@ import com.gomoku.client.ai.GomokuAI
 import com.gomoku.client.data.preferences.PreferencesManager
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.Board
+import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.domain.model.LocalGameResult
 import com.gomoku.client.domain.model.LocalGameState
 import com.gomoku.client.domain.model.MoveRecord
@@ -61,14 +62,20 @@ class LocalGameViewModel @Inject constructor(
         _uiState.value = _uiState.value.copy(aiDifficulty = difficulty)
     }
 
+    fun setGameMode(mode: GameMode) {
+        _uiState.value = _uiState.value.copy(gameMode = mode)
+    }
+
     fun startNewGame() {
         _gameState.value = LocalGameState()
         _uiState.value = LocalGameUiState.initial().copy(
             selectedColor = _uiState.value.selectedColor,
-            aiDifficulty = _uiState.value.aiDifficulty
+            aiDifficulty = _uiState.value.aiDifficulty,
+            gameMode = _uiState.value.gameMode
         )
 
-        if (_uiState.value.selectedColor == Stone.WHITE) {
+        // Only trigger AI move if in AI mode and player chose WHITE
+        if (_uiState.value.gameMode == GameMode.LOCAL_AI && _uiState.value.selectedColor == Stone.WHITE) {
             _uiState.value = _uiState.value.copy(isAiTurn = true)
             viewModelScope.launch {
                 delay(500)
@@ -118,7 +125,7 @@ class LocalGameViewModel @Inject constructor(
             }
         }
 
-        if (_uiState.value.isAiTurn && !newState.isGameOver) {
+        if (_uiState.value.isAiTurn && !newState.isGameOver && _uiState.value.gameMode == GameMode.LOCAL_AI) {
             viewModelScope.launch {
                 delay(500)
                 makeAiMove()

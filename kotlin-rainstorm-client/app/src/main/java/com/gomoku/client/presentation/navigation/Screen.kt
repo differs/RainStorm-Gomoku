@@ -1,5 +1,7 @@
 package com.gomoku.client.presentation.navigation
 
+import com.gomoku.client.domain.model.GameMode
+
 sealed class Screen(val route: String) {
     data object Splash : Screen("splash")
     data object ModeSelection : Screen("mode_selection")
@@ -7,7 +9,9 @@ sealed class Screen(val route: String) {
     data object Privacy : Screen("privacy")
     data object About : Screen("about")
     data object Game : Screen("game")
-    data object LocalGame : Screen("local_game")
+    data object LocalGame : Screen("local_game/{gameMode}") {
+        fun createRoute(gameMode: GameMode) = "local_game/${gameMode.name}"
+    }
     data object Profile : Screen("profile")
     data object History : Screen("history")
     data object HistoryDetail : Screen("history_detail/{historyItemId}") {

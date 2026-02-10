@@ -4,6 +4,7 @@ import android.content.Context
 import com.gomoku.client.ai.GomokuAI
 import com.gomoku.client.crypto.ConnectionManager
 import com.gomoku.client.crypto.CryptoService
+import com.gomoku.client.crypto.KeyUnlockManager
 import com.gomoku.client.crypto.SecureKeyStorage
 import com.gomoku.client.data.preferences.PreferencesManager
 import com.gomoku.client.data.repository.GameHistoryRepository
@@ -78,11 +79,18 @@ object CryptoModule {
 
     @Provides
     @Singleton
+    fun provideKeyUnlockManager(@ApplicationContext context: Context): KeyUnlockManager {
+        return KeyUnlockManager(context)
+    }
+
+    @Provides
+    @Singleton
     fun provideCryptoService(
         @ApplicationContext context: Context,
-        secureKeyStorage: SecureKeyStorage
+        secureKeyStorage: SecureKeyStorage,
+        keyUnlockManager: KeyUnlockManager
     ): CryptoService {
-        return CryptoService(context, secureKeyStorage)
+        return CryptoService(context, secureKeyStorage, keyUnlockManager)
     }
 
     @Provides

@@ -27,14 +27,14 @@ private const val TAG = "LocalGameOverScreen"
 
 @Composable
 fun LocalGameOverScreen(
+    viewModel: LocalGameViewModel,
     gameMode: com.gomoku.client.domain.model.GameMode,
     aiDifficulty: AIDifficulty?,
     onPlayAgain: () -> Unit,
     onBackToMenu: () -> Unit
 ) {
-    val localGameViewModel: LocalGameViewModel = hiltViewModel()
-    val gameState by localGameViewModel.gameState.collectAsState()
-    val uiState by localGameViewModel.uiState.collectAsState()
+    val gameState by viewModel.gameState.collectAsState()
+    val uiState by viewModel.uiState.collectAsState()
 
     val localResult = gameState.gameResult
     val title = when (localResult) {

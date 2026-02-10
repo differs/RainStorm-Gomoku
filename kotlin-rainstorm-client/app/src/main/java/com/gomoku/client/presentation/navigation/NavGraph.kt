@@ -2,9 +2,13 @@ package com.gomoku.client.presentation.navigation
 
 import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.navArgument
 import com.gomoku.client.presentation.ui.screens.game.GameScreen
 import com.gomoku.client.presentation.ui.screens.game.LocalGameOverScreen
 import com.gomoku.client.presentation.ui.screens.game.LocalGameScreen
@@ -18,6 +22,8 @@ import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
 import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
 import com.gomoku.client.presentation.ui.screens.profile.ProfileScreen
 import com.gomoku.client.presentation.ui.screens.spectator.SpectatorScreen
+import com.gomoku.client.domain.model.GameMode
+import com.gomoku.client.presentation.viewmodel.LocalGameViewModel
 
 @Composable
 fun NavGraph(
@@ -30,10 +36,10 @@ fun NavGraph(
         composable(Screen.ModeSelection.route) {
             ModeSelectionScreen(
                 onPlayVsAI = {
-                    navController.navigate(Screen.LocalGame.route)
+                    navController.navigate(Screen.LocalGame.createRoute(GameMode.LOCAL_AI))
                 },
-                onPlayLocal = {
-                    navController.navigate(Screen.LocalGame.route)
+                onPlayLocal = { gameMode ->
+                    navController.navigate(Screen.LocalGame.createRoute(gameMode))
                 },
                 onPlayOnline = {
                     navController.navigate(Screen.Matchmaking.route)
@@ -146,8 +152,16 @@ fun NavGraph(
             )
         }
 
-        composable(Screen.LocalGame.route) {
+        composable(
+            route = Screen.LocalGame.route,
+            arguments = listOf(navArgument("gameMode") { type = NavType.StringType })
+        ) { backStackEntry ->
+            val gameModeArg = backStackEntry.arguments?.getString("gameMode") ?: GameMode.LOCAL_AI.name
+            val gameMode = GameMode.valueOf(gameModeArg)
+            val viewModel: LocalGameViewModel = hiltViewModel()
+            viewModel.setGameMode(gameMode)
             LocalGameScreen(
+                viewModel = viewModel,
                 onGameOver = {
                     navController.navigate(Screen.LocalGameOver.route)
                 },
@@ -175,11 +189,17 @@ fun NavGraph(
         }
 
         composable(Screen.LocalGameOver.route) {
+            val navBackStackEntry = navController.currentBackStackEntryAsState().value
+            val parentEntry = navController.getBackStackEntry(Screen.LocalGame.route)
+            val viewModel: LocalGameViewModel = hiltViewModel(viewModelStoreOwner = parentEntry)
             LocalGameOverScreen(
+                viewModel = viewModel,
                 gameMode = com.gomoku.client.domain.model.GameMode.LOCAL_PVP,
                 aiDifficulty = null,
                 onPlayAgain = {
-                    navController.navigate(Screen.LocalGame.route)
+                    navController.navigate(Screen.LocalGame.route) {
+                        popUpTo(Screen.ModeSelection.route)
+                    }
                 },
                 onBackToMenu = {
                     navController.navigate(Screen.ModeSelection.route) {

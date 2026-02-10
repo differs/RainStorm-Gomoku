@@ -51,12 +51,14 @@ class SecureKeyStorage @Inject constructor(
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setUserAuthenticationRequired(false) // 不在这里要求生物识别，单独控制
+            .setUserAuthenticationRequired(true)
+            .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
+            .setInvalidatedByBiometricEnrollment(true)
             .build()
 
         keyGenerator.init(keyGenSpec)
         keyGenerator.generateKey()
-        Log.d(TAG, "AES key created successfully")
+        Log.d(TAG, "AES key created with biometric authentication")
     }
 
     private fun getSecretKey(): SecretKey {

@@ -18,7 +18,8 @@ import javax.inject.Singleton
 @Singleton
 class CryptoService @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val secureKeyStorage: SecureKeyStorage
+    private val secureKeyStorage: SecureKeyStorage,
+    private val keyUnlockManager: KeyUnlockManager
 ) {
     companion object {
         private const val TAG = "CryptoService"
@@ -46,8 +47,9 @@ class CryptoService @Inject constructor(
 
             // 3. 提取公钥和私钥字节
             val privateKey = keyPair.private as Ed25519PrivateKeyParameters
-            val publicKeyBytes = privateKey.encoded
+            val publicKey = keyPair.public as Ed25519PublicKeyParameters
             val privateKeyBytes = privateKey.encoded
+            val publicKeyBytes = publicKey.encoded
             Log.d(TAG, "Step 4: Public key bytes: ${publicKeyBytes.size}, Private key bytes: ${privateKeyBytes.size}")
 
             // 4. 加密存储私钥和公钥
@@ -108,6 +110,12 @@ class CryptoService @Inject constructor(
     }
 
     fun getDecryptedPrivateKey(): Ed25519PrivateKeyParameters? {
+        // Check if user is authenticated with biometrics
+        if (!keyUnlockManager.isUnlocked.value) {
+            Log.w(TAG, "Private key access denied - biometric authentication required")
+            return null
+        }
+
         return try {
             val encryptedKeys = loadEncryptedKeys() ?: return null
             val privateKeyBytes = secureKeyStorage.decrypt(encryptedKeys.first)
@@ -118,6 +126,8 @@ class CryptoService @Inject constructor(
         }
     }
 
+    fun isAuthenticated(): Boolean = keyUnlockManager.isUnlocked.value
+
     fun hasKeyPair(): Boolean {
         return loadEncryptedKeys() != null
     }
@@ -125,9 +135,16 @@ class CryptoService @Inject constructor(
     fun deleteKeyPair() {
         Log.d(TAG, "deleteKeyPair()")
         context.getSharedPreferences("gomoku_keys", Context.MODE_PRIVATE).edit().clear().apply()
+        keyUnlockManager.lock()
     }
 
     fun exportPrivateKey(): String? {
+        // Require authentication
+        if (!keyUnlockManager.isUnlocked.value) {
+            Log.w(TAG, "Export private key denied - biometric authentication required")
+            return null
+        }
+
         return try {
             val encryptedKeys = loadEncryptedKeys() ?: return null
             // 解密后返回原始私钥（Base64 格式）
@@ -173,6 +190,12 @@ class CryptoService @Inject constructor(
     }
 
     fun signMessage(message: String): String? {
+        // Check if user is authenticated with biometrics
+        if (!keyUnlockManager.isUnlocked.value) {
+            Log.w(TAG, "Signing denied - biometric authentication required")
+            return null
+        }
+
         return try {
             val privateKey = getDecryptedPrivateKey() ?: return null
 

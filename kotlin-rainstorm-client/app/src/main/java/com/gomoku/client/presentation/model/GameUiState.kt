@@ -69,7 +69,8 @@ data class LocalGameUiState(
     val gameResult: DomainLocalGameResult? = null,
     val showConfirmationDialog: Boolean = false,
     val pendingConfirmationPoint: Point? = null,
-    val previewPoint: Point? = null
+    val previewPoint: Point? = null,
+    val gameMode: com.gomoku.client.domain.model.GameMode = com.gomoku.client.domain.model.GameMode.LOCAL_AI
 ) {
     val moveCount: Int get() = moveHistory.size
 

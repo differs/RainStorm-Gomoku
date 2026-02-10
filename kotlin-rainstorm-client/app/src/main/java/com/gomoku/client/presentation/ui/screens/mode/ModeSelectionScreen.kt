@@ -25,6 +25,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
 import com.gomoku.client.ads.BannerAdView
 import com.gomoku.client.domain.model.AIDifficulty
+import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.presentation.ui.theme.*
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
@@ -36,7 +37,7 @@ fun ModeSelectionScreen(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
     onPlayVsAI: (AIDifficulty) -> Unit,
-    onPlayLocal: () -> Unit,
+    onPlayLocal: (GameMode) -> Unit,
     onPlayOnline: () -> Unit,
     onAccountSettings: () -> Unit,
     onViewHistory: () -> Unit,
@@ -161,7 +162,7 @@ fun ModeSelectionScreen(
 
             item {
                 Card(
-                    onClick = onPlayLocal,
+                    onClick = { onPlayLocal(GameMode.LOCAL_PVP) },
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
