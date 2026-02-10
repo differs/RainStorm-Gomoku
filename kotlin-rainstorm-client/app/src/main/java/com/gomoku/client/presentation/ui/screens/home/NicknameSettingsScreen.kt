@@ -17,7 +17,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
@@ -74,8 +73,8 @@ fun NicknameSettingsScreen(
         AlertDialog(
             onDismissRequest = { },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text(stringResource(R.string.nickname_ad_title)) },
-            text = { Text(stringResource(R.string.nickname_ad_description)) },
+            title = { Text("Set Nickname") },
+            text = { Text("Watch a short video to unlock the ability to set your custom nickname.") },
             confirmButton = {
                 if (isAdLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -90,25 +89,25 @@ fun NicknameSettingsScreen(
                                     if (earned) {
                                         hasWatchedAd = true
                                     } else {
-                                        Toast.makeText(context, context.getString(R.string.ad_not_completed), Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, "Ad not completed", Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 onAdFailed = {
                                     isAdLoading = false
-                                    Toast.makeText(context, context.getString(R.string.ad_failed), Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Ad failed to load", Toast.LENGTH_SHORT).show()
                                 }
                             )
                         }
                     ) {
                         Icon(Icons.Default.PlayCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.watch_ad))
+                        Text("Watch Ad")
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { hasWatchedAd = true }) {
-                    Text(stringResource(R.string.skip))
+                    Text("Skip")
                 }
             }
         )
@@ -117,7 +116,7 @@ fun NicknameSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.nickname_settings)) },
+                title = { Text("Nickname Settings") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -143,7 +142,7 @@ fun NicknameSettingsScreen(
         ) {
             item {
                 Text(
-                    text = stringResource(R.string.nickname_description),
+                    text = "Set a custom nickname that will be displayed to your opponents in online games.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -154,7 +153,7 @@ fun NicknameSettingsScreen(
                     value = editedNickname,
                     onValueChange = { editedNickname = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text(stringResource(R.string.nickname)) },
+                    label = { Text("Nickname") },
                     leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
@@ -162,7 +161,7 @@ fun NicknameSettingsScreen(
                     ),
                     singleLine = true,
                     isError = showError != null,
-                    supportingText = showError?.let { { error -> { Text(error) } } }
+                    supportingText = showError?.let { { Text(it) } }
                 )
             }
 
@@ -170,22 +169,22 @@ fun NicknameSettingsScreen(
                 Button(
                     onClick = {
                         if (editedNickname.isBlank()) {
-                            showError = context.getString(R.string.nickname_empty_error)
+                            showError = "Nickname cannot be empty"
                             return@Button
                         }
                         settingsViewModel.setNickname(editedNickname)
-                        Toast.makeText(context, context.getString(R.string.nickname_saved), Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, "Nickname saved", Toast.LENGTH_SHORT).show()
                         onBack()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text(stringResource(R.string.save))
+                    Text("Save")
                 }
             }
 
             item {
                 Text(
-                    text = stringResource(R.string.nickname_network_notice),
+                    text = "Note: Your nickname is only shown to opponents during online matches.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

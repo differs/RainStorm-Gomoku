@@ -20,7 +20,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardCapitalization
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
@@ -71,7 +70,7 @@ fun AccountSettingsScreen(
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
-                            Icons.AutoMirrored.Filled.ArrowBack,
+                            imageVector = Icons.AutoMirrored.Filled.ArrowBack,
                             contentDescription = stringResource(R.string.back)
                         )
                     }
@@ -93,7 +92,7 @@ fun AccountSettingsScreen(
         ) {
             item {
                 Text(
-                    text = stringResource(R.string.crypto_identity),
+                    text = "Cryptographic Identity",
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -119,14 +118,14 @@ fun AccountSettingsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = stringResource(R.string.identity_key),
+                                        text = "Identity Key",
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
                                         text = if (hasKeyPair) {
-                                            stringResource(R.string.key_generated)
+                                            "Key generated"
                                         } else {
-                                            stringResource(R.string.key_not_generated)
+                                            "Key not generated"
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (hasKeyPair) {
@@ -142,7 +141,7 @@ fun AccountSettingsScreen(
                                 IconButton(onClick = { showKeyInfoDialog = true }) {
                                     Icon(
                                         imageVector = Icons.Default.Info,
-                                        contentDescription = stringResource(R.string.key_info)
+                                        contentDescription = "Key Info"
                                     )
                                 }
                             }
@@ -158,21 +157,21 @@ fun AccountSettingsScreen(
                                 ) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp))
                                     Text(
-                                        text = stringResource(R.string.generating_key),
+                                        text = "Generating key...",
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                             }
                             is KeyGenerationState.Error -> {
                                 Text(
-                                    text = stringResource(R.string.key_generation_failed, keyState.message),
+                                    text = "Key generation failed: ${keyState.message}",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
                             is KeyGenerationState.Success -> {
                                 Text(
-                                    text = stringResource(R.string.key_ready),
+                                    text = "Key ready",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -192,7 +191,7 @@ fun AccountSettingsScreen(
                             modifier = Modifier.padding(16.dp)
                         ) {
                             Text(
-                                text = stringResource(R.string.key_actions),
+                                text = "Key Actions",
                                 style = MaterialTheme.typography.titleSmall
                             )
 
@@ -211,17 +210,17 @@ fun AccountSettingsScreen(
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             val clip = ClipData.newPlainText("Gomoku Private Key", privateKey)
                                             clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, R.string.private_key_copied, Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Private key copied", Toast.LENGTH_SHORT).show()
                                         } else {
                                             Log.e(TAG, "Failed to export private key")
-                                            Toast.makeText(context, R.string.failed_to_export_key, Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.export_private))
+                                    Text("Export Private")
                                 }
 
                                 OutlinedButton(
@@ -233,17 +232,17 @@ fun AccountSettingsScreen(
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             val clip = ClipData.newPlainText("Gomoku Public Key", publicKey)
                                             clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, R.string.public_key_copied, Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Public key copied", Toast.LENGTH_SHORT).show()
                                         } else {
                                             Log.e(TAG, "Failed to export public key")
-                                            Toast.makeText(context, R.string.failed_to_export_key, Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
-                                    Icon(Icons.Default.Copy, contentDescription = null)
+                                    Icon(Icons.Default.ContentCopy, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text(stringResource(R.string.export_public))
+                                    Text("Export Public")
                                 }
                             }
 
@@ -255,7 +254,7 @@ fun AccountSettingsScreen(
                             ) {
                                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.import_private))
+                                Text("Import Private")
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -264,7 +263,7 @@ fun AccountSettingsScreen(
                                 onClick = {
                                     Log.d(TAG, "Delete key clicked")
                                     settingsViewModel.deleteKeyPair()
-                                    Toast.makeText(context, R.string.key_deleted, Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, "Key deleted", Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -273,7 +272,7 @@ fun AccountSettingsScreen(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text(stringResource(R.string.delete_key))
+                                Text("Delete Key")
                             }
                         }
                     }
@@ -287,7 +286,7 @@ fun AccountSettingsScreen(
                                 importedKey = ""
                                 importError = null
                             },
-                            title = { Text(stringResource(R.string.import_private_key)) },
+                            title = { Text("Import Private Key") },
                             text = {
                                 Column {
                                     OutlinedTextField(
@@ -297,7 +296,7 @@ fun AccountSettingsScreen(
                                             importError = null
                                         },
                                         modifier = Modifier.fillMaxWidth(),
-                                        label = { Text(stringResource(R.string.private_key)) },
+                                        label = { Text("Private Key") },
                                         keyboardOptions = KeyboardOptions(
                                             capitalization = KeyboardCapitalization.Sentences
                                         ),
@@ -310,24 +309,24 @@ fun AccountSettingsScreen(
                                 TextButton(
                                     onClick = {
                                         if (importedKey.isBlank()) {
-                                            importError = context.getString(R.string.key_cannot_be_empty)
+                                            importError = "Key cannot be empty"
                                             return@TextButton
                                         }
                                         Log.d(TAG, "Import key clicked")
                                         val success = settingsViewModel.importPrivateKey(importedKey)
                                         if (success) {
                                             Log.d(TAG, "Key imported successfully")
-                                            Toast.makeText(context, R.string.key_imported, Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "Key imported", Toast.LENGTH_SHORT).show()
                                             showImportKeyDialog = false
                                             importedKey = ""
                                             importError = null
                                         } else {
                                             Log.e(TAG, "Failed to import key")
-                                            importError = context.getString(R.string.invalid_key_format)
+                                            importError = "Invalid key format"
                                         }
                                     }
                                 ) {
-                                    Text(stringResource(R.string.import_key))
+                                    Text("Import")
                                 }
                             },
                             dismissButton = {
@@ -338,7 +337,7 @@ fun AccountSettingsScreen(
                                         importError = null
                                     }
                                 ) {
-                                    Text(stringResource(R.string.cancel))
+                                    Text("Cancel")
                                 }
                             }
                         )
@@ -363,7 +362,7 @@ fun AccountSettingsScreen(
                         }
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text(stringResource(R.string.generate_key))
+                        Text("Generate Key")
                     }
                 }
             }
@@ -376,7 +375,7 @@ fun AccountSettingsScreen(
 
             item {
                 Text(
-                    text = stringResource(R.string.online),
+                    text = "Online",
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -407,7 +406,7 @@ fun AccountSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = stringResource(R.string.play_online),
+                            text = "Play Online",
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -432,7 +431,7 @@ fun AccountSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = stringResource(R.string.profile),
+                            text = "Profile",
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -457,7 +456,7 @@ fun AccountSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = stringResource(R.string.privacy),
+                            text = "Privacy",
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -472,7 +471,7 @@ fun AccountSettingsScreen(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            text = stringResource(R.string.about),
+                            text = "About",
                             style = MaterialTheme.typography.titleSmall
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -490,16 +489,16 @@ fun AccountSettingsScreen(
     if (showKeyInfoDialog) {
         AlertDialog(
             onDismissRequest = { showKeyInfoDialog = false },
-            title = { Text(stringResource(R.string.key_info)) },
+            title = { Text("Key Info") },
             text = {
                 Column {
                     Text(
-                        text = stringResource(R.string.key_info_description),
+                        text = "Your cryptographic identity key is stored securely on your device.",
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = stringResource(R.string.key_info_warning),
+                        text = "Never share your private key with anyone!",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )
@@ -507,7 +506,7 @@ fun AccountSettingsScreen(
             },
             confirmButton = {
                 TextButton(onClick = { showKeyInfoDialog = false }) {
-                    Text(stringResource(R.string.understand))
+                    Text("OK")
                 }
             }
         )

@@ -514,7 +514,7 @@ private fun VariantSelector(
                 FilterChip(
                     selected = selectedVariant == variant,
                     onClick = { onVariantSelected(variant) },
-                    label = { Text(variant.displayName) },
+                    label = { Text(variant.name) },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -551,8 +551,7 @@ private fun PendingGamesDialog(
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StoneMarker(
-                                    color = if (game.yourColor == "black") Stone.BLACK else Stone.WHITE,
-                                    size = 24
+                                    color = if (game.yourColor == "black") Stone.BLACK else Stone.WHITE
                                 )
 
                                 Spacer(modifier = Modifier.width(12.dp))
