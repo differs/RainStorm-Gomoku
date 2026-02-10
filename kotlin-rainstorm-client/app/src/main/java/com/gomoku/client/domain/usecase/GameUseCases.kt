@@ -68,7 +68,7 @@ class MakeMoveUseCase @Inject constructor(
         stateRepository.optimisticMove(point)
 
         // Send to server
-        networkRepository.sendMove(game.id, point.x, point.y)
+        networkRepository.sendMove(point.x, point.y)
         return true
     }
 }
@@ -78,8 +78,7 @@ class ResignUseCase @Inject constructor(
     private val stateRepository: GameStateRepository
 ) {
     suspend operator fun invoke() {
-        val game = stateRepository.currentGame.value ?: return
-        networkRepository.resign(game.id)
+        networkRepository.resign()
     }
 }
 
@@ -167,7 +166,7 @@ class ReconnectUseCase @Inject constructor(
 ) {
     operator fun invoke() {
         stateRepository.currentGame.value?.id?.let { gameId ->
-            networkRepository.requestReconnect(gameId)
+            networkRepository.reconnect(gameId)
         }
     }
 }
