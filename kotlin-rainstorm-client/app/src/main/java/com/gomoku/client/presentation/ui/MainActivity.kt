@@ -34,7 +34,8 @@ private const val AD_LOAD_TIMEOUT_MS = 10000L
 
 @AndroidEntryPoint
 class MainActivity : BiometricActivity() {
-    private var _showMainContent = false
+    private var isPaused = false
+    private var isMainContentReady = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         Timber.tag(TAG).i("⏺ onCreate")
@@ -49,14 +50,8 @@ class MainActivity : BiometricActivity() {
 
             GomokuClientTheme(theme = appTheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    if (_showMainContent) {
-                        val navController = rememberNavController()
-                        Timber.tag(TAG).d("🎮 Setting up navigation...")
-                        NavGraph(navController = navController)
-                    } else {
-                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                            CircularProgressIndicator(strokeWidth = 3.dp)
-                        }
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(strokeWidth = 3.dp)
                     }
                 }
             }
@@ -105,6 +100,7 @@ class MainActivity : BiometricActivity() {
             context = this,
             onAdLoaded = { success ->
                 Timber.tag(TAG).d("✅ App open ad loaded: $success")
+                isMainContentReady = true
                 timeoutHandler.removeCallbacks(timeoutRunnable)
                 if (success) {
                     Timber.tag(TAG).d("📺 Showing app open ad...")
@@ -128,17 +124,31 @@ class MainActivity : BiometricActivity() {
 
     private fun showMainContent() {
         Timber.tag(TAG).d("⏺ showMainContent")
-        _showMainContent = true
+        isMainContentReady = true
+        setContent {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val appTheme by settingsViewModel.appTheme.collectAsState(initial = AppTheme.CLASSIC)
+
+            GomokuClientTheme(theme = appTheme) {
+                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                    val navController = rememberNavController()
+                    Timber.tag(TAG).d("🎮 Setting up navigation...")
+                    NavGraph(navController = navController)
+                }
+            }
+        }
     }
 
     override fun onResume() {
         Timber.tag(TAG).d("⏺ onResume")
         super.onResume()
+        isPaused = false
     }
 
     override fun onPause() {
         Timber.tag(TAG).d("⏺ onPause")
         super.onPause()
+        isPaused = true
     }
 
     private fun enableImmersiveMode() {
