@@ -23,7 +23,9 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.rememberNavController
 import com.gomoku.client.ads.AdManager
 import com.gomoku.client.presentation.navigation.NavGraph
+import com.gomoku.client.presentation.ui.theme.AppTheme
 import com.gomoku.client.presentation.ui.theme.GomokuClientTheme
+import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
 import timber.log.Timber
 
@@ -43,7 +45,10 @@ class MainActivity : BiometricActivity() {
         enableImmersiveMode()
 
         setContent {
-            GomokuClientTheme {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val appTheme by settingsViewModel.appTheme.collectAsState(initial = AppTheme.CLASSIC)
+
+            GomokuClientTheme(theme = appTheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         CircularProgressIndicator(strokeWidth = 3.dp)
@@ -121,7 +126,10 @@ class MainActivity : BiometricActivity() {
         Timber.tag(TAG).d("⏺ showMainContent")
         isMainContentReady = true
         setContent {
-            GomokuClientTheme {
+            val settingsViewModel: SettingsViewModel = hiltViewModel()
+            val appTheme by settingsViewModel.appTheme.collectAsState(initial = AppTheme.CLASSIC)
+
+            GomokuClientTheme(theme = appTheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val navController = rememberNavController()
                     Timber.tag(TAG).d("🎮 Setting up navigation...")
