@@ -1,9 +1,11 @@
 package com.gomoku.client.data.repository
 
+import android.content.Context
 import android.util.Log
 import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.viewmodel.events.GameEvent
 import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
+import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.sync.Mutex
@@ -21,6 +23,7 @@ private const val TAG = "GameStateRepository"
  */
 @Singleton
 class GameStateRepository @Inject constructor(
+    @ApplicationContext private val context: Context,
     private val historyRepository: GameHistoryRepository
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -74,6 +77,38 @@ class GameStateRepository @Inject constructor(
         Log.d(TAG, "GameStateRepository closed")
     }
 
+    /**
+     * 应用暂停时保存状态
+     */
+    fun onAppPaused() {
+        Log.d(TAG, "⏸️ [LIFECYCLE] 应用暂停")
+        if (_gameStatus.value == GameStatus.IN_PROGRESS) {
+            saveTimerStateForReconnect()
+        }
+    }
+
+    /**
+     * 应用恢复时检查状态
+     */
+    fun onAppResumed() {
+        Log.d(TAG, "▶️ [LIFECYCLE] 应用恢复")
+        if (_gameStatus.value == GameStatus.IN_PROGRESS) {
+            restoreTimerStateForReconnect()
+        }
+    }
+
+    /**
+     * 应用被杀死前保存状态
+     */
+    fun onAppSavingState() {
+        Log.d(TAG, "💾 [LIFECYCLE] 保存应用状态")
+        if (_gameStatus.value == GameStatus.IN_PROGRESS) {
+            saveTimerStateForReconnect()
+            saveGameStateForRestore()
+        }
+        stopTurnTimer()
+    }
+
     // ========== 状态更新方法 ==========
 
     fun clearGame() {
@@ -123,6 +158,25 @@ class GameStateRepository @Inject constructor(
     }
 
     // ========== 游戏操作处理 ==========
+
+    /**
+     * 本地落子乐观更新（用于在线游戏）
+     * 在发送网络消息前立即更新本地状态
+     */
+    fun optimisticMove(point: Point) {
+        _currentGame.value?.let { current ->
+            val newMoveNumber = current.moveNumber + 1
+            val newBoard = current.board.placeStone(point, current.myColor)
+            _currentGame.value = current.copy(
+                board = newBoard,
+                nextPlayer = current.opponentColor,
+                moveNumber = newMoveNumber,
+                lastMove = point,
+                moveNumbers = current.moveNumbers + (point to newMoveNumber),
+                lastMovesHistory = (current.lastMovesHistory + point).takeLast(2)
+            )
+        }
+    }
 
     fun processGameStart(
         roomId: String,
@@ -313,6 +367,112 @@ class GameStateRepository @Inject constructor(
     }
 
     // ========== 计时器管理 ==========
+
+    private fun startTurnTimer(durationMs: Long, limitSeconds: Int, isMyTurn: Boolean) {
+        stopTurnTimer()
+        _isMyTurnTimer.value = isMyTurn
+        _turnTimeRemaining.value = durationMs
+        _turnTimeLimit.value = limitSeconds
+
+        val job = scope.launch {
+            var remaining = durationMs
+            while (remaining > 0 && isActive) {
+                delay(1000)
+                remaining -= 1000
+                _turnTimeRemaining.value = remaining
+            }
+        }
+        timerJob.set(job)
+    }
+
+    private fun stopTurnTimer() {
+        timerJob.get()?.cancel()
+        timerJob.set(null)
+        _turnTimeRemaining.value = null
+        _isMyTurnTimer.value = false
+    }
+
+    /**
+     * 获取当前计时器状态（用于重连）
+     */
+    fun getTimerState(): Pair<Long?, Int> {
+        return Pair(_turnTimeRemaining.value, _turnTimeLimit.value)
+    }
+    }
+
+    /**
+     * 恢复计时器状态
+     */
+    fun restoreTimerStateForReconnect() {
+        Log.d(TAG, "♻️ [TIMER] 恢复计时器状态")
+        val prefs = context.getSharedPreferences("game_restore", Context.MODE_PRIVATE)
+        val remaining = prefs.getLong("timer_remaining", -1L)
+        if (remaining > 0) {
+            _turnTimeRemaining.value = remaining
+            _turnTimeLimit.value = prefs.getInt("timer_limit", 60)
+        }
+    }
+
+    /**
+     * 保存游戏状态用于恢复 (生命周期: 返回主页)
+     */
+    fun saveGameStateForRestore(): Boolean {
+        val game = _currentGame.value
+        if (game == null || game.outcome != null) {
+            Log.d(TAG, "💾 [RESTORE] 无有效游戏状态可保存")
+            return false
+        }
+
+        Log.d(TAG, "💾 [RESTORE] 保存游戏状态: roomId=${game.id}, moveNumber=${game.moveNumber}")
+        return try {
+            val prefs = context.getSharedPreferences("game_restore", Context.MODE_PRIVATE)
+            prefs.edit().apply {
+                putString("room_id", game.id)
+                putInt("move_number", game.moveNumber)
+                putString("my_color", game.myColor.name)
+                putInt("board_size", game.board.size)
+                putStringSet("move_numbers", game.moveNumbers.entries.map { "${it.key.x},${it.key.y}:${it.value}" }.toSet())
+                putLong("timestamp", System.currentTimeMillis())
+                apply()
+            }
+            true
+        } catch (e: Exception) {
+            Log.w(TAG, "💾 [RESTORE] 保存游戏状态失败: ${e.message}")
+            false
+        }
+    }
+
+    /**
+     * 检查是否有可恢复的游戏状态
+     */
+    fun hasRestoreState(): Boolean {
+        val prefs = context.getSharedPreferences("game_restore", Context.MODE_PRIVATE)
+        val roomId = prefs.getString("room_id", null)
+        val timestamp = prefs.getLong("timestamp", 0)
+        if (roomId == null || timestamp == 0L) return false
+
+        // 检查是否在有效时间内 (24小时)
+        val validDuration = 24 * 60 * 60 * 1000L
+        val now = System.currentTimeMillis()
+        return (now - timestamp) < validDuration
+    }
+
+    /**
+     * 清除恢复状态
+     */
+    fun clearRestoreState() {
+        val prefs = context.getSharedPreferences("game_restore", Context.MODE_PRIVATE)
+        prefs.edit().clear().apply()
+        Log.d(TAG, "🗑️ [RESTORE] 清除恢复状态")
+    }
+
+    /**
+     * 获取恢复的游戏房间ID
+     */
+    fun getRestoreRoomId(): String? {
+        val prefs = context.getSharedPreferences("game_restore", Context.MODE_PRIVATE)
+        return prefs.getString("room_id", null)
+    }
 
     private fun startTurnTimer(durationMs: Long, limitSeconds: Int, isMyTurn: Boolean) {
         stopTurnTimer()
