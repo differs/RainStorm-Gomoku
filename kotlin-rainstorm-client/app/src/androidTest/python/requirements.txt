@@ -1,0 +1,6 @@
+# YOLOv8 图像分析依赖
+opencv-python>=4.8.0
+numpy>=1.24.0
+ultralytics>=8.0.0  # YOLOv8
+Pillow>=10.0.0
+matplotlib>=3.7.0   # 可视化

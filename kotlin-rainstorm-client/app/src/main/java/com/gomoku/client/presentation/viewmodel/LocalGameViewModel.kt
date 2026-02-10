@@ -1,0 +1,201 @@
+package com.gomoku.client.presentation.viewmodel
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.gomoku.client.ai.GomokuAI
+import com.gomoku.client.domain.model.AIDifficulty
+import com.gomoku.client.domain.model.Board
+import com.gomoku.client.domain.model.LocalGameResult
+import com.gomoku.client.domain.model.LocalGameState
+import com.gomoku.client.domain.model.MoveRecord
+import com.gomoku.client.domain.model.Point
+import com.gomoku.client.domain.model.Stone
+import com.gomoku.client.presentation.model.LocalGameUiState
+import com.gomoku.client.presentation.model.LocalMoveRecord
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+/**
+ * 本地游戏 ViewModel
+ */
+@HiltViewModel
+class LocalGameViewModel @Inject constructor(
+    private val ai: GomokuAI
+) : ViewModel() {
+
+    private val _gameState = MutableStateFlow(LocalGameState())
+    val gameState: StateFlow<LocalGameState> = _gameState.asStateFlow()
+
+    private val _uiState = MutableStateFlow(LocalGameUiState.initial())
+    val uiState: StateFlow<LocalGameUiState> = _uiState.asStateFlow()
+
+    private val _uiEvents = MutableSharedFlow<LocalGameUiEvent>()
+    val uiEvents: SharedFlow<LocalGameUiEvent> = _uiEvents.asSharedFlow()
+
+    fun setPlayerColor(color: Stone) {
+        _uiState.value = _uiState.value.copy(selectedColor = color)
+    }
+
+    fun setAiDifficulty(difficulty: AIDifficulty) {
+        _uiState.value = _uiState.value.copy(aiDifficulty = difficulty)
+    }
+
+    fun startNewGame() {
+        _gameState.value = LocalGameState()
+        _uiState.value = LocalGameUiState.initial()
+
+        if (_uiState.value.selectedColor == Stone.WHITE) {
+            _uiState.value = _uiState.value.copy(isAiTurn = true)
+            viewModelScope.launch {
+                delay(500)
+                makeAiMove()
+            }
+        }
+    }
+
+    fun placeStone(point: Point) {
+        val currentState = _gameState.value
+
+        if (!currentState.board.isValidMove(point)) {
+            viewModelScope.launch {
+                _uiEvents.emit(LocalGameUiEvent.InvalidMove)
+            }
+            return
+        }
+
+        val newState = currentState.placeStone(point)
+        _gameState.value = newState
+
+        val moveRecord = LocalMoveRecord(
+            point = point,
+            player = currentState.currentPlayer,
+            moveNumber = currentState.moveHistory.size + 1
+        )
+        _uiState.value = _uiState.value.copy(
+            moveHistory = _uiState.value.moveHistory + moveRecord,
+            currentPlayer = newState.currentPlayer,
+            isAiTurn = newState.currentPlayer == _uiState.value.selectedColor.opposite(),
+            showConfirmationDialog = false,
+            pendingConfirmationPoint = null
+        )
+
+        newState.gameResult?.let { result ->
+            _uiState.value = _uiState.value.copy(
+                isGameOver = true,
+                gameResult = result
+            )
+            viewModelScope.launch {
+                val winner = when (result) {
+                    LocalGameResult.BLACK_WIN -> Stone.BLACK
+                    LocalGameResult.WHITE_WIN -> Stone.WHITE
+                    LocalGameResult.DRAW -> Stone.EMPTY
+                }
+                _uiEvents.emit(LocalGameUiEvent.GameOver(winner))
+            }
+        }
+
+        if (_uiState.value.isAiTurn && !newState.isGameOver) {
+            viewModelScope.launch {
+                delay(500)
+                makeAiMove()
+            }
+        }
+    }
+
+    fun undo() {
+        val history = _uiState.value.moveHistory
+        if (history.isEmpty()) return
+
+        val newHistory = history.dropLast(1)
+        var revertedBoard = Board(size = 15)
+        newHistory.forEach { record ->
+            revertedBoard = revertedBoard.placeStone(record.point, record.player)
+        }
+
+        val lastMovePlayer = if (history.isNotEmpty()) history.last().player else Stone.BLACK
+
+        _gameState.value = _gameState.value.copy(
+            board = revertedBoard,
+            currentPlayer = lastMovePlayer.opposite(),
+            moveHistory = newHistory.map { it.toDomain() },
+            isGameOver = false,
+            gameResult = null
+        )
+
+        _uiState.value = _uiState.value.copy(
+            moveHistory = newHistory,
+            currentPlayer = lastMovePlayer.opposite(),
+            isAiTurn = lastMovePlayer.opposite() == _uiState.value.selectedColor.opposite(),
+            isGameOver = false,
+            gameResult = null
+        )
+    }
+
+    fun showConfirmation(point: Point) {
+        _uiState.value = _uiState.value.copy(
+            showConfirmationDialog = true,
+            pendingConfirmationPoint = point,
+            previewPoint = point
+        )
+    }
+
+    fun hideConfirmation() {
+        _uiState.value = _uiState.value.copy(
+            showConfirmationDialog = false,
+            pendingConfirmationPoint = null,
+            previewPoint = null
+        )
+    }
+
+    fun setPreviewPoint(point: Point?) {
+        _uiState.value = _uiState.value.copy(previewPoint = point)
+    }
+
+    fun getMoveHistory(): List<LocalMoveRecord> = _uiState.value.moveHistory
+
+    /**
+     * Clear the current game and reset to initial state
+     */
+    fun clearGame() {
+        _gameState.value = LocalGameState()
+        _uiState.value = LocalGameUiState.initial()
+    }
+
+    private fun makeAiMove() {
+        val board = _gameState.value.board
+        val aiColor = _uiState.value.selectedColor.opposite()
+        val aiMove = ai.findBestMove(board, aiColor)
+        if (aiMove != null) {
+            placeStone(aiMove)
+        }
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+    }
+}
+
+sealed class LocalGameUiEvent {
+    object InvalidMove : LocalGameUiEvent()
+    data class GameOver(val winner: Stone) : LocalGameUiEvent()
+}
+
+private fun LocalMoveRecord.toDomain(): MoveRecord {
+    return MoveRecord(point = point, player = player, moveNumber = moveNumber)
+}
+
+private fun Stone.opposite(): Stone {
+    return when (this) {
+        Stone.BLACK -> Stone.WHITE
+        Stone.WHITE -> Stone.BLACK
+        else -> Stone.EMPTY
+    }
+}
