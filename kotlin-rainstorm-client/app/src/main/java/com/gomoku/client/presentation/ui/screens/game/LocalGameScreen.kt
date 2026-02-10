@@ -27,24 +27,23 @@ import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.theme.AppTheme
 import com.gomoku.client.presentation.ui.theme.GoldColor
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.LocalGameViewModel
+import com.gomoku.client.presentation.viewmodel.events.LocalGameEvent
 
 enum class RewardedAdAction {
-    UNDO,
-    ONLINE_GAME_BONUS
+    UNDO
 }
 
 @Composable
 fun LocalGameScreen(
-    viewModel: GameViewModel,
+    viewModel: LocalGameViewModel = hiltViewModel(),
     onGameOver: () -> Unit,
     onBackToMenu: () -> Unit
 ) {
-    val gameMode = viewModel.currentGameMode.collectAsState().value
-    val localGameState = viewModel.localGameState.collectAsState().value
-    val isAITurn = viewModel.isAITurn.collectAsState().value
-    val aiDifficulty = viewModel.aiDifficulty.collectAsState().value
-    android.util.Log.d("LocalGameScreen", "aiDifficulty=$aiDifficulty")
+    val gameState = viewModel.gameState.collectAsState().value
+    val uiState = viewModel.uiState.collectAsState().value
+    val isAiTurn = uiState.isAiTurn
+    val aiDifficulty = uiState.aiDifficulty
     val uiEvents = viewModel.uiEvents
     val currentTheme by viewModel.appTheme.collectAsState()
     val context = LocalContext.current
@@ -56,8 +55,8 @@ fun LocalGameScreen(
     var showRewardedAdDialog by remember { mutableStateOf(false) }
     var rewardedAdAction by remember { mutableStateOf<RewardedAdAction?>(null) }
 
-    LaunchedEffect(localGameState.isGameOver) {
-        if (localGameState.isGameOver) {
+    LaunchedEffect(gameState.isGameOver) {
+        if (gameState.isGameOver) {
             android.util.Log.d("LocalGameScreen", "Game over! Waiting 3 seconds before showing result...")
             delay(3000)
             android.util.Log.d("LocalGameScreen", "3 seconds elapsed, triggering onGameOver()")
@@ -68,35 +67,33 @@ fun LocalGameScreen(
     LaunchedEffect(Unit) {
         uiEvents.collect { event ->
             when (event) {
-                is GameViewModel.UiEvent.GameResigned -> { showResignDialog = false }
-                else -> {}
+                is LocalGameUiEvent.GameResigned -> { showResignDialog = false }
+                is LocalGameUiEvent.InvalidMove -> { /* Handle invalid move */ }
+                is LocalGameUiEvent.GameOver -> { showResignDialog = false }
             }
         }
     }
 
-    val gameTitle = when (gameMode) {
-        GameMode.LOCAL_PVP -> stringResource(R.string.local_mode_pvp)
-        GameMode.LOCAL_AI -> stringResource(R.string.vs_ai_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() })
-        GameMode.ONLINE -> stringResource(R.string.online)
-        GameMode.SPECTATOR -> stringResource(R.string.spectator_mode)
+    val gameTitle = when (uiState.selectedColor.opposite()) {
+        Stone.BLACK -> stringResource(R.string.local_mode_pvp)
+        Stone.WHITE -> stringResource(R.string.vs_ai_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() })
+        else -> stringResource(R.string.local_mode_pvp)
     }
 
-    val opponentName = when (gameMode) {
-        GameMode.LOCAL_PVP -> stringResource(R.string.player_2)
-        GameMode.LOCAL_AI -> stringResource(R.string.ai)
-        GameMode.ONLINE -> "..."
-        GameMode.SPECTATOR -> ""
+    val opponentName = when {
+        uiState.selectedColor == Stone.BLACK && !uiState.isAiTurn -> stringResource(R.string.player_2)
+        uiState.selectedColor == Stone.WHITE && uiState.isAiTurn -> stringResource(R.string.ai)
+        uiState.selectedColor == Stone.BLACK -> stringResource(R.string.ai)
+        else -> stringResource(R.string.player_2)
     }
 
-    val opponentElo = when (gameMode) {
-        GameMode.LOCAL_PVP -> null
-        GameMode.LOCAL_AI -> when (aiDifficulty) {
+    val opponentElo = when {
+        uiState.isAiTurn -> when (aiDifficulty) {
             AIDifficulty.EASY -> 800
             AIDifficulty.MEDIUM -> 1200
             AIDifficulty.HARD -> 1800
         }
-        GameMode.ONLINE -> null
-        GameMode.SPECTATOR -> null
+        else -> null
     }
 
     Scaffold(
@@ -109,7 +106,7 @@ fun LocalGameScreen(
                     }
                 },
                 actions = {
-                    if (!localGameState.isGameOver) {
+                    if (!gameState.isGameOver) {
                         IconButton(onClick = { showPauseDialog = true }) {
                             Icon(Icons.Default.Pause, contentDescription = stringResource(R.string.pause))
                         }
@@ -150,42 +147,37 @@ fun LocalGameScreen(
 
             Spacer(modifier = Modifier.height(8.dp))
 
-            LocalGameInfoCard(gameMode = gameMode, aiDifficulty = aiDifficulty)
+            LocalGameInfoCard(aiDifficulty = aiDifficulty)
 
             Spacer(modifier = Modifier.height(16.dp))
 
             LocalTurnIndicator(
-                currentPlayer = localGameState.currentPlayer,
-                isAITurn = isAITurn,
-                gameMode = gameMode,
-                selectedColor = localGameState.selectedColor
+                currentPlayer = gameState.currentPlayer,
+                isAiTurn = isAiTurn,
+                selectedColor = uiState.selectedColor
             )
 
             Spacer(modifier = Modifier.height(8.dp))
 
             Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f).padding(4.dp)) {
                 GameBoard(
-                    board = localGameState.board,
-                    lastMoves = localGameState.lastMovesHistory.takeLast(2),
-                    moveNumbers = localGameState.moveNumbers,
-                    myColor = localGameState.selectedColor ?: Stone.BLACK,
-                    isMyTurn = when (gameMode) {
-                        GameMode.LOCAL_PVP -> true
-                        GameMode.LOCAL_AI -> localGameState.selectedColor?.let {
-                            localGameState.currentPlayer == it
-                        } ?: false
-                        else -> false
-                    },
+                    board = gameState.board,
+                    lastMoves = gameState.lastMovesHistory.takeLast(2),
+                    moveNumbers = gameState.moveNumbers,
+                    myColor = uiState.selectedColor ?: Stone.BLACK,
+                    isMyTurn = uiState.selectedColor?.let {
+                        gameState.currentPlayer == it
+                    } ?: false,
                     onCellClick = { point ->
-                        viewModel.makeLocalMove(point)
+                        viewModel.placeStone(point)
                     },
                     requireConfirmation = true,
-                    winningLine = localGameState.winningLine,
+                    winningLine = gameState.winningLine,
                     theme = currentTheme,
                     modifier = Modifier.fillMaxSize()
                 )
 
-                if (localGameState.selectedColor == null) {
+                if (uiState.selectedColor == null) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -212,7 +204,7 @@ fun LocalGameScreen(
 
             Spacer(modifier = Modifier.height(16.dp))
 
-            LocalMoveCounter(moveCount = localGameState.moveHistory.size)
+            LocalMoveCounter(moveCount = uiState.moveCount)
 
             // Undo button for both LOCAL_PVP and LOCAL_AI (requires watching ad)
             if (gameMode == GameMode.LOCAL_PVP || gameMode == GameMode.LOCAL_AI) {
@@ -223,12 +215,12 @@ fun LocalGameScreen(
                     // Undo button (requires watching ad)
                     TextButton(
                         onClick = {
-                            if (localGameState.moveHistory.isNotEmpty()) {
+                            if (uiState.moveHistory.isNotEmpty()) {
                                 rewardedAdAction = RewardedAdAction.UNDO
                                 showRewardedAdDialog = true
                             }
                         },
-                        enabled = localGameState.moveHistory.isNotEmpty()
+                        enabled = uiState.moveHistory.isNotEmpty()
                     ) {
                         Icon(
                             Icons.Default.Undo,
@@ -241,22 +233,6 @@ fun LocalGameScreen(
                             color = MaterialTheme.colorScheme.onSurface
                         )
                     }
-
-                    // Pass button (LOCAL_PVP only)
-                    if (gameMode == GameMode.LOCAL_PVP) {
-                        TextButton(onClick = { viewModel.passTurnLocal() }) {
-                            Icon(
-                                Icons.Default.SkipNext,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurface
-                            )
-                            Spacer(modifier = Modifier.width(4.dp))
-                            Text(
-                                stringResource(R.string.pass_turn),
-                                color = MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
                 }
             }
         }
@@ -268,19 +244,12 @@ fun LocalGameScreen(
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.end_game)) },
             text = {
-                Text(
-                    when (gameMode) {
-                        GameMode.LOCAL_PVP -> stringResource(R.string.end_game_confirm)
-                        GameMode.LOCAL_AI -> stringResource(R.string.confirm_forfeit)
-                        GameMode.ONLINE -> stringResource(R.string.confirm_resign)
-                        GameMode.SPECTATOR -> "Exit spectator mode?"
-                    }
-                )
+                Text(stringResource(R.string.confirm_forfeit))
             },
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.clearLocalGame()
+                        viewModel.clearGame()
                         showResignDialog = false
                         onBackToMenu()
                     }
@@ -305,7 +274,7 @@ fun LocalGameScreen(
             confirmButton = {
                 TextButton(
                     onClick = {
-                        viewModel.clearLocalGame()
+                        viewModel.clearGame()
                         showPauseDialog = false
                         onBackToMenu()
                     }
@@ -336,7 +305,7 @@ fun LocalGameScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clickable {
-                            viewModel.selectLocalPlayerColor(Stone.BLACK)
+                            viewModel.setPlayerColor(Stone.BLACK)
                             showColorSelectionDialog = false
                         }
                     ) {
@@ -363,11 +332,9 @@ fun LocalGameScreen(
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.clickable {
-                            viewModel.selectLocalPlayerColor(Stone.WHITE)
+                            viewModel.setPlayerColor(Stone.WHITE)
                             showColorSelectionDialog = false
-                            if (gameMode == GameMode.LOCAL_AI) {
-                                viewModel.setAIFirstMove()
-                            }
+                            viewModel.startNewGame()
                         }
                     ) {
                         Box(
@@ -432,8 +399,8 @@ fun LocalGameScreen(
                             onAdDismissed = { earned ->
                                 if (earned) {
                                     when (rewardedAdAction) {
-                                        RewardedAdAction.UNDO -> viewModel.undoLocalMove()
-                                        RewardedAdAction.ONLINE_GAME_BONUS -> viewModel.enableBonusMode()
+                                        RewardedAdAction.UNDO -> viewModel.undo()
+                                        RewardedAdAction.ONLINE_GAME_BONUS -> { /* Handle online game bonus */ }
                                         null -> {}
                                     }
                                 }
@@ -496,7 +463,6 @@ private fun LocalOpponentCard(
 
 @Composable
 private fun LocalGameInfoCard(
-    gameMode: GameMode,
     aiDifficulty: AIDifficulty
 ) {
     Card(
@@ -515,13 +481,11 @@ private fun LocalGameInfoCard(
                 text = stringResource(R.string.local_game_info),
                 style = MaterialTheme.typography.bodySmall
             )
-            if (gameMode == GameMode.LOCAL_AI) {
-                Text(
-                    text = stringResource(R.string.difficulty_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() }),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.primary
-                )
-            }
+            Text(
+                text = stringResource(R.string.difficulty_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() }),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -529,13 +493,12 @@ private fun LocalGameInfoCard(
 @Composable
 private fun LocalTurnIndicator(
     currentPlayer: Stone,
-    isAITurn: Boolean,
-    gameMode: GameMode,
+    isAiTurn: Boolean,
     selectedColor: Stone?
 ) {
     val playerText = when {
         selectedColor == null -> stringResource(R.string.click_to_select_color)
-        isAITurn && gameMode == GameMode.LOCAL_AI -> stringResource(R.string.ai_thinking)
+        isAiTurn -> stringResource(R.string.ai_thinking)
         currentPlayer == selectedColor -> stringResource(R.string.your_turn_local)
         currentPlayer == Stone.BLACK -> stringResource(R.string.black_turn)
         currentPlayer == Stone.WHITE -> stringResource(R.string.white_turn)

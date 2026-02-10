@@ -3,16 +3,15 @@ package com.gomoku.client.presentation.ui.screens.history
 import android.util.Log
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
 import com.gomoku.client.domain.model.GameHistoryItem
 import com.gomoku.client.domain.model.Point
@@ -21,21 +20,43 @@ import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.theme.Error
 import com.gomoku.client.presentation.ui.theme.Success
 import com.gomoku.client.presentation.ui.theme.Warning
+import com.gomoku.client.presentation.viewmodel.HistoryViewModel
 
 @Composable
 fun HistoryDetailScreen(
-    historyItem: GameHistoryItem,
+    historyId: String,
     onBack: () -> Unit
 ) {
-    Log.d("HistoryDetail", "HistoryDetailScreen opened:")
-    Log.d("HistoryDetail", "  id=${historyItem.id}")
-    Log.d("HistoryDetail", "  gameMode=${historyItem.gameMode}")
-    Log.d("HistoryDetail", "  boardSize=${historyItem.boardSize}")
-    Log.d("HistoryDetail", "  boardState.size=${historyItem.boardState.size}")
-    Log.d("HistoryDetail", "  boardState=${historyItem.boardState.take(20).toList()}...")
+    val viewModel: HistoryViewModel = hiltViewModel()
+    val historyItem by viewModel.selectedHistoryItem.collectAsState()
 
-    val board = remember(historyItem) {
-        val b = historyItem.getBoard()
+    LaunchedEffect(historyId) {
+        Log.d("HistoryDetail", "Loading history item: id=$historyId")
+        viewModel.loadHistoryItem(historyId)
+    }
+
+    Log.d("HistoryDetail", "HistoryDetailScreen opened:")
+    Log.d("HistoryDetail", "  historyId=$historyId")
+    Log.d("HistoryDetail", "  historyItem=${historyItem?.id}")
+
+    if (historyItem == null) {
+        Box(
+            modifier = Modifier.fillMaxSize(),
+            contentAlignment = Alignment.Center
+        ) {
+            CircularProgressIndicator()
+        }
+        return@HistoryDetailScreen
+    }
+
+    val item = historyItem!!
+
+    Log.d("HistoryDetail", "  gameMode=${item.gameMode}")
+    Log.d("HistoryDetail", "  boardSize=${item.boardSize}")
+    Log.d("HistoryDetail", "  boardState.size=${item.boardState.size}")
+
+    val board = remember(item) {
+        val b = item.getBoard()
         Log.d("HistoryDetail", "  Restored board: size=${b.size}")
         Log.d("HistoryDetail", "  Non-empty cells count=${b.cells.flatten().count { it != Stone.EMPTY }}")
         b
@@ -78,25 +99,25 @@ fun HistoryDetailScreen(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            text = historyItem.formattedTime,
+                            text = item.formattedTime,
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
-                            text = historyItem.gameMode,
+                            text = item.gameMode,
                             style = MaterialTheme.typography.titleMedium
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
 
                         val outcomeColor = when {
-                            historyItem.isWin -> Success
-                            historyItem.isLose -> Error
+                            item.isWin -> Success
+                            item.isLose -> Error
                             else -> Warning
                         }
                         val outcomeText = when {
-                            historyItem.isWin -> stringResource(R.string.win)
-                            historyItem.isLose -> stringResource(R.string.lose)
+                            item.isWin -> stringResource(R.string.win)
+                            item.isLose -> stringResource(R.string.lose)
                             else -> stringResource(R.string.draw)
                         }
 
@@ -121,33 +142,33 @@ fun HistoryDetailScreen(
                         }
 
                         Text(
-                            text = "${stringResource(R.string.variant)}: ${historyItem.variant}",
+                            text = "${stringResource(R.string.variant)}: ${item.variant}",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            text = "${stringResource(R.string.color)}: ${historyItem.myColor}",
+                            text = "${stringResource(R.string.color)}: ${item.myColor}",
                             style = MaterialTheme.typography.bodyMedium
                         )
                         Text(
-                            text = "${stringResource(R.string.moves)}: ${historyItem.moveCount}",
+                            text = "${stringResource(R.string.moves)}: ${item.moveCount}",
                             style = MaterialTheme.typography.bodyMedium
                         )
 
                         Spacer(modifier = Modifier.height(8.dp))
 
                         Text(
-                            text = "${stringResource(R.string.opponent)}: ${historyItem.opponentName}",
+                            text = "${stringResource(R.string.opponent)}: ${item.opponentName}",
                             style = MaterialTheme.typography.bodyMedium
                         )
 
-                        if (historyItem.opponentElo != null) {
+                        if (item.opponentElo != null) {
                             Text(
-                                text = "ELO: ${historyItem.myElo} vs ${historyItem.opponentElo}",
+                                text = "ELO: ${item.myElo} vs ${item.opponentElo}",
                                 style = MaterialTheme.typography.bodyMedium
                             )
                         }
 
-                        historyItem.eloChange?.let { change ->
+                        item.eloChange?.let { change ->
                             Spacer(modifier = Modifier.height(4.dp))
                             Text(
                                 text = "${stringResource(R.string.elo_change)}: ${if (change >= 0) "+" else ""}$change",
@@ -172,7 +193,7 @@ fun HistoryDetailScreen(
                         myColor = Stone.BLACK,
                         isMyTurn = false,
                         onCellClick = {},
-                        winningLine = historyItem.winningLine.map { (x, y) -> Point(x, y) }.takeIf { it.isNotEmpty() },
+                        winningLine = item.winningLine.map { (x, y) -> Point(x, y) }.takeIf { it.isNotEmpty() },
                         modifier = Modifier.fillMaxSize()
                     )
                 }

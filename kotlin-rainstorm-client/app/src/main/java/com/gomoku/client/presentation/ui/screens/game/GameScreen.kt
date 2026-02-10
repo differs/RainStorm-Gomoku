@@ -2,7 +2,7 @@ package com.gomoku.client.presentation.ui.screens.game
 
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Flag
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,46 +18,48 @@ import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.components.TurnIndicator
 import com.gomoku.client.presentation.ui.theme.AppTheme
+import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
+import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
+import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.delay
-import com.gomoku.client.presentation.viewmodel.GameViewModel
 
 @Composable
 fun GameScreen(
-    viewModel: GameViewModel,
+    onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
     onGameOver: () -> Unit,
     onBackToMenu: () -> Unit
 ) {
-    val game = viewModel.currentGame.collectAsState().value
-    val gameStatus = viewModel.gameStatus.collectAsState().value
-    val opponentInfo = viewModel.getOpponentInfo()
-    val uiEvents = viewModel.uiEvents
-    val currentTheme by viewModel.appTheme.collectAsState()
-    val timeRemaining by viewModel.turnTimeRemaining.collectAsState()
-    val timeLimit by viewModel.turnTimeLimit.collectAsState()
+    val game = onlineGameViewModel.currentGame.collectAsState().value
+    val gameStatus = onlineGameViewModel.gameStatus.collectAsState().value
+    val opponentInfo = onlineGameViewModel.getOpponentInfo()
+    val onlineGameEvents = onlineGameViewModel.onlineGameEvents
+    val uiEvents = onlineGameViewModel.uiEvents
+    val currentTheme by onlineGameViewModel.appTheme.collectAsState()
+    val timeRemaining by onlineGameViewModel.turnTimeRemaining.collectAsState()
+    val timeLimit by onlineGameViewModel.turnTimeLimit.collectAsState()
 
     var showResignDialog by remember { mutableStateOf(false) }
-    var gameResult by remember { mutableStateOf<com.gomoku.client.domain.model.GameOutcome?>(null) }
+    var gameResult by remember { mutableStateOf<GameOutcome?>(null) }
 
     LaunchedEffect(gameStatus) {
         android.util.Log.d("GameScreen", "gameStatus changed to: $gameStatus")
         if (gameStatus == GameStatus.GAME_OVER) {
-            // Game is over, result will be shown in GameOverScreen
             android.util.Log.d("GameScreen", "Game over! Navigating to GameOverScreen...")
             onGameOver()
         }
     }
 
     LaunchedEffect(Unit) {
-        uiEvents.collect { event ->
+        onlineGameEvents.collect { event ->
             when (event) {
-                is GameViewModel.UiEvent.GameResigned -> { showResignDialog = false }
-                is GameViewModel.UiEvent.GameWon -> {
-                    gameResult = com.gomoku.client.domain.model.GameOutcome.WIN
+                is OnlineGameEvent.GameResigned -> { showResignDialog = false }
+                is OnlineGameEvent.GameWon -> {
+                    gameResult = GameOutcome.WIN
                 }
-                is GameViewModel.UiEvent.GameLost -> {
-                    gameResult = com.gomoku.client.domain.model.GameOutcome.LOSE
+                is OnlineGameEvent.GameLost -> {
+                    gameResult = GameOutcome.LOSE
                 }
-                is GameViewModel.UiEvent.GameDraw -> {
+                is OnlineGameEvent.GameDraw -> {
                     gameResult = com.gomoku.client.domain.model.GameOutcome.DRAW
                 }
                 else -> {}

@@ -10,6 +10,7 @@ import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.model.GameUiState
 import com.gomoku.client.presentation.ui.theme.AppTheme
 import com.gomoku.client.presentation.viewmodel.events.OnlineGameEvent
+import com.gomoku.client.presentation.viewmodel.events.OpponentInfo
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*

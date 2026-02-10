@@ -5,10 +5,10 @@ import androidx.compose.runtime.Composable
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
-import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.presentation.ui.screens.game.GameScreen
-import com.gomoku.client.presentation.ui.screens.game.GameOverScreen
+import com.gomoku.client.presentation.ui.screens.game.LocalGameOverScreen
 import com.gomoku.client.presentation.ui.screens.game.LocalGameScreen
+import com.gomoku.client.presentation.ui.screens.game.OnlineGameOverScreen
 import com.gomoku.client.presentation.ui.screens.history.HistoryDetailScreen
 import com.gomoku.client.presentation.ui.screens.history.HistoryScreen
 import com.gomoku.client.presentation.ui.screens.home.AccountSettingsScreen
@@ -18,12 +18,10 @@ import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
 import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
 import com.gomoku.client.presentation.ui.screens.profile.ProfileScreen
 import com.gomoku.client.presentation.ui.screens.spectator.SpectatorScreen
-import com.gomoku.client.presentation.viewmodel.GameViewModel
 
 @Composable
 fun NavGraph(
-    navController: NavHostController,
-    viewModel: GameViewModel
+    navController: NavHostController
 ) {
     NavHost(
         navController = navController,
@@ -31,22 +29,13 @@ fun NavGraph(
     ) {
         composable(Screen.ModeSelection.route) {
             ModeSelectionScreen(
-                onPlayVsAI = { selectedDifficulty ->
-                    android.util.Log.d("NavGraph", "onPlayVsAI: selected difficulty=$selectedDifficulty")
-                    viewModel.setGameMode(com.gomoku.client.domain.model.GameMode.LOCAL_AI)
-                    viewModel.startLocalGame(
-                        mode = com.gomoku.client.domain.model.GameMode.LOCAL_AI,
-                        difficulty = selectedDifficulty
-                    )
+                onPlayVsAI = {
                     navController.navigate(Screen.LocalGame.route)
                 },
                 onPlayLocal = {
-                    viewModel.setGameMode(com.gomoku.client.domain.model.GameMode.LOCAL_PVP)
-                    viewModel.startLocalGame(mode = com.gomoku.client.domain.model.GameMode.LOCAL_PVP)
                     navController.navigate(Screen.LocalGame.route)
                 },
                 onPlayOnline = {
-                    viewModel.setGameMode(com.gomoku.client.domain.model.GameMode.ONLINE)
                     navController.navigate(Screen.Matchmaking.route)
                 },
                 onAccountSettings = {
@@ -62,9 +51,7 @@ fun NavGraph(
         }
 
         composable(Screen.History.route) {
-            Log.d("NavGraph", "HistoryScreen opened")
             HistoryScreen(
-                viewModel = viewModel,
                 onBack = {
                     Log.d("NavGraph", "HistoryScreen onBack clicked")
                     navController.popBackStack()
@@ -80,20 +67,13 @@ fun NavGraph(
         composable(Screen.HistoryDetail.route) { backStackEntry ->
             val historyId = backStackEntry.arguments?.getString("historyItemId") ?: ""
             Log.d("NavGraph", "HistoryDetailScreen opened with id=$historyId")
-            Log.d("NavGraph", "Current history list size: ${viewModel.gameHistory.value.size}")
-            val historyItem = viewModel.gameHistory.value.find { it.id == historyId }
-            if (historyItem != null) {
-                Log.d("NavGraph", "Found historyItem: id=${historyItem.id}, boardState.size=${historyItem.boardState.size}")
-                HistoryDetailScreen(
-                    historyItem = historyItem,
-                    onBack = {
-                        Log.d("NavGraph", "HistoryDetailScreen onBack clicked")
-                        navController.popBackStack()
-                    }
-                )
-            } else {
-                Log.e("NavGraph", "HistoryItem not found for id=$historyId")
-            }
+            HistoryDetailScreen(
+                historyId = historyId,
+                onBack = {
+                    Log.d("NavGraph", "HistoryDetailScreen onBack clicked")
+                    navController.popBackStack()
+                }
+            )
         }
 
         composable(Screen.AccountSettings.route) {
@@ -115,7 +95,6 @@ fun NavGraph(
 
         composable(Screen.Profile.route) {
             ProfileScreen(
-                viewModel = viewModel,
                 onBack = {
                     navController.popBackStack()
                 },
@@ -143,7 +122,6 @@ fun NavGraph(
 
         composable(Screen.Matchmaking.route) {
             MatchmakingScreen(
-                viewModel = viewModel,
                 onGameStart = {
                     navController.navigate(Screen.Game.route) {
                         popUpTo(Screen.Matchmaking.route) { inclusive = true }
@@ -157,13 +135,10 @@ fun NavGraph(
 
         composable(Screen.Game.route) {
             GameScreen(
-                viewModel = viewModel,
                 onGameOver = {
-                    navController.navigate(Screen.GameOver.route)
+                    navController.navigate(Screen.OnlineGameOver.route)
                 },
                 onBackToMenu = {
-                    // 使用 exitToMenu 保存状态并退出，而不是直接 clearGame
-                    viewModel.exitToMenu()
                     navController.navigate(Screen.ModeSelection.route) {
                         popUpTo(Screen.ModeSelection.route) { inclusive = true }
                     }
@@ -173,12 +148,10 @@ fun NavGraph(
 
         composable(Screen.LocalGame.route) {
             LocalGameScreen(
-                viewModel = viewModel,
                 onGameOver = {
-                    navController.navigate(Screen.GameOver.route)
+                    navController.navigate(Screen.LocalGameOver.route)
                 },
                 onBackToMenu = {
-                    viewModel.clearLocalGame()
                     navController.navigate(Screen.ModeSelection.route) {
                         popUpTo(Screen.ModeSelection.route) { inclusive = true }
                     }
@@ -186,19 +159,29 @@ fun NavGraph(
             )
         }
 
-        composable(Screen.GameOver.route) {
-            GameOverScreen(
-                viewModel = viewModel,
+        composable(Screen.OnlineGameOver.route) {
+            OnlineGameOverScreen(
                 onPlayAgain = {
-                    viewModel.clearGame()
-                    viewModel.clearLocalGame()
-                    navController.navigate(Screen.ModeSelection.route) {
+                    navController.navigate(Screen.Matchmaking.route) {
                         popUpTo(Screen.ModeSelection.route)
                     }
                 },
                 onBackToMenu = {
-                    viewModel.clearGame()
-                    viewModel.clearLocalGame()
+                    navController.navigate(Screen.ModeSelection.route) {
+                        popUpTo(Screen.ModeSelection.route) { inclusive = true }
+                    }
+                }
+            )
+        }
+
+        composable(Screen.LocalGameOver.route) {
+            LocalGameOverScreen(
+                gameMode = com.gomoku.client.domain.model.GameMode.LOCAL_PVP,
+                aiDifficulty = null,
+                onPlayAgain = {
+                    navController.navigate(Screen.LocalGame.route)
+                },
+                onBackToMenu = {
                     navController.navigate(Screen.ModeSelection.route) {
                         popUpTo(Screen.ModeSelection.route) { inclusive = true }
                     }
@@ -208,9 +191,7 @@ fun NavGraph(
 
         composable(Screen.Spectator.route) {
             SpectatorScreen(
-                viewModel = viewModel,
                 onExitSpectator = {
-                    viewModel.exitSpectatorMode()
                     navController.popBackStack()
                 }
             )

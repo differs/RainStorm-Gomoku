@@ -14,7 +14,8 @@ sealed class Screen(val route: String) {
         fun createRoute(historyItemId: String) = "history_detail/$historyItemId"
     }
     data object Matchmaking : Screen("matchmaking")
-    data object GameOver : Screen("game_over")
+    data object OnlineGameOver : Screen("online_game_over")
+    data object LocalGameOver : Screen("local_game_over")
     data object Spectator : Screen("spectator")
     data object NicknameSettings : Screen("nickname_settings")
 }

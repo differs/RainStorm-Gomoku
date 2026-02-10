@@ -10,7 +10,6 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -27,27 +26,30 @@ import com.gomoku.client.R
 import com.gomoku.client.ads.BannerAdView
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.presentation.ui.theme.*
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
+import com.gomoku.client.presentation.viewmodel.SettingsViewModel
+import com.gomoku.client.presentation.viewmodel.SettingsViewModel.KeyGenerationState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ModeSelectionScreen(
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+    onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
     onPlayVsAI: (AIDifficulty) -> Unit,
     onPlayLocal: () -> Unit,
     onPlayOnline: () -> Unit,
     onAccountSettings: () -> Unit,
     onViewHistory: () -> Unit,
-    onProfile: () -> Unit = {},
-    viewModel: GameViewModel = hiltViewModel()
+    onProfile: () -> Unit = {}
 ) {
     var showAIDifficultyDialog by remember { mutableStateOf(false) }
     var showKeyGenerationDialog by remember { mutableStateOf(false) }
     var showThemeDialog by remember { mutableStateOf(false) }
     var keyGenerationError by remember { mutableStateOf<String?>(null) }
 
-    val keyGenerationState by viewModel.keyGenerationState.collectAsState()
-    val hasKeyPair = keyGenerationState is GameViewModel.KeyGenerationState.Success
-    val currentTheme by viewModel.appTheme.collectAsState()
+    val keyGenerationState by settingsViewModel.keyGenerationState.collectAsState()
+    val hasKeyPair = keyGenerationState is SettingsViewModel.KeyGenerationState.Success
+    val currentTheme by settingsViewModel.appTheme.collectAsState()
 
     Scaffold(
         topBar = {
@@ -211,12 +213,11 @@ fun ModeSelectionScreen(
                     onClick = {
                         Log.d("ModeSelection", "Online PvP clicked, hasKeyPair=$hasKeyPair")
                         if (hasKeyPair) {
-                            Log.d("ModeSelection", "Navigating to online mode, checking connection status")
-                            viewModel.connectIfNeeded()
+                            Log.d("ModeSelection", "Navigating to online mode")
                             onPlayOnline()
                         } else {
                             Log.d("ModeSelection", "No key pair, starting key generation")
-                            viewModel.generateNewKeyPair()
+                            settingsViewModel.generateKeyPair()
                             showKeyGenerationDialog = true
                         }
                     },
@@ -428,11 +429,11 @@ fun ModeSelectionScreen(
     }
 
     LaunchedEffect(keyGenerationState) {
-        if (keyGenerationState is GameViewModel.KeyGenerationState.Success) {
+        if (keyGenerationState is SettingsViewModel.KeyGenerationState.Success) {
             showKeyGenerationDialog = false
             keyGenerationError = null
-        } else if (keyGenerationState is GameViewModel.KeyGenerationState.Error) {
-            keyGenerationError = (keyGenerationState as GameViewModel.KeyGenerationState.Error).message
+        } else if (keyGenerationState is SettingsViewModel.KeyGenerationState.Error) {
+            keyGenerationError = (keyGenerationState as SettingsViewModel.KeyGenerationState.Error).message
         }
     }
 
@@ -443,7 +444,7 @@ fun ModeSelectionScreen(
             title = { Text(stringResource(R.string.generating_identity_key)) },
             text = {
                 when (val state = keyGenerationState) {
-                    is GameViewModel.KeyGenerationState.Generating -> {
+                    is SettingsViewModel.KeyGenerationState.Generating -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -452,7 +453,7 @@ fun ModeSelectionScreen(
                             Text(stringResource(R.string.generating_key_pair))
                         }
                     }
-                    is GameViewModel.KeyGenerationState.Error -> {
+                    is SettingsViewModel.KeyGenerationState.Error -> {
                         Text(stringResource(R.string.failed_to_generate_key, state.message))
                     }
                     else -> {
@@ -461,7 +462,7 @@ fun ModeSelectionScreen(
                 }
             },
             confirmButton = {
-                if (keyGenerationState is GameViewModel.KeyGenerationState.Success) {
+                if (keyGenerationState is SettingsViewModel.KeyGenerationState.Success) {
                     TextButton(onClick = {
                         showKeyGenerationDialog = false
                         onPlayOnline()
@@ -471,7 +472,7 @@ fun ModeSelectionScreen(
                 }
             },
             dismissButton = {
-                if (keyGenerationState !is GameViewModel.KeyGenerationState.Generating) {
+                if (keyGenerationState !is SettingsViewModel.KeyGenerationState.Generating) {
                     TextButton(onClick = { showKeyGenerationDialog = false }) {
                         Text(stringResource(R.string.cancel))
                     }
@@ -484,8 +485,7 @@ fun ModeSelectionScreen(
         AIDifficultyDialog(
             onDismiss = { showAIDifficultyDialog = false },
             onDifficultySelected = { difficulty ->
-                Log.d("ModeSelection", "Selected difficulty=$difficulty, calling onPlayVsAI")
-                viewModel.setAIDifficulty(difficulty)
+                Log.d("ModeSelection", "Selected difficulty=$difficulty")
                 showAIDifficultyDialog = false
                 onPlayVsAI(difficulty)
             }
@@ -496,7 +496,7 @@ fun ModeSelectionScreen(
         ThemeSelectorDialog(
             currentTheme = currentTheme,
             onThemeSelected = { theme ->
-                viewModel.setAppTheme(theme)
+                settingsViewModel.setAppTheme(theme)
                 showThemeDialog = false
             },
             onDismiss = { showThemeDialog = false }

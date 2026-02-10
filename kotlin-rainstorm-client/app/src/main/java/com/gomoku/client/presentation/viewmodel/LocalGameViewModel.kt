@@ -3,6 +3,7 @@ package com.gomoku.client.presentation.viewmodel
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gomoku.client.ai.GomokuAI
+import com.gomoku.client.data.preferences.PreferencesManager
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.Board
 import com.gomoku.client.domain.model.LocalGameResult
@@ -12,6 +13,7 @@ import com.gomoku.client.domain.model.Point
 import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.model.LocalGameUiState
 import com.gomoku.client.presentation.model.LocalMoveRecord
+import com.gomoku.client.presentation.ui.theme.AppTheme
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -20,6 +22,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
@@ -28,7 +31,8 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class LocalGameViewModel @Inject constructor(
-    private val ai: GomokuAI
+    private val ai: GomokuAI,
+    private val preferencesManager: PreferencesManager
 ) : ViewModel() {
 
     private val _gameState = MutableStateFlow(LocalGameState())
@@ -37,8 +41,17 @@ class LocalGameViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(LocalGameUiState.initial())
     val uiState: StateFlow<LocalGameUiState> = _uiState.asStateFlow()
 
+    private val _appTheme = MutableStateFlow(AppTheme.CLASSIC)
+    val appTheme: StateFlow<AppTheme> = _appTheme.asStateFlow()
+
     private val _uiEvents = MutableSharedFlow<LocalGameUiEvent>()
     val uiEvents: SharedFlow<LocalGameUiEvent> = _uiEvents.asSharedFlow()
+
+    init {
+        viewModelScope.launch {
+            _appTheme.value = preferencesManager.appTheme.first()
+        }
+    }
 
     fun setPlayerColor(color: Stone) {
         _uiState.value = _uiState.value.copy(selectedColor = color)
@@ -50,7 +63,10 @@ class LocalGameViewModel @Inject constructor(
 
     fun startNewGame() {
         _gameState.value = LocalGameState()
-        _uiState.value = LocalGameUiState.initial()
+        _uiState.value = LocalGameUiState.initial().copy(
+            selectedColor = _uiState.value.selectedColor,
+            aiDifficulty = _uiState.value.aiDifficulty
+        )
 
         if (_uiState.value.selectedColor == Stone.WHITE) {
             _uiState.value = _uiState.value.copy(isAiTurn = true)

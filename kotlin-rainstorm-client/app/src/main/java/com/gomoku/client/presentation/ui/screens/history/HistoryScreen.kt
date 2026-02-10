@@ -27,11 +27,11 @@ import com.gomoku.client.domain.model.GameHistoryModeFilter
 import com.gomoku.client.presentation.ui.theme.Error
 import com.gomoku.client.presentation.ui.theme.Success
 import com.gomoku.client.presentation.ui.theme.Warning
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.HistoryViewModel
 
 @Composable
 fun HistoryScreen(
-    viewModel: GameViewModel,
+    viewModel: HistoryViewModel = hiltViewModel(),
     onBack: () -> Unit,
     onGameDetail: (GameHistoryItem) -> Unit
 ) {

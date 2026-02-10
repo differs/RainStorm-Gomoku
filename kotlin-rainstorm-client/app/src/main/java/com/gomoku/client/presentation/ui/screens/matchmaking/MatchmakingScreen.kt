@@ -19,11 +19,11 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
 import com.gomoku.client.ads.BannerAdView
 import com.gomoku.client.data.dto.PendingGameInfo
-import com.gomoku.client.domain.model.Stone
-import com.gomoku.client.domain.model.ConnectionStatus
-import com.gomoku.client.domain.model.GameVariant
+import com.gomoku.client.domain.model.*
 import com.gomoku.client.presentation.ui.components.StoneMarker
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
+import com.gomoku.client.presentation.viewmodel.SettingsViewModel
+import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.launch
 
 private const val TAG = "MatchmakingScreen"
@@ -31,27 +31,29 @@ private const val TAG = "MatchmakingScreen"
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MatchmakingScreen(
-    viewModel: GameViewModel,
+    onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
     onGameStart: () -> Unit,
     onCancel: () -> Unit
 ) {
-    val matchmakingState = viewModel.matchmakingState.collectAsState().value
-    val connectionStatus by viewModel.connectionStatus.collectAsState()
-    val player by viewModel.player.collectAsState()
-    val gameStatus by viewModel.gameStatus.collectAsState()
-    val currentGame by viewModel.currentGame.collectAsState()
+    val matchmakingState = onlineGameViewModel.matchmakingState.collectAsState().value
+    val connectionStatus by onlineGameViewModel.connectionStatus.collectAsState()
+    val player by onlineGameViewModel.player.collectAsState()
+    val gameStatus by onlineGameViewModel.gameStatus.collectAsState()
+    val currentGame by onlineGameViewModel.currentGame.collectAsState()
+
     var selectedVariant by remember { mutableStateOf(GameVariant.FREESTYLE) }
     var showPendingGamesDialog by remember { mutableStateOf(false) }
     var pendingGamesList by remember { mutableStateOf<List<PendingGameInfo>>(emptyList()) }
 
     LaunchedEffect(Unit) {
-        viewModel.refreshPlayerStats()
+        onlineGameViewModel.refreshPlayerStats()
     }
 
     LaunchedEffect(Unit) {
-        viewModel.uiEvents.collect { event ->
+        onlineGameViewModel.uiEvents.collect { event ->
             when (event) {
-                is GameViewModel.UiEvent.ShowPendingGames -> {
+                is UiEvent.ShowPendingGames -> {
                     Log.d(TAG, "ShowPendingGames event received: ${event.games.size} games")
                     pendingGamesList = event.games
                     showPendingGamesDialog = true
@@ -62,23 +64,20 @@ fun MatchmakingScreen(
     }
 
     LaunchedEffect(currentGame) {
-        // Monitor currentGame changes for matchmaking and reconnect restoration
-        if (currentGame != null &&
-            gameStatus != com.gomoku.client.domain.model.GameStatus.GAME_OVER) {
-            // If restored via reconnect, gameStatus might be IDLE, set to IN_PROGRESS
-            if (gameStatus == com.gomoku.client.domain.model.GameStatus.IDLE) {
+        if (currentGame != null && gameStatus != GameStatus.GAME_OVER) {
+            if (gameStatus == GameStatus.IDLE) {
                 Log.d(TAG, "Reconnect restored game, setting gameStatus to IN_PROGRESS")
-                viewModel.setGameStatus(com.gomoku.client.domain.model.GameStatus.IN_PROGRESS)
+                onlineGameViewModel.quickMatch(selectedVariant)
             }
-            Log.d(TAG, "Game restored (matchmakingStatus=${matchmakingState.status}, gameStatus=$gameStatus), navigating to game screen...")
+            Log.d(TAG, "Game restored, navigating to game screen...")
             onGameStart()
         }
     }
 
     LaunchedEffect(matchmakingState.status, gameStatus, currentGame) {
-        Log.d(TAG, "Status check: matchmakingState.status=${matchmakingState.status}, gameStatus=$gameStatus, gameNull=${currentGame == null}")
-        if (matchmakingState.status == com.gomoku.client.domain.model.MatchmakingStatus.FOUND &&
-            gameStatus == com.gomoku.client.domain.model.GameStatus.IN_PROGRESS &&
+        Log.d(TAG, "Status check: matchmakingState.status=${matchmakingState.status}, gameStatus=$gameStatus")
+        if (matchmakingState.status == MatchmakingStatus.FOUND &&
+            gameStatus == GameStatus.IN_PROGRESS &&
             currentGame != null) {
             Log.d(TAG, "Match found! Navigating to game screen...")
             onGameStart()
@@ -91,8 +90,8 @@ fun MatchmakingScreen(
                 title = { Text(stringResource(R.string.find_match)) },
                 navigationIcon = {
                     IconButton(onClick = {
-                        if (matchmakingState.status == com.gomoku.client.domain.model.MatchmakingStatus.SEARCHING) {
-                            viewModel.cancelMatch()
+                        if (matchmakingState.status == MatchmakingStatus.SEARCHING) {
+                            onlineGameViewModel.cancelMatch()
                         }
                         onCancel()
                     }) {
@@ -115,8 +114,8 @@ fun MatchmakingScreen(
         }
     ) { paddingValues ->
         when (matchmakingState.status) {
-            com.gomoku.client.domain.model.MatchmakingStatus.IDLE,
-            com.gomoku.client.domain.model.MatchmakingStatus.CANCELLED -> {
+            MatchmakingStatus.IDLE,
+            MatchmakingStatus.CANCELLED -> {
                 MatchmakingIdleContent(
                     selectedVariant = selectedVariant,
                     onVariantSelected = { selectedVariant = it },
@@ -124,28 +123,29 @@ fun MatchmakingScreen(
                     player = player,
                     onFindOpponent = {
                         Log.d(TAG, "onFindOpponent clicked! connectionStatus=$connectionStatus")
-                        // Ensure connection before matching
-                        viewModel.requestMatch(selectedVariant)
+                        onlineGameViewModel.quickMatch(selectedVariant)
                     },
-                    onRefreshStats = { viewModel.refreshPlayerStats() },
-                    onListPendingGames = { viewModel.listPendingGames() },
+                    onRefreshStats = { onlineGameViewModel.refreshPlayerStats() },
+                    onListPendingGames = { /* TODO: Implement pending games list */ },
                     modifier = Modifier.padding(paddingValues)
                 )
             }
 
-            com.gomoku.client.domain.model.MatchmakingStatus.SEARCHING -> {
+            MatchmakingStatus.SEARCHING -> {
                 MatchmakingSearchingContent(
                     selectedVariant = selectedVariant,
                     connectionStatus = connectionStatus,
+                    waitTimeSeconds = matchmakingState.waitTimeSeconds,
+                    estimatedWait = matchmakingState.estimatedWait,
                     onCancel = {
-                        viewModel.cancelMatch()
+                        onlineGameViewModel.cancelMatch()
                         onCancel()
                     },
                     modifier = Modifier.padding(paddingValues)
                 )
             }
 
-            com.gomoku.client.domain.model.MatchmakingStatus.FOUND -> {
+            MatchmakingStatus.FOUND -> {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
@@ -164,12 +164,11 @@ fun MatchmakingScreen(
             onDismiss = { showPendingGamesDialog = false },
             onResumeGame = { gameId ->
                 showPendingGamesDialog = false
-                viewModel.reconnectToGame(gameId)
+                /* TODO: Implement reconnect */
             },
             onStartNewGame = {
                 showPendingGamesDialog = false
-                viewModel.connectIfNeeded()
-                viewModel.requestMatch(selectedVariant)
+                onlineGameViewModel.quickMatch(selectedVariant)
             }
         )
     }
@@ -180,7 +179,7 @@ private fun MatchmakingIdleContent(
     selectedVariant: GameVariant,
     onVariantSelected: (GameVariant) -> Unit,
     connectionStatus: ConnectionStatus,
-    player: com.gomoku.client.domain.model.Player?,
+    player: Player?,
     onFindOpponent: () -> Unit,
     onRefreshStats: () -> Unit,
     onListPendingGames: () -> Unit,
@@ -275,53 +274,75 @@ private fun MatchmakingIdleContent(
 private fun MatchmakingSearchingContent(
     selectedVariant: GameVariant,
     connectionStatus: ConnectionStatus,
+    waitTimeSeconds: Int?,
+    estimatedWait: Int,
     onCancel: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    LazyColumn(
+    val infiniteTransition = rememberInfiniteTransition(label = "searching")
+    val rotation by infiniteTransition.animateFloat(
+        initialValue = 0f,
+        targetValue = 360f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(2000, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "rotation"
+    )
+
+    Column(
         modifier = modifier.fillMaxSize(),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        contentPadding = PaddingValues(16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
     ) {
-        item {
-            Spacer(modifier = Modifier.height(32.dp))
-        }
+        Icon(
+            imageVector = Icons.Default.Search,
+            contentDescription = null,
+            modifier = Modifier
+                .size(80.dp)
+                .rotate(rotation),
+            tint = MaterialTheme.colorScheme.primary
+        )
 
-        item {
-            SearchingAnimation()
-        }
+        Spacer(modifier = Modifier.height(24.dp))
 
-        item {
-            Text(
-                text = stringResource(R.string.searching_opponent),
-                style = MaterialTheme.typography.titleLarge
-            )
-        }
+        Text(
+            text = stringResource(R.string.searching_for_opponent),
+            style = MaterialTheme.typography.headlineSmall
+        )
 
-        item {
-            Text(
-                text = stringResource(R.string.game_mode_format, selectedVariant.name),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
+        Spacer(modifier = Modifier.height(8.dp))
 
-        item {
-            ConnectionStatusCard(connectionStatus = connectionStatus)
-        }
+        Text(
+            text = stringResource(R.string.variant_format, selectedVariant.displayName),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-        item {
-            Button(
-                onClick = onCancel,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error
+        Spacer(modifier = Modifier.height(24.dp))
+
+        waitTimeSeconds?.let { seconds ->
+            if (seconds > 0) {
+                Text(
+                    text = stringResource(R.string.queue_format, seconds),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary
                 )
-            ) {
-                Icon(Icons.Default.Close, contentDescription = null)
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(stringResource(R.string.cancel_search))
+            } else if (estimatedWait > 0) {
+                Text(
+                    text = stringResource(R.string.estimated_wait_format, estimatedWait),
+                    style = MaterialTheme.typography.bodyLarge,
+                    color = MaterialTheme.colorScheme.primary
+                )
             }
+        }
+
+        Spacer(modifier = Modifier.height(32.dp))
+
+        OutlinedButton(
+            onClick = onCancel
+        ) {
+            Text(stringResource(R.string.cancel))
         }
     }
 }
@@ -330,38 +351,59 @@ private fun MatchmakingSearchingContent(
 private fun ConnectionStatusCard(
     connectionStatus: ConnectionStatus
 ) {
-    val isReady = connectionStatus == ConnectionStatus.READY
-
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(
-            containerColor = if (isReady) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.secondaryContainer
+            containerColor = when (connectionStatus.status) {
+                ConnectionStatus.READY -> MaterialTheme.colorScheme.primaryContainer
+                ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.tertiaryContainer
+                ConnectionStatus.DISCONNECTED -> MaterialTheme.colorScheme.errorContainer
+                ConnectionStatus.ERROR -> MaterialTheme.colorScheme.errorContainer
+            }
         )
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(
-                imageVector = if (isReady) Icons.Default.CloudDone else Icons.Default.CloudSync,
+                imageVector = when (connectionStatus.status) {
+                    ConnectionStatus.READY -> Icons.Default.CloudDone
+                    ConnectionStatus.CONNECTING -> Icons.Default.Cloud
+                    ConnectionStatus.DISCONNECTED -> Icons.Default.CloudOff
+                    ConnectionStatus.ERROR -> Icons.Default.CloudOff
+                    else -> Icons.Default.Info
+                },
                 contentDescription = null,
-                tint = if (isReady) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.secondary
+                tint = when (connectionStatus.status) {
+                    ConnectionStatus.READY -> MaterialTheme.colorScheme.primary
+                    ConnectionStatus.CONNECTING -> MaterialTheme.colorScheme.tertiary
+                    ConnectionStatus.DISCONNECTED, ConnectionStatus.ERROR -> MaterialTheme.colorScheme.error
+                }
             )
 
-            Column(modifier = Modifier.weight(1f)) {
+            Spacer(modifier = Modifier.width(12.dp))
+
+            Column {
                 Text(
-                    text = stringResource(R.string.connection_status),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = when (connectionStatus.status) {
+                        ConnectionStatus.READY -> stringResource(R.string.connected)
+                        ConnectionStatus.CONNECTING -> stringResource(R.string.connecting)
+                        ConnectionStatus.DISCONNECTED -> stringResource(R.string.disconnected)
+                        ConnectionStatus.ERROR -> stringResource(R.string.connection_error)
+                    },
+                    style = MaterialTheme.typography.titleMedium
                 )
-                Text(
-                    text = if (isReady) stringResource(R.string.connected_server) else stringResource(R.string.connecting_server),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = if (isReady) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSecondaryContainer
-                )
+
+                connectionStatus.lastError?.let { error ->
+                    Text(
+                        text = error,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
             }
         }
     }
@@ -374,133 +416,81 @@ private fun PlayerInfoCard(
     wins: Int,
     losses: Int,
     draws: Int,
-    streak: Int = 0,
-    maxStreak: Int = 0,
-    rankName: String = "Beginner",
-    country: String? = null,
-    onRefresh: () -> Unit = {}
+    streak: Int,
+    maxStreak: Int,
+    rankName: String,
+    country: String?,
+    onRefresh: () -> Unit
 ) {
-    val countryFlag = com.gomoku.client.util.CountryFlags.getFlag(country)
-
     Card(
-        modifier = Modifier.fillMaxWidth(),
-        colors = CardDefaults.cardColors(
-            containerColor = MaterialTheme.colorScheme.surfaceVariant
-        )
+        modifier = Modifier.fillMaxWidth()
     ) {
         Column(
-            modifier = Modifier.padding(16.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp)
         ) {
             Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                StoneMarker(color = com.gomoku.client.domain.model.Stone.BLACK)
-                Column(modifier = Modifier.weight(1f)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = stringResource(R.string.your_profile),
-                            style = MaterialTheme.typography.titleMedium
-                        )
-                        if (countryFlag.isNotEmpty()) {
-                            Spacer(modifier = Modifier.width(8.dp))
-                            Text(
-                                text = countryFlag,
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                        }
-                    }
+                Text(
+                    text = stringResource(R.string.your_stats),
+                    style = MaterialTheme.typography.titleMedium
+                )
+
+                IconButton(onClick = onRefresh) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = stringResource(R.string.refresh)
+                    )
+                }
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        text = stringResource(R.string.opponent_id, playerId),
+                        text = "$elo",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text(
+                        text = rankName,
+                        style = MaterialTheme.typography.bodySmall
+                    )
+                }
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "$wins - $losses - $draws",
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = stringResource(R.string.wld_format, wins, losses, draws),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AssistChip(
-                        onClick = { },
-                        label = { Text(rankName) },
-                        colors = AssistChipDefaults.assistChipColors(
-                            containerColor = MaterialTheme.colorScheme.primaryContainer
-                        )
+
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text(
+                        text = "$streak",
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = MaterialTheme.colorScheme.primary
                     )
-                    IconButton(
-                        onClick = onRefresh,
-                        modifier = Modifier.size(24.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Refresh,
-                            contentDescription = stringResource(R.string.refresh),
-                            modifier = Modifier.size(16.dp),
-                            tint = MaterialTheme.colorScheme.primary
-                        )
-                    }
-                }
-            }
-
-            HorizontalDivider(modifier = Modifier.padding(vertical = 12.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceEvenly
-            ) {
-                StatItem(label = stringResource(R.string.elo_rating), value = elo.toString())
-                StatItem(label = stringResource(R.string.wins), value = wins.toString())
-                StatItem(label = stringResource(R.string.losses), value = losses.toString())
-                StatItem(label = stringResource(R.string.draws), value = draws.toString())
-            }
-
-            if (streak > 0 || maxStreak > 0) {
-                Spacer(modifier = Modifier.height(12.dp))
-                HorizontalDivider()
-                Spacer(modifier = Modifier.height(12.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = if (streak > 0) "+$streak" else "0",
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.win_streak),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text(
-                            text = maxStreak.toString(),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        Text(
-                            text = stringResource(R.string.max_win_streak),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                    Text(
+                        text = stringResource(R.string.max_streak_format, maxStreak),
+                        style = MaterialTheme.typography.bodySmall
+                    )
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun StatItem(label: String, value: String) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        Text(
-            text = value,
-            style = MaterialTheme.typography.headlineSmall,
-            color = MaterialTheme.colorScheme.onSurface
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
@@ -509,53 +499,33 @@ private fun VariantSelector(
     selectedVariant: GameVariant,
     onVariantSelected: (GameVariant) -> Unit
 ) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            Text(
-                text = stringResource(R.string.variant_select),
-                style = MaterialTheme.typography.titleMedium
-            )
+    Column {
+        Text(
+            text = stringResource(R.string.variant),
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                GameVariant.entries.forEach { variant ->
-                    FilterChip(
-                        selected = selectedVariant == variant,
-                        onClick = { onVariantSelected(variant) },
-                        label = {
-                            Text(
-                                when (variant) {
-                                    GameVariant.FREESTYLE -> stringResource(R.string.freestyle_mode)
-                                    GameVariant.RENJU -> stringResource(R.string.renju_mode)
-                                }
-                            )
-                        },
-                        modifier = Modifier.weight(1f)
-                    )
-                }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            GameVariant.entries.forEach { variant ->
+                FilterChip(
+                    selected = selectedVariant == variant,
+                    onClick = { onVariantSelected(variant) },
+                    label = { Text(variant.displayName) },
+                    modifier = Modifier.weight(1f)
+                )
             }
-
-            Spacer(modifier = Modifier.height(12.dp))
-
-            val description = when (selectedVariant) {
-                GameVariant.FREESTYLE -> stringResource(R.string.freestyle_desc)
-                GameVariant.RENJU -> stringResource(R.string.renju_desc)
-            }
-            Text(
-                text = description,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
-            )
         }
     }
 }
 
 @Composable
-fun PendingGamesDialog(
+private fun PendingGamesDialog(
     games: List<PendingGameInfo>,
     onDismiss: () -> Unit,
     onResumeGame: (String) -> Unit,
@@ -563,170 +533,58 @@ fun PendingGamesDialog(
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = MaterialTheme.colorScheme.surface,
-        title = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Icon(
-                    imageVector = Icons.Default.SportsEsports,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.primary
-                )
-                Text(stringResource(R.string.unfinished_games))
-            }
-        },
+        title = { Text(stringResource(R.string.unfinished_games)) },
         text = {
-            Column {
-                Text(
-                    text = stringResource(R.string.unfinished_games_message, games.size),
-                    style = MaterialTheme.typography.bodyMedium
-                )
+            if (games.isEmpty()) {
+                Text(stringResource(R.string.no_unfinished_games))
+            } else {
+                LazyColumn(
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    items(games) { game ->
+                        Card(
+                            onClick = { onResumeGame(game.roomId) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                StoneMarker(
+                                    color = if (game.yourColor == "black") Stone.BLACK else Stone.WHITE,
+                                    size = 24
+                                )
 
-                Spacer(modifier = Modifier.height(16.dp))
+                                Spacer(modifier = Modifier.width(12.dp))
 
-                if (games.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.no_unfinished_games),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                } else {
-                    games.forEachIndexed { index, game ->
-                        if (index > 0) {
-                            Spacer(modifier = Modifier.height(8.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = game.opponentNickname ?: stringResource(R.string.unknown),
+                                        style = MaterialTheme.typography.bodyMedium
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.game_format, game.moveNumber),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
                         }
-                        PendingGameItem(
-                            game = game,
-                            onResume = { onResumeGame(game.gameId) }
-                        )
                     }
                 }
             }
         },
         confirmButton = {
-            if (games.isNotEmpty()) {
-                TextButton(onClick = { onResumeGame(games.first().gameId) }) {
-                    Text(stringResource(R.string.resume_this_game))
-                }
-            }
             TextButton(onClick = onStartNewGame) {
-                Text(stringResource(R.string.new_game))
+                Text(stringResource(R.string.start_new_game))
             }
         },
         dismissButton = {
-            if (games.isNotEmpty()) {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.cancel))
-                }
+            TextButton(onClick = onDismiss) {
+                Text(stringResource(R.string.close))
             }
         }
     )
-}
-
-@Composable
-private fun PendingGameItem(
-    game: PendingGameInfo,
-    onResume: () -> Unit
-) {
-    Card(
-        onClick = onResume,
-        modifier = Modifier.fillMaxWidth()
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = stringResource(R.string.game_hash_format, game.gameId.take(8)),
-                    style = MaterialTheme.typography.titleSmall
-                )
-                Text(
-                    text = stringResource(R.string.move_format, game.moveNumber),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Spacer(modifier = Modifier.height(8.dp))
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Column {
-                    Text(
-                        text = stringResource(R.string.opponent_ellipsis, game.opponentId.take(16)),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    Text(
-                        text = stringResource(R.string.elo_format_label, game.opponentElo),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(
-                        text = stringResource(R.string.you_are_color, if (game.yourColor.lowercase() == "black") stringResource(R.string.black) else stringResource(R.string.white)),
-                        style = MaterialTheme.typography.bodySmall
-                    )
-                    game.remainingSeconds?.let { seconds ->
-                        Text(
-                            text = stringResource(R.string.time_seconds, seconds),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (seconds < 60) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            if (game.opponentDisconnected) {
-                Spacer(modifier = Modifier.height(4.dp))
-                Text(
-                    text = stringResource(R.string.opponent_disconnected),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchingAnimation() {
-    val infiniteTransition = rememberInfiniteTransition(label = "searching")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(2000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotation"
-    )
-
-    Box(
-        modifier = Modifier.size(100.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        CircularProgressIndicator(
-            modifier = Modifier
-                .size(100.dp)
-                .rotate(rotation),
-            strokeWidth = 6.dp,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant
-        )
-        Icon(
-            imageVector = Icons.Default.Search,
-            contentDescription = null,
-            modifier = Modifier.size(40.dp),
-            tint = MaterialTheme.colorScheme.primary
-        )
-    }
 }
