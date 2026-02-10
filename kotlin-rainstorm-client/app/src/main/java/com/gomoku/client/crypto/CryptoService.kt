@@ -14,6 +14,7 @@ import org.bouncycastle.util.encoders.Hex
 import java.security.SecureRandom
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 @Singleton
 class CryptoService @Inject constructor(
@@ -133,9 +134,13 @@ class CryptoService @Inject constructor(
     }
 
     fun deleteKeyPair() {
-        Log.d(TAG, "deleteKeyPair()")
+        Timber.tag(TAG).d("🔑🗑️ deleteKeyPair() - clearing shared preferences")
         context.getSharedPreferences("gomoku_keys", Context.MODE_PRIVATE).edit().clear().apply()
-        keyUnlockManager.lock()
+        // 同时删除 KeyStore 中的 AES 密钥，然后重新创建
+        secureKeyStorage.deleteKey()
+        secureKeyStorage.recreateKeyIfNeeded()
+        Timber.tag(TAG).d("🔑🗑️ deleteKeyPair() completed")
+        // 注意：不要在这里调用 lock()，因为 generateKeyPair() 会在之后重新设置认证状态
     }
 
     fun exportPrivateKey(): String? {

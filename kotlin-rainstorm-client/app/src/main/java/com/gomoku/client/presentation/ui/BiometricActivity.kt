@@ -1,11 +1,11 @@
 package com.gomoku.client.presentation.ui
 
-import android.util.Log
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
 import androidx.biometric.BiometricPrompt
 import androidx.core.content.ContextCompat
 import com.gomoku.client.crypto.KeyUnlockManager
+import timber.log.Timber
 
 open class BiometricActivity : AppCompatActivity() {
 
@@ -14,7 +14,7 @@ open class BiometricActivity : AppCompatActivity() {
     }
 
     fun authenticateWithBiometrics(callback: (KeyUnlockManager.AuthResult) -> Unit) {
-        Log.d(TAG, "authenticateWithBiometrics() called")
+        Timber.tag(TAG).d("🔐🔑 authenticateWithBiometrics() called")
 
         val biometricManager = BiometricManager.from(this)
         val canAuthenticate = biometricManager.canAuthenticate(
@@ -22,10 +22,10 @@ open class BiometricActivity : AppCompatActivity() {
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         )
 
-        Log.d(TAG, "Biometric availability: $canAuthenticate")
+        Timber.tag(TAG).d("🔐🔑 Biometric availability: $canAuthenticate")
 
         if (canAuthenticate != BiometricManager.BIOMETRIC_SUCCESS) {
-            Log.e(TAG, "Biometric not available: $canAuthenticate")
+            Timber.tag(TAG).e("🔐❌ Biometric not available: $canAuthenticate")
             callback(KeyUnlockManager.AuthResult.Error(-1, "Biometric not available: $canAuthenticate"))
             return
         }
@@ -34,19 +34,20 @@ open class BiometricActivity : AppCompatActivity() {
 
         val authCallback = object : BiometricPrompt.AuthenticationCallback() {
             override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
-                Log.d(TAG, "onAuthenticationSucceeded")
+                Timber.tag(TAG).d("🔐✅ onAuthenticationSucceeded")
                 callback(KeyUnlockManager.AuthResult.Success)
             }
 
             override fun onAuthenticationFailed() {
-                Log.d(TAG, "onAuthenticationFailed")
+                Timber.tag(TAG).w("🔐❗ onAuthenticationFailed")
                 callback(KeyUnlockManager.AuthResult.Failed)
             }
 
             override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
-                Log.d(TAG, "onAuthenticationError: $errorCode, $errString")
+                Timber.tag(TAG).e("🔐❌ onAuthenticationError: errorCode=$errorCode, errString=$errString")
                 if (errorCode == BiometricPrompt.ERROR_USER_CANCELED ||
                     errorCode == BiometricPrompt.ERROR_NEGATIVE_BUTTON) {
+                    Timber.tag(TAG).w("🔐❌ User cancelled biometric auth")
                     callback(KeyUnlockManager.AuthResult.Cancelled)
                 } else {
                     callback(KeyUnlockManager.AuthResult.Error(errorCode, errString.toString()))
@@ -65,11 +66,11 @@ open class BiometricActivity : AppCompatActivity() {
             )
             .build()
 
-        Log.d(TAG, "Calling biometricPrompt.authenticate()")
+        Timber.tag(TAG).d("🔐🔑 Calling biometricPrompt.authenticate()")
         try {
             biometricPrompt.authenticate(promptInfo)
         } catch (e: Exception) {
-            Log.e(TAG, "Error showing biometric prompt: ${e.message}")
+            Timber.tag(TAG).e("🔐❌ Exception showing biometric prompt: ${e.message}")
             callback(KeyUnlockManager.AuthResult.Error(-1, e.message ?: "Unknown error"))
         }
     }

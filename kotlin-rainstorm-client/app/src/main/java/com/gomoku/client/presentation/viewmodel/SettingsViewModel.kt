@@ -1,6 +1,5 @@
 package com.gomoku.client.presentation.viewmodel
 
-import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gomoku.client.crypto.CryptoService
@@ -16,6 +15,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 import javax.inject.Inject
+import timber.log.Timber
 
 /**
  * 设置 ViewModel
@@ -50,7 +50,7 @@ class SettingsViewModel @Inject constructor(
     fun setAppTheme(theme: AppTheme) {
         viewModelScope.launch {
             preferencesManager.setAppTheme(theme)
-            Log.d(TAG, "Theme set to: $theme")
+            Timber.tag(TAG).d("Theme set to: $theme")
         }
     }
 
@@ -66,7 +66,7 @@ class SettingsViewModel @Inject constructor(
     fun setNickname(nickname: String) {
         viewModelScope.launch {
             preferencesManager.setUserNickname(nickname)
-            Log.d(TAG, "Nickname set to: $nickname")
+            Timber.tag(TAG).d("Nickname set to: $nickname")
         }
     }
 
@@ -86,18 +86,24 @@ class SettingsViewModel @Inject constructor(
      * 检查本地是否存在密钥对
      */
     fun checkExistingKey() {
+        Timber.tag(TAG).d(TAG, "🔑 checkExistingKey() called")
         val hasKey = cryptoService.hasKeyPair()
+        Timber.tag(TAG).d(TAG, "🔑 hasKeyPair=$hasKey")
         _hasKeyPair.value = hasKey
 
         if (hasKey) {
             val publicKey = cryptoService.getPublicKey()
+            Timber.tag(TAG).d(TAG, "🔑 Public key exists: ${publicKey != null}")
             if (publicKey != null) {
                 _keyGenerationState.value = KeyGenerationState.Success(publicKey)
+                Timber.tag(TAG).d(TAG, "🔑 Key state: Success")
             } else {
                 _keyGenerationState.value = KeyGenerationState.Idle
+                Timber.tag(TAG).d(TAG, "🔑 Key state: Idle (hasKey=true but publicKey=null)")
             }
         } else {
             _keyGenerationState.value = KeyGenerationState.Idle
+            Timber.tag(TAG).d(TAG, "🔑 Key state: Idle (no key)")
         }
     }
 
@@ -106,16 +112,19 @@ class SettingsViewModel @Inject constructor(
      * 返回 true 表示需要认证，UI 应该显示认证对话框
      */
     fun requestGenerateKeyPair(): Boolean {
-        Log.d(TAG, "Requesting key pair generation with biometric auth")
+        Timber.tag(TAG).d("🔑🔐 requestGenerateKeyPair() called")
+        Timber.tag(TAG).d("🔑🔐 isUnlocked=${keyUnlockManager.isUnlocked.value}")
 
         // Check if already authenticated
         if (keyUnlockManager.isUnlocked.value) {
+            Timber.tag(TAG).d("🔑🔐 Already authenticated, generating key...")
             generateKeyPairInternal()
             return false
         }
 
         // Need biometric authentication first
         _keyGenerationState.value = KeyGenerationState.PendingAuthentication
+        Timber.tag(TAG).d("🔑🔐 Need biometric auth, state=PendingAuthentication")
         return true
     }
 
@@ -123,9 +132,13 @@ class SettingsViewModel @Inject constructor(
      * 在生物识别认证成功后调用
      */
     fun onBiometricAuthenticated() {
+        Timber.tag(TAG).d("🔑🔐✅ onBiometricAuthenticated() called")
         if (_keyGenerationState.value is KeyGenerationState.PendingAuthentication) {
+            Timber.tag(TAG).d("🔑🔐✅ Setting authenticated=true and generating key...")
             keyUnlockManager.setAuthenticated(true)
             generateKeyPairInternal()
+        } else {
+            Timber.tag(TAG).w("🔑🔐❌ onBiometricAuthenticated() called but state is not PendingAuthentication: ${_keyGenerationState.value}")
         }
     }
 
@@ -133,6 +146,7 @@ class SettingsViewModel @Inject constructor(
      * 取消生物识别认证
      */
     fun cancelBiometricAuth() {
+        Timber.tag(TAG).d("🔑🔐❌ cancelBiometricAuth() called")
         _keyGenerationState.value = KeyGenerationState.Idle
     }
 
@@ -140,33 +154,37 @@ class SettingsViewModel @Inject constructor(
      * 内部密钥生成方法（已认证后调用）
      */
     private fun generateKeyPairInternal() {
-        Log.d(TAG, "Generating key pair (authenticated)...")
+        Timber.tag(TAG).d("🔑🔐⚙️ generateKeyPairInternal() called")
 
         viewModelScope.launch {
             _keyGenerationState.value = KeyGenerationState.Generating
+            Timber.tag(TAG).d("🔑🔐⚙️ State=Generating")
 
             try {
+                Timber.tag(TAG).d("🔑🔐⚙️ Calling cryptoService.generateKeyPair()...")
                 val result = cryptoService.generateKeyPair()
 
                 when (result) {
                     is KeyPairResult.Success -> {
+                        Timber.tag(TAG).d("🔑🔐✅ KeyPairResult.Success")
                         val publicKey = cryptoService.getPublicKey()
                         if (publicKey != null) {
+                            Timber.tag(TAG).d("🔑🔐✅ Public key obtained: ${publicKey.take(20)}...")
                             _keyGenerationState.value = KeyGenerationState.Success(publicKey)
                             _hasKeyPair.value = true
-                            Log.d(TAG, "Key pair generated successfully")
                         } else {
+                            Timber.tag(TAG).e("🔑🔐❌ Public key is null after success!")
                             _keyGenerationState.value = KeyGenerationState.Error("Failed to get public key")
                         }
                     }
                     is KeyPairResult.Error -> {
+                        Timber.tag(TAG).e("🔑🔐❌ KeyPairResult.Error: ${result.message}")
                         _keyGenerationState.value = KeyGenerationState.Error(result.message)
-                        Log.e(TAG, "Key generation failed: ${result.message}")
                     }
                 }
             } catch (e: Exception) {
+                Timber.tag(TAG).e("🔑🔐❌ Exception during key generation: ${e.message}")
                 _keyGenerationState.value = KeyGenerationState.Error(e.message ?: "Unknown error")
-                Log.e(TAG, "Key generation exception: ${e.message}")
             }
         }
     }
@@ -203,7 +221,7 @@ class SettingsViewModel @Inject constructor(
         cryptoService.deleteKeyPair()
         _hasKeyPair.value = false
         _keyGenerationState.value = KeyGenerationState.Idle
-        Log.d(TAG, "Key pair deleted")
+        Timber.tag(TAG).d(TAG, "Key pair deleted")
     }
 
     /**
@@ -235,19 +253,19 @@ class SettingsViewModel @Inject constructor(
      * 设置昵称（需要签名验证）
      */
     fun setNicknameWithSignature(nickname: String) {
-        Log.d(TAG, "setNicknameWithSignature: nickname=$nickname")
+        Timber.tag(TAG).d(TAG, "setNicknameWithSignature: nickname=$nickname")
 
         viewModelScope.launch {
             // Ensure connection and wait for handshake
             val result = networkRepository.ensureConnected()
             if (result.isFailure) {
-                Log.e(TAG, "Connection failed: ${result.exceptionOrNull()?.message}")
+                Timber.tag(TAG).e(TAG, "Connection failed: ${result.exceptionOrNull()?.message}")
                 emitEvent(UiEvent.ShowError("Connection failed: ${result.exceptionOrNull()?.message}"))
                 return@launch
             }
 
             val currentPlayerId = stateRepository.getPlayerId()
-            Log.d(TAG, "Ready, playerId=$currentPlayerId")
+            Timber.tag(TAG).d(TAG, "Ready, playerId=$currentPlayerId")
 
             if (currentPlayerId == null) {
                 emitEvent(UiEvent.ShowError("Player ID not available"))
@@ -260,8 +278,8 @@ class SettingsViewModel @Inject constructor(
                 return@launch
             }
 
-            Log.d(TAG, "Signature: ${signature.take(32)}...")
-            Log.d(TAG, "Setting nickname: $nickname")
+            Timber.tag(TAG).d(TAG, "Signature: ${signature.take(32)}...")
+            Timber.tag(TAG).d(TAG, "Setting nickname: $nickname")
 
             // Note: The actual nickname setting would require a ClientMessage.SetNickname
             // For now, just save locally and emit success
@@ -298,6 +316,6 @@ class SettingsViewModel @Inject constructor(
 
     override fun onCleared() {
         super.onCleared()
-        Log.d(TAG, "SettingsViewModel cleared")
+        Timber.tag(TAG).d(TAG, "SettingsViewModel cleared")
     }
 }

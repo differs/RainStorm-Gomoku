@@ -8,12 +8,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 @Singleton
 class KeyUnlockManager @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
     companion object {
+        private const val TAG = "KeyUnlockManager"
         private const val UNLOCK_TIMEOUT_MS = 5 * 60 * 1000L
     }
 
@@ -41,21 +43,42 @@ class KeyUnlockManager @Inject constructor(
             BiometricManager.Authenticators.DEVICE_CREDENTIAL
         )
         return when (result) {
-            BiometricManager.BIOMETRIC_SUCCESS -> BiometricStatus.Available
-            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> BiometricStatus.NoHardware
-            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> BiometricStatus.HardwareUnavailable
-            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> BiometricStatus.NoneEnrolled
-            BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> BiometricStatus.SecurityUpdateRequired
-            else -> BiometricStatus.Unknown
+            BiometricManager.BIOMETRIC_SUCCESS -> {
+                Timber.tag(TAG).d("🔐 BiometricStatus.Available")
+                BiometricStatus.Available
+            }
+            BiometricManager.BIOMETRIC_ERROR_NO_HARDWARE -> {
+                Timber.tag(TAG).w("🔐 BiometricStatus.NoHardware")
+                BiometricStatus.NoHardware
+            }
+            BiometricManager.BIOMETRIC_ERROR_HW_UNAVAILABLE -> {
+                Timber.tag(TAG).w("🔐 BiometricStatus.HardwareUnavailable")
+                BiometricStatus.HardwareUnavailable
+            }
+            BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED -> {
+                Timber.tag(TAG).w("🔐 BiometricStatus.NoneEnrolled")
+                BiometricStatus.NoneEnrolled
+            }
+            BiometricManager.BIOMETRIC_ERROR_SECURITY_UPDATE_REQUIRED -> {
+                Timber.tag(TAG).w("🔐 BiometricStatus.SecurityUpdateRequired")
+                BiometricStatus.SecurityUpdateRequired
+            }
+            else -> {
+                Timber.tag(TAG).e("🔐 BiometricStatus.Unknown (code=$result)")
+                BiometricStatus.Unknown
+            }
         }
     }
 
     fun setAuthenticated(authenticated: Boolean) {
+        Timber.tag(TAG).d("🔐 setAuthenticated($authenticated), wasUnlocked=${_isUnlocked.value}")
         _isUnlocked.value = authenticated
         _unlockState.value = if (authenticated) UnlockState.Unlocked else UnlockState.Locked
+        Timber.tag(TAG).d("🔐 _isUnlocked=${_isUnlocked.value}, _unlockState=${_unlockState.value}")
     }
 
     fun lock() {
+        Timber.tag(TAG).d("🔐 lock() called")
         _isUnlocked.value = false
         _unlockState.value = UnlockState.Locked
     }
@@ -85,6 +108,7 @@ class KeyUnlockManager @Inject constructor(
      * 当应用退出或需要重新认证时调用
      */
     fun onCleared() {
+        Timber.tag(TAG).d("🔐 onCleared() called")
         lock()
         _lastError.value = null
     }

@@ -6,12 +6,16 @@ import android.os.Looper
 import android.util.Log
 import com.gomoku.client.ads.AdManager
 import dagger.hilt.android.HiltAndroidApp
+import timber.log.Timber
 
 @HiltAndroidApp
 class GomokuApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+
+        // Initialize Timber
+        Timber.plant(Timber.DebugTree())
 
         Log.d("GomokuApplication", "Initializing AdMob...")
 

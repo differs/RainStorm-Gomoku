@@ -4,7 +4,6 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.ContextWrapper
-import android.util.Log
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.*
@@ -29,6 +28,7 @@ import com.gomoku.client.presentation.ui.BiometricActivity
 import com.gomoku.client.presentation.viewmodel.KeyGenerationState
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
+import timber.log.Timber
 
 private const val TAG = "AccountSettingsScreen"
 
@@ -212,16 +212,16 @@ fun AccountSettingsScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        Log.d(TAG, "Export private key clicked")
+                                        Timber.tag(TAG).d(TAG, "Export private key clicked")
                                         val privateKey = settingsViewModel.exportPrivateKey()
                                         if (privateKey != null) {
-                                            Log.d(TAG, "Private key exported successfully")
+                                            Timber.tag(TAG).d(TAG, "Private key exported successfully")
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             val clip = ClipData.newPlainText("Gomoku Private Key", privateKey)
                                             clipboard.setPrimaryClip(clip)
                                             Toast.makeText(context, "Private key copied", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            Log.e(TAG, "Failed to export private key")
+                                            Timber.tag(TAG).e(TAG, "Failed to export private key")
                                             Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
                                         }
                                     },
@@ -234,16 +234,16 @@ fun AccountSettingsScreen(
 
                                 OutlinedButton(
                                     onClick = {
-                                        Log.d(TAG, "Export public key clicked")
+                                        Timber.tag(TAG).d(TAG, "Export public key clicked")
                                         val publicKey = settingsViewModel.exportPublicKey()
                                         if (publicKey != null) {
-                                            Log.d(TAG, "Public key exported successfully")
+                                            Timber.tag(TAG).d(TAG, "Public key exported successfully")
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             val clip = ClipData.newPlainText("Gomoku Public Key", publicKey)
                                             clipboard.setPrimaryClip(clip)
                                             Toast.makeText(context, "Public key copied", Toast.LENGTH_SHORT).show()
                                         } else {
-                                            Log.e(TAG, "Failed to export public key")
+                                            Timber.tag(TAG).e(TAG, "Failed to export public key")
                                             Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
                                         }
                                     },
@@ -270,7 +270,7 @@ fun AccountSettingsScreen(
 
                             OutlinedButton(
                                 onClick = {
-                                    Log.d(TAG, "Delete key clicked")
+                                    Timber.tag(TAG).d(TAG, "Delete key clicked")
                                     settingsViewModel.deleteKeyPair()
                                     Toast.makeText(context, "Key deleted", Toast.LENGTH_SHORT).show()
                                 },
@@ -321,16 +321,16 @@ fun AccountSettingsScreen(
                                             importError = "Key cannot be empty"
                                             return@TextButton
                                         }
-                                        Log.d(TAG, "Import key clicked")
+                                        Timber.tag(TAG).d(TAG, "Import key clicked")
                                         val success = settingsViewModel.importPrivateKey(importedKey)
                                         if (success) {
-                                            Log.d(TAG, "Key imported successfully")
+                                            Timber.tag(TAG).d(TAG, "Key imported successfully")
                                             Toast.makeText(context, "Key imported", Toast.LENGTH_SHORT).show()
                                             showImportKeyDialog = false
                                             importedKey = ""
                                             importError = null
                                         } else {
-                                            Log.e(TAG, "Failed to import key")
+                                            Timber.tag(TAG).e(TAG, "Failed to import key")
                                             importError = "Invalid key format"
                                         }
                                     }
@@ -356,8 +356,9 @@ fun AccountSettingsScreen(
                 item {
                     Button(
                         onClick = {
-                            Log.d(TAG, "Generate new key clicked")
+                            Timber.tag(TAG).d("🔑🔘 Generate new key clicked")
                             val needsAuth = settingsViewModel.requestGenerateKeyPair()
+                            Timber.tag(TAG).d("🔑🔘 needsAuth=$needsAuth")
                             if (needsAuth) {
                                 showKeyGenerationDialog = true
                             }
@@ -420,19 +421,44 @@ fun AccountSettingsScreen(
                                         }
                                     }
                                     is KeyGenerationState.PendingAuthentication -> {
-                                        TextButton(onClick = {
-                                            val activity = context.findActivity()
-                                            activity?.let {
-                                                (it as? BiometricActivity)?.authenticateWithBiometrics { result ->
-                                                    if (result is KeyUnlockManager.AuthResult.Success) {
-                                                        settingsViewModel.onBiometricAuthenticated()
-                                                    } else {
-                                                        settingsViewModel.cancelBiometricAuth()
-                                                        showKeyGenerationDialog = false
+                                            TextButton(onClick = {
+                                                Timber.tag(TAG).d("🔐🔑🔔 Authenticate button clicked")
+                                                val activity = context.findActivity()
+                                                activity?.let {
+                                                    Timber.tag(TAG).d("🔐🔑🔔 Found activity: ${it.javaClass.simpleName}")
+                                                    (it as? BiometricActivity)?.let { biometricActivity ->
+                                                        Timber.tag(TAG).d("🔐🔑🔔 Is BiometricActivity, calling authenticateWithBiometrics()")
+                                                        biometricActivity.authenticateWithBiometrics { result ->
+                                                            Timber.tag(TAG).d("🔐🔑🔔 Auth callback received: ${result::class.simpleName}")
+                                                            when (result) {
+                                                                is KeyUnlockManager.AuthResult.Success -> {
+                                                                    Timber.tag(TAG).d("🔐🔑✅ AuthResult.Success, calling onBiometricAuthenticated()")
+                                                                    settingsViewModel.onBiometricAuthenticated()
+                                                                }
+                                                                is KeyUnlockManager.AuthResult.Failed -> {
+                                                                    Timber.tag(TAG).w("🔐🔑❌ AuthResult.Failed")
+                                                                    settingsViewModel.cancelBiometricAuth()
+                                                                    showKeyGenerationDialog = false
+                                                                }
+                                                                is KeyUnlockManager.AuthResult.Cancelled -> {
+                                                                    Timber.tag(TAG).w("🔐🔑❌ AuthResult.Cancelled")
+                                                                    settingsViewModel.cancelBiometricAuth()
+                                                                    showKeyGenerationDialog = false
+                                                                }
+                                                                is KeyUnlockManager.AuthResult.Error -> {
+                                                                    Timber.tag(TAG).e("🔐🔑❌ AuthResult.Error: ${result.message}")
+                                                                    settingsViewModel.cancelBiometricAuth()
+                                                                    showKeyGenerationDialog = false
+                                                                }
+                                                            }
+                                                        }
+                                                    } ?: run {
+                                                        Timber.tag(TAG).e("🔐🔑❌ Activity is not BiometricActivity!")
                                                     }
+                                                } ?: run {
+                                                    Timber.tag(TAG).e("🔐🔑❌ Activity is null!")
                                                 }
-                                            }
-                                        }) {
+                                            }) {
                                             Text("Authenticate")
                                         }
                                     }
@@ -468,11 +494,12 @@ fun AccountSettingsScreen(
             item {
                 Card(
                     onClick = {
-                        Log.d(TAG, "Connect clicked, current state: $keyState")
+                        Timber.tag(TAG).d("🔘🌐 Connect clicked, keyState=$keyState")
                         if (keyState is KeyGenerationState.Success) {
+                            Timber.tag(TAG).d("🔘🌐 Has key, navigating to online play")
                             onOnlinePlay()
                         } else {
-                            Log.d(TAG, "Generating key before connecting...")
+                            Timber.tag(TAG).d("🔘🌐 No key, requesting key generation...")
                             val needsAuth = settingsViewModel.requestGenerateKeyPair()
                             if (needsAuth) {
                                 showKeyGenerationDialog = true

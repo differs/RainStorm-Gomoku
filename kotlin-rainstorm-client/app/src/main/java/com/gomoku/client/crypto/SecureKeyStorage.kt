@@ -13,6 +13,7 @@ import javax.crypto.spec.GCMParameterSpec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import timber.log.Timber
 
 @Singleton
 class SecureKeyStorage @Inject constructor(
@@ -33,8 +34,10 @@ class SecureKeyStorage @Inject constructor(
 
     init {
         if (!keyStore.containsAlias(KEY_ALIAS)) {
-            Log.d(TAG, "Creating new AES key in Android Keystore")
+            Timber.tag(TAG).d("🔐 Creating new AES key in Android Keystore")
             createAesKey()
+        } else {
+            Timber.tag(TAG).d("🔐 AES key already exists in Android Keystore")
         }
     }
 
@@ -51,14 +54,12 @@ class SecureKeyStorage @Inject constructor(
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setUserAuthenticationRequired(true)
-            .setUserAuthenticationParameters(0, KeyProperties.AUTH_BIOMETRIC_STRONG)
-            .setInvalidatedByBiometricEnrollment(true)
+            .setUserAuthenticationRequired(false)
             .build()
 
         keyGenerator.init(keyGenSpec)
         keyGenerator.generateKey()
-        Log.d(TAG, "AES key created with biometric authentication")
+        Timber.tag(TAG).d("🔐 AES key created")
     }
 
     private fun getSecretKey(): SecretKey {
@@ -66,12 +67,18 @@ class SecureKeyStorage @Inject constructor(
     }
 
     fun encrypt(data: ByteArray): String {
+        Timber.tag(TAG).d("🔐 encrypt() called, data.size=${data.size}")
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
+            Timber.tag(TAG).d("🔐 cipher created, initializing...")
             cipher.init(Cipher.ENCRYPT_MODE, getSecretKey())
+            Timber.tag(TAG).d("🔐 cipher initialized")
 
             val iv = cipher.iv
+            Timber.tag(TAG).d("🔐 IV size=${iv.size}")
+            Timber.tag(TAG).d("🔐 Calling doFinal()...")
             val encrypted = cipher.doFinal(data)
+            Timber.tag(TAG).d("🔐 doFinal() success, encrypted.size=${encrypted.size}")
 
             // 组合 IV + 加密数据
             val combined = ByteArray(iv.size + encrypted.size)
@@ -80,7 +87,9 @@ class SecureKeyStorage @Inject constructor(
 
             Base64.encodeToString(combined, Base64.NO_WRAP)
         } catch (e: Exception) {
-            Log.e(TAG, "Encryption failed: ${e.message}")
+            Timber.tag(TAG).e("🔐❌ Encryption failed: ${e.message}")
+            Timber.tag(TAG).e("🔐❌ Exception type: ${e::class.simpleName}")
+            e.printStackTrace()
             throw e
         }
     }
@@ -114,8 +123,16 @@ class SecureKeyStorage @Inject constructor(
 
     fun deleteKey() {
         if (keyStore.containsAlias(KEY_ALIAS)) {
+            Timber.tag(TAG).d("🔐🗑️ Deleting AES key from Android Keystore")
             keyStore.deleteEntry(KEY_ALIAS)
-            Log.d(TAG, "AES key deleted")
+            Timber.tag(TAG).d("🔐🗑️ AES key deleted, will recreate on next use")
+        }
+    }
+
+    fun recreateKeyIfNeeded() {
+        if (!keyStore.containsAlias(KEY_ALIAS)) {
+            Timber.tag(TAG).d("🔐🔄 Recreating AES key in Android Keystore")
+            createAesKey()
         }
     }
 }
