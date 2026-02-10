@@ -1,6 +1,112 @@
-# Rainstorm Android Client 重构计划
+# Rainstorm Android Client 重构计划 - 完成状态
 
-## 一、现状分析
+## 重构完成总结
+
+✅ **所有重构任务已完成**
+
+| 阶段 | 状态 | 标签 |
+|------|------|------|
+| Phase 0: 原始架构 | ✅ | `refactoring/phase0-start` |
+| Phase 1: 基础设施准备 | ✅ | `refactoring/phase1-complete` |
+| Phase 2: 网络监听迁移 | ✅ | `refactoring/phase2-complete` |
+| Phase 3: 游戏逻辑迁移 | ✅ | (已合并到 Phase 4) |
+| Phase 4: 删除 GameRepository | ✅ | `refactoring/phase4-complete` |
+| Phase 5: 编译测试验证 | ✅ | `refactoring/phase5-complete` |
+
+---
+
+## 最终架构
+
+```
+┌─────────────────────────────────────────────────────────────────────────┐
+│                          重构后架构 (清晰)                                │
+├─────────────────────────────────────────────────────────────────────────┤
+│                                                                          │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │                    OnlineGameViewModel                           │   │
+│   │         只依赖 GameStateRepository (单一数据源)                   │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                    │                                     │
+│                                    ▼                                     │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │                   GameStateRepository                            │   │
+│   │   (单一职责：状态管理 + 游戏逻辑，不含网络操作)                     │   │
+│   │                                                                 │   │
+│   │   暴露 StateFlow:                                                │   │
+│   │   - currentGame, player, gameStatus, matchmakingState            │   │
+│   │   - turnTimeRemaining, isMyTurnTimer                             │   │
+│   │                                                                 │   │
+│   │   提供方法:                                                       │   │
+│   │   - updateCurrentGame(), processGameStart()                      │   │
+│   │   - processOpponentMoved(), processGameOver()                    │   │
+│   │   - processYourTurn(), optimisticMove()                          │   │
+│   │   - startTurnTimer(), stopTurnTimer()                            │   │
+│   │   - saveTimerStateForReconnect(), restoreTimerStateForReconnect()│   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                    │                                     │
+│                                    ▼                                     │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │                   GameNetworkRepository                          │   │
+│   │   (单一职责：网络通信)                                             │   │
+│   │                                                                 │   │
+│   │   功能:                                                          │   │
+│   │   - connect(), disconnect(), ensureConnected()                   │   │
+│   │   - quickMatch(), createRoom(), joinRoom()                       │   │
+│   │   - sendMove(), resign(), watchRoom()                            │   │
+│   │   - 所有 WebSocket 消息监听 → 调用 stateRepository               │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                          │
+│   ┌─────────────────────────────────────────────────────────────────┐   │
+│   │                 GomokuWebSocketClient (底层)                      │   │
+│   │                    (纯 WebSocket 传输，无业务逻辑)                 │   │
+│   └─────────────────────────────────────────────────────────────────┘   │
+│                                                                          │
+└─────────────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+## 文件变更清单
+
+### 删除的文件
+- ❌ `GameRepository.kt` - 已迁移到 GameNetworkRepository + GameStateRepository
+
+### 新增/修改的文件
+- ✅ `GameStateRepository.kt` - 增强版 (新增 optimisticMove, 计时器管理, 重连状态)
+- ✅ `GameNetworkRepository.kt` - 完整消息监听
+- ✅ `AppModule.kt` - 更新依赖注入
+- ✅ `ConnectionManager.kt` - 简化为委托模式
+- ✅ `GameUseCases.kt` - 更新所有 UseCase
+- ✅ `OnlineGameViewModel.kt` - 统一状态来源
+
+---
+
+## 验证清单
+
+### 功能验证 (编译通过)
+- ✅ Kotlin 编译: 通过
+- ✅ KSP (Hilt): 通过
+- ✅ 无编译错误
+
+### 架构验证
+- ✅ GameRepository.kt 已删除
+- ✅ OnlineGameViewModel 只依赖 GameStateRepository
+- ✅ 网络代码只存在于 GameNetworkRepository
+- ✅ 状态代码只存在于 GameStateRepository
+- ✅ 无循环依赖
+
+---
+
+## 重构前后的对比
+
+| 指标 | 重构前 | 重构后 |
+|------|--------|--------|
+| Repository 数量 | 3 (职责混合) | 2 (单一职责) |
+| 代码行数 (GameRepository) | ~1300 行 | 已删除 |
+| 网络代码位置 | 2 个文件 | 1 个文件 (GameNetworkRepository) |
+| 状态代码位置 | 2 个文件 | 1 个文件 (GameStateRepository) |
+| 循环依赖 | 存在 | 无 |
+| 单一职责 | ❌ 不满足 | ✅ 满足 |
 
 ### 1.1 当前架构问题
 
