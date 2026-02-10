@@ -25,6 +25,7 @@ import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import kotlinx.coroutines.launch
+import timber.log.Timber
 
 private const val TAG = "MatchmakingScreen"
 
@@ -46,6 +47,10 @@ fun MatchmakingScreen(
     var selectedVariant by remember { mutableStateOf(GameVariant.FREESTYLE) }
     var showPendingGamesDialog by remember { mutableStateOf(false) }
     var pendingGamesList by remember { mutableStateOf<List<PendingGameInfo>>(emptyList()) }
+
+    LaunchedEffect(Unit) {
+        onlineGameViewModel.ensureConnected()
+    }
 
     LaunchedEffect(Unit) {
         onlineGameViewModel.refreshPlayerStats()

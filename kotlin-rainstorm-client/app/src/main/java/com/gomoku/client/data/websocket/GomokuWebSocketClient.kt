@@ -17,6 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import timber.log.Timber
 
 @Singleton
 class GomokuWebSocketClient @Inject constructor(
@@ -38,6 +39,8 @@ class GomokuWebSocketClient @Inject constructor(
 
     suspend fun connect(url: String): Result<Unit> = suspendCancellableCoroutine { continuation ->
         serverUrl = url
+        Timber.tag("WebSocket").d("🔌🌐 connect() called, url=$url")
+
         // Don't set intermediate state - only set DISCONNECTED initially
         _connectionState.value = ConnectionState(status = ConnectionStatus.DISCONNECTED, serverUrl = url)
 
@@ -45,9 +48,11 @@ class GomokuWebSocketClient @Inject constructor(
             .url(url)
             .build()
 
+        Timber.tag("WebSocket").d("🔌🌐 Creating WebSocket connection to $url...")
+
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                Logger.d(TAG, "WebSocket connected")
+                Timber.tag("WebSocket").d("🔌✅ WebSocket connected!")
                 // Set READY immediately on WebSocket open
                 // Note: This doesn't mean handshake is complete, just TCP connected
                 // Real READY state is set by ConnectionManager after handshake
@@ -56,22 +61,23 @@ class GomokuWebSocketClient @Inject constructor(
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
-                Logger.d(TAG, "RAW WS MESSAGE: $text")
+                Timber.tag("WebSocket").d("🔌📩 RAW WS MESSAGE: $text")
                 parseAndEmitMessage(text)
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-                Logger.d(TAG, "WebSocket closing: $code - $reason")
+                Timber.tag("WebSocket").d("🔌🔻 WebSocket closing: $code - $reason")
                 _connectionState.value = ConnectionState(status = ConnectionStatus.DISCONNECTED, serverUrl = serverUrl)
             }
 
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
-                Logger.d(TAG, "WebSocket closed: $code - $reason")
+                Timber.tag("WebSocket").d("🔌🔻 WebSocket closed: $code - $reason")
                 _connectionState.value = ConnectionState(status = ConnectionStatus.DISCONNECTED, serverUrl = serverUrl)
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-                Logger.e(TAG, "WebSocket failure", t)
+                Timber.tag("WebSocket").e("🔌❌ WebSocket failure: ${t.message}")
+                t.printStackTrace()
                 _connectionState.value = ConnectionState(
                     status = ConnectionStatus.ERROR,
                     lastError = t.message ?: "Unknown error",

@@ -55,27 +55,27 @@ class GameNetworkRepository @Inject constructor(
     // ========== 连接管理 ==========
 
     suspend fun connect(url: String = DEFAULT_SERVER_URL): Result<Unit> {
-        Timber.tag(TAG).d("⏺ connect: url=$url")
-        Timber.tag(TAG).d("📍 State: isReady=$isReady, isConnecting=$isConnecting")
+        Timber.tag(TAG).d("🔌🌐 connect() called, url=$url")
+        Timber.tag(TAG).d("🔌🌐 State: isReady=$isReady, isConnecting=$isConnecting, playerId=$playerId")
 
         if (isConnecting && !isReady) {
-            Timber.tag(TAG).w("⚠️ Resetting stale connecting state")
+            Timber.tag(TAG).w("⚠️🔌 Resetting stale connecting state")
             isConnecting = false
             isReady = false
         }
 
         if (isReady) {
-            Timber.tag(TAG).d("✅ Already ready, skipping connect")
+            Timber.tag(TAG).d("✅🔌 Already ready, skipping connect")
             return Result.success(Unit)
         }
         if (isConnecting) {
-            Timber.tag(TAG).w("⏳ Already connecting, returning failure")
+            Timber.tag(TAG).w("⏳🔌 Already connecting, returning failure")
             return Result.failure(IllegalStateException("Already connecting"))
         }
 
         isConnecting = true
         serverUrl = url
-        Timber.tag(TAG).d("🚀 Starting WebSocket connection...")
+        Timber.tag(TAG).d("🚀🔌 Starting WebSocket connection to $url...")
 
         val connectResult = webSocketClient.connect(url)
         if (connectResult.isFailure) {
