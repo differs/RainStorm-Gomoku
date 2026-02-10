@@ -28,7 +28,7 @@ import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.presentation.ui.theme.*
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
-import com.gomoku.client.presentation.viewmodel.SettingsViewModel.KeyGenerationState
+import com.gomoku.client.presentation.viewmodel.KeyGenerationState
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -48,7 +48,7 @@ fun ModeSelectionScreen(
     var keyGenerationError by remember { mutableStateOf<String?>(null) }
 
     val keyGenerationState by settingsViewModel.keyGenerationState.collectAsState()
-    val hasKeyPair = keyGenerationState is SettingsViewModel.KeyGenerationState.Success
+    val hasKeyPair = keyGenerationState is KeyGenerationState.Success
     val currentTheme by settingsViewModel.appTheme.collectAsState()
 
     Scaffold(
@@ -429,11 +429,11 @@ fun ModeSelectionScreen(
     }
 
     LaunchedEffect(keyGenerationState) {
-        if (keyGenerationState is SettingsViewModel.KeyGenerationState.Success) {
+        if (keyGenerationState is KeyGenerationState.Success) {
             showKeyGenerationDialog = false
             keyGenerationError = null
-        } else if (keyGenerationState is SettingsViewModel.KeyGenerationState.Error) {
-            keyGenerationError = (keyGenerationState as SettingsViewModel.KeyGenerationState.Error).message
+        } else if (keyGenerationState is KeyGenerationState.Error) {
+            keyGenerationError = (keyGenerationState as KeyGenerationState.Error).message
         }
     }
 
@@ -444,7 +444,7 @@ fun ModeSelectionScreen(
             title = { Text(stringResource(R.string.generating_identity_key)) },
             text = {
                 when (val state = keyGenerationState) {
-                    is SettingsViewModel.KeyGenerationState.Generating -> {
+                    is KeyGenerationState.Generating -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -453,7 +453,7 @@ fun ModeSelectionScreen(
                             Text(stringResource(R.string.generating_key_pair))
                         }
                     }
-                    is SettingsViewModel.KeyGenerationState.Error -> {
+                    is KeyGenerationState.Error -> {
                         Text(stringResource(R.string.failed_to_generate_key, state.message))
                     }
                     else -> {
@@ -462,7 +462,7 @@ fun ModeSelectionScreen(
                 }
             },
             confirmButton = {
-                if (keyGenerationState is SettingsViewModel.KeyGenerationState.Success) {
+                if (keyGenerationState is KeyGenerationState.Success) {
                     TextButton(onClick = {
                         showKeyGenerationDialog = false
                         onPlayOnline()
@@ -472,7 +472,7 @@ fun ModeSelectionScreen(
                 }
             },
             dismissButton = {
-                if (keyGenerationState !is SettingsViewModel.KeyGenerationState.Generating) {
+                if (keyGenerationState !is KeyGenerationState.Generating) {
                     TextButton(onClick = { showKeyGenerationDialog = false }) {
                         Text(stringResource(R.string.cancel))
                     }

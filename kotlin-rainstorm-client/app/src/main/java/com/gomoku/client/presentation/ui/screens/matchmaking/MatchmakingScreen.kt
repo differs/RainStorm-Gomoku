@@ -306,14 +306,14 @@ private fun MatchmakingSearchingContent(
         Spacer(modifier = Modifier.height(24.dp))
 
         Text(
-            text = stringResource(R.string.searching_for_opponent),
+            text = stringResource(R.string.searching_opponent),
             style = MaterialTheme.typography.headlineSmall
         )
 
         Spacer(modifier = Modifier.height(8.dp))
 
         Text(
-            text = stringResource(R.string.variant_format, selectedVariant.displayName),
+            text = "${stringResource(R.string.variant)}: ${selectedVariant.name}",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -323,13 +323,13 @@ private fun MatchmakingSearchingContent(
         waitTimeSeconds?.let { seconds ->
             if (seconds > 0) {
                 Text(
-                    text = stringResource(R.string.queue_format, seconds),
+                    text = stringResource(R.string.estimated_wait, seconds),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
             } else if (estimatedWait > 0) {
                 Text(
-                    text = stringResource(R.string.estimated_wait_format, estimatedWait),
+                    text = stringResource(R.string.estimated_wait, estimatedWait),
                     style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.primary
                 )
@@ -387,10 +387,10 @@ private fun ConnectionStatusCard(
             Column {
                 Text(
                     text = when (connectionState.status) {
-                        ConnectionStatus.READY -> stringResource(R.string.connected)
+                        ConnectionStatus.READY -> stringResource(R.string.connected_server)
                         ConnectionStatus.CONNECTING -> stringResource(R.string.connecting)
                         ConnectionStatus.DISCONNECTED -> stringResource(R.string.disconnected)
-                        ConnectionStatus.ERROR -> stringResource(R.string.connection_error)
+                        ConnectionStatus.ERROR -> stringResource(R.string.error_connection)
                     },
                     style = MaterialTheme.typography.titleMedium
                 )
@@ -434,7 +434,7 @@ private fun PlayerInfoCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = stringResource(R.string.your_stats),
+                    text = stringResource(R.string.player_stats),
                     style = MaterialTheme.typography.titleMedium
                 )
 
@@ -470,7 +470,7 @@ private fun PlayerInfoCard(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = stringResource(R.string.wld_format, wins, losses, draws),
+                        text = "W: $wins L: $losses D: $draws",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -483,7 +483,7 @@ private fun PlayerInfoCard(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = stringResource(R.string.max_streak_format, maxStreak),
+                        text = "${stringResource(R.string.max_win_streak)}: $maxStreak",
                         style = MaterialTheme.typography.bodySmall
                     )
                 }
@@ -541,7 +541,7 @@ private fun PendingGamesDialog(
                 ) {
                     items(games) { game ->
                         Card(
-                            onClick = { onResumeGame(game.roomId) },
+                            onClick = { onResumeGame(game.gameId) },
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Row(
@@ -559,11 +559,11 @@ private fun PendingGamesDialog(
 
                                 Column(modifier = Modifier.weight(1f)) {
                                     Text(
-                                        text = game.opponentNickname ?: stringResource(R.string.unknown),
+                                        text = game.opponentRankName.ifEmpty { game.opponentId },
                                         style = MaterialTheme.typography.bodyMedium
                                     )
                                     Text(
-                                        text = stringResource(R.string.game_format, game.moveNumber),
+                                        text = "${stringResource(R.string.move_format)} ${game.moveNumber}",
                                         style = MaterialTheme.typography.bodySmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant
                                     )
@@ -576,7 +576,7 @@ private fun PendingGamesDialog(
         },
         confirmButton = {
             TextButton(onClick = onStartNewGame) {
-                Text(stringResource(R.string.start_new_game))
+                Text(stringResource(R.string.new_game))
             }
         },
         dismissButton = {

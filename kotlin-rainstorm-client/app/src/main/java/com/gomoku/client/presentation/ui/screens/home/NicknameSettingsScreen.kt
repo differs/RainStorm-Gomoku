@@ -23,16 +23,18 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
 import com.gomoku.client.ads.AdManager
 import com.gomoku.client.domain.model.ConnectionStatus
-import com.gomoku.client.presentation.viewmodel.GameViewModel
+import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
+import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 
 @Composable
 fun NicknameSettingsScreen(
     onBack: () -> Unit,
-    viewModel: GameViewModel = hiltViewModel()
+    settingsViewModel: SettingsViewModel = hiltViewModel(),
+    onlineGameViewModel: OnlineGameViewModel = hiltViewModel()
 ) {
     val context = LocalContext.current
-    val nickname by viewModel.userNickname.collectAsState()
-    val connectionStatus by viewModel.connectionState.collectAsState()
+    val nickname by settingsViewModel.userNickname.collectAsState()
+    val connectionState by onlineGameViewModel.connectionState.collectAsState()
     var editedNickname by remember { mutableStateOf(nickname) }
     var showError by remember { mutableStateOf<String?>(null) }
     var hasWatchedAd by remember { mutableStateOf(false) }
@@ -43,13 +45,13 @@ fun NicknameSettingsScreen(
     }
 
     LaunchedEffect(Unit) {
-        if (connectionStatus.status != ConnectionStatus.READY) {
+        if (connectionState.status != ConnectionStatus.READY) {
             Log.d("NicknameSettings", "Auto-connecting...")
-            viewModel.connectToServer()
+            onlineGameViewModel.ensureConnected()
         }
     }
 
-    if (connectionStatus.status != ConnectionStatus.READY) {
+    if (connectionState.status != ConnectionStatus.READY) {
         AlertDialog(
             onDismissRequest = { },
             containerColor = MaterialTheme.colorScheme.surface,
@@ -96,8 +98,7 @@ fun NicknameSettingsScreen(
                                     Toast.makeText(context, context.getString(R.string.ad_failed), Toast.LENGTH_SHORT).show()
                                 }
                             )
-                        },
-                        enabled = !isAdLoading
+                        }
                     ) {
                         Icon(Icons.Default.PlayCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
@@ -106,15 +107,11 @@ fun NicknameSettingsScreen(
                 }
             },
             dismissButton = {
-                TextButton(
-                    onClick = onBack,
-                    enabled = !isAdLoading
-                ) {
-                    Text(stringResource(R.string.cancel))
+                TextButton(onClick = { hasWatchedAd = true }) {
+                    Text(stringResource(R.string.skip))
                 }
             }
         )
-        return@NicknameSettingsScreen
     }
 
     Scaffold(
@@ -123,13 +120,16 @@ fun NicknameSettingsScreen(
                 title = { Text(stringResource(R.string.nickname_settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.back)
+                        )
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primaryContainer,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimaryContainer
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary
                 )
             )
         }
@@ -138,99 +138,48 @@ fun NicknameSettingsScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(paddingValues)
-                .padding(horizontal = 16.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(vertical = 16.dp)
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             item {
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.surfaceVariant
-                    )
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(16.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.nickname_description),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(8.dp))
-
-                        OutlinedTextField(
-                            value = editedNickname,
-                            onValueChange = {
-                                editedNickname = it
-                                showError = null
-                            },
-                            label = { Text(stringResource(R.string.your_nickname)) },
-                            placeholder = { Text(stringResource(R.string.nickname_placeholder)) },
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(
-                                capitalization = KeyboardCapitalization.Words,
-                                imeAction = ImeAction.Done
-                            ),
-                            isError = showError != null,
-                            supportingText = if (showError != null) {{ Text(showError!!) }} else null,
-                            modifier = Modifier.fillMaxWidth()
-                        )
-
-                        Text(
-                            text = stringResource(R.string.nickname_tip),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.7f),
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
+                Text(
+                    text = stringResource(R.string.nickname_description),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
 
             item {
-                Row(
+                OutlinedTextField(
+                    value = editedNickname,
+                    onValueChange = { editedNickname = it },
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(16.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            editedNickname = nickname
-                            showError = null
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(stringResource(R.string.reset))
-                    }
+                    label = { Text(stringResource(R.string.nickname)) },
+                    leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
+                    keyboardOptions = KeyboardOptions(
+                        capitalization = KeyboardCapitalization.Words,
+                        imeAction = ImeAction.Done
+                    ),
+                    singleLine = true,
+                    isError = showError != null,
+                    supportingText = showError?.let { { error -> { Text(error) } } }
+                )
+            }
 
-                    Button(
-                        onClick = {
-                            val trimmed = editedNickname.trim()
-                            when {
-                                trimmed.isEmpty() -> {
-                                    showError = context.getString(R.string.nickname_empty_error)
-                                }
-                                trimmed.length > 20 -> {
-                                    showError = context.getString(R.string.nickname_too_long)
-                                }
-                                else -> {
-                                    viewModel.setNicknameWithSignature(trimmed)
-                                    Toast.makeText(context, R.string.nickname_saved, Toast.LENGTH_SHORT).show()
-                                    onBack()
-                                }
-                            }
-                        },
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Icon(Icons.Default.Edit, contentDescription = null)
-                        Spacer(modifier = Modifier.width(8.dp))
-                        Text(stringResource(R.string.save))
-                    }
+            item {
+                Button(
+                    onClick = {
+                        if (editedNickname.isBlank()) {
+                            showError = context.getString(R.string.nickname_empty_error)
+                            return@Button
+                        }
+                        settingsViewModel.setNickname(editedNickname)
+                        Toast.makeText(context, context.getString(R.string.nickname_saved), Toast.LENGTH_SHORT).show()
+                        onBack()
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(stringResource(R.string.save))
                 }
             }
 
@@ -238,9 +187,7 @@ fun NicknameSettingsScreen(
                 Text(
                     text = stringResource(R.string.nickname_network_notice),
                     style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f),
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.fillMaxWidth()
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
         }
