@@ -73,25 +73,37 @@ fun LocalGameScreen(
         }
     }
 
-    val gameTitle = when (uiState.selectedColor) {
-        Stone.BLACK -> stringResource(R.string.local_mode_pvp)
-        Stone.WHITE -> stringResource(R.string.vs_ai_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() })
+    val gameTitle = when (uiState.gameMode) {
+        GameMode.LOCAL_AI -> when (uiState.selectedColor) {
+            Stone.BLACK -> stringResource(R.string.local_mode_pvp)
+            Stone.WHITE -> stringResource(R.string.vs_ai_format, aiDifficulty.name.lowercase().replaceFirstChar { it.uppercase() })
+            else -> stringResource(R.string.local_mode_pvp)
+        }
+        GameMode.LOCAL_PVP -> stringResource(R.string.local_mode_pvp)
         else -> stringResource(R.string.local_mode_pvp)
     }
 
-    val opponentName = when {
-        uiState.selectedColor == Stone.BLACK && !uiState.isAiTurn -> stringResource(R.string.player_2)
-        uiState.selectedColor == Stone.WHITE && uiState.isAiTurn -> stringResource(R.string.ai)
-        uiState.selectedColor == Stone.BLACK -> stringResource(R.string.ai)
+    val opponentName = when (uiState.gameMode) {
+        GameMode.LOCAL_AI -> when {
+            uiState.selectedColor == Stone.BLACK && !uiState.isAiTurn -> stringResource(R.string.player_2)
+            uiState.selectedColor == Stone.WHITE && uiState.isAiTurn -> stringResource(R.string.ai)
+            uiState.selectedColor == Stone.BLACK -> stringResource(R.string.ai)
+            else -> stringResource(R.string.player_2)
+        }
+        GameMode.LOCAL_PVP -> stringResource(R.string.player_2)
         else -> stringResource(R.string.player_2)
     }
 
-    val opponentElo = when {
-        uiState.isAiTurn -> when (aiDifficulty) {
-            AIDifficulty.EASY -> 800
-            AIDifficulty.MEDIUM -> 1200
-            AIDifficulty.HARD -> 1800
+    val opponentElo = when (uiState.gameMode) {
+        GameMode.LOCAL_AI -> when (uiState.isAiTurn) {
+            true -> when (aiDifficulty) {
+                AIDifficulty.EASY -> 800
+                AIDifficulty.MEDIUM -> 1200
+                AIDifficulty.HARD -> 1800
+            }
+            else -> null
         }
+        GameMode.LOCAL_PVP -> null
         else -> null
     }
 

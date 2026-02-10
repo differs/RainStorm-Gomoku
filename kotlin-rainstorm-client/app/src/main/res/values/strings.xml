@@ -479,4 +479,6 @@
     <string name="back_1">Back</string>
     <string name="game_statistics_2">Game Statistics</string>
     <string name="back_2">Back</string>
+    <string name="biometric_auth_required">Biometric authentication required to generate your identity key.</string>
+    <string name="authenticate">Authenticate</string>
 </resources>

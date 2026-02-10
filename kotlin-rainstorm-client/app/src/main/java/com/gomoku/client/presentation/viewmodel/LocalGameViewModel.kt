@@ -102,10 +102,15 @@ class LocalGameViewModel @Inject constructor(
             player = currentState.currentPlayer,
             moveNumber = currentState.moveHistory.size + 1
         )
+
+        // Determine if AI should move next
+        val shouldAiMove = _uiState.value.gameMode == GameMode.LOCAL_AI &&
+                          newState.currentPlayer != _uiState.value.selectedColor
+
         _uiState.value = _uiState.value.copy(
             moveHistory = _uiState.value.moveHistory + moveRecord,
             currentPlayer = newState.currentPlayer,
-            isAiTurn = newState.currentPlayer == _uiState.value.selectedColor.opposite(),
+            isAiTurn = shouldAiMove,
             showConfirmationDialog = false,
             pendingConfirmationPoint = null
         )

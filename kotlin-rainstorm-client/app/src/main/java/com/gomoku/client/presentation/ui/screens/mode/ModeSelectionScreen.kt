@@ -28,8 +28,10 @@ import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.presentation.ui.theme.*
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
-import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import com.gomoku.client.presentation.viewmodel.KeyGenerationState
+import com.gomoku.client.presentation.viewmodel.SettingsViewModel
+import com.gomoku.client.crypto.KeyUnlockManager
+import androidx.compose.ui.platform.LocalContext
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,6 +53,7 @@ fun ModeSelectionScreen(
     val keyGenerationState by settingsViewModel.keyGenerationState.collectAsState()
     val hasKeyPair = keyGenerationState is KeyGenerationState.Success
     val currentTheme by settingsViewModel.appTheme.collectAsState()
+    val context = LocalContext.current
 
     Scaffold(
         topBar = {
@@ -217,9 +220,12 @@ fun ModeSelectionScreen(
                             Log.d("ModeSelection", "Navigating to online mode")
                             onPlayOnline()
                         } else {
-                            Log.d("ModeSelection", "No key pair, starting key generation")
-                            settingsViewModel.generateKeyPair()
-                            showKeyGenerationDialog = true
+                            Log.d("ModeSelection", "No key pair, requesting key generation with auth")
+                            // Request key generation with biometric authentication
+                            val needsAuth = settingsViewModel.requestGenerateKeyPair()
+                            if (needsAuth) {
+                                showKeyGenerationDialog = true
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),
@@ -440,11 +446,21 @@ fun ModeSelectionScreen(
 
     if (showKeyGenerationDialog) {
         AlertDialog(
-            onDismissRequest = { },
+            onDismissRequest = {
+                if (keyGenerationState is KeyGenerationState.PendingAuthentication) {
+                    settingsViewModel.cancelBiometricAuth()
+                    showKeyGenerationDialog = false
+                }
+            },
             containerColor = MaterialTheme.colorScheme.surface,
             title = { Text(stringResource(R.string.generating_identity_key)) },
             text = {
                 when (val state = keyGenerationState) {
+                    is KeyGenerationState.PendingAuthentication -> {
+                        Column {
+                            Text(stringResource(R.string.biometric_auth_required))
+                        }
+                    }
                     is KeyGenerationState.Generating -> {
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
@@ -463,17 +479,36 @@ fun ModeSelectionScreen(
                 }
             },
             confirmButton = {
-                if (keyGenerationState is KeyGenerationState.Success) {
-                    TextButton(onClick = {
-                        showKeyGenerationDialog = false
-                        onPlayOnline()
-                    }) {
-                        Text(stringResource(R.string.continue_to_online))
+                when (keyGenerationState) {
+                    is KeyGenerationState.Success -> {
+                        TextButton(onClick = {
+                            showKeyGenerationDialog = false
+                            onPlayOnline()
+                        }) {
+                            Text(stringResource(R.string.continue_to_online))
+                        }
                     }
+                    is KeyGenerationState.PendingAuthentication -> {
+                        TextButton(onClick = {
+                            val activity = context as? com.gomoku.client.presentation.ui.BiometricActivity
+                            activity?.authenticateWithBiometrics { result ->
+                                if (result is KeyUnlockManager.AuthResult.Success) {
+                                    settingsViewModel.onBiometricAuthenticated()
+                                } else {
+                                    settingsViewModel.cancelBiometricAuth()
+                                    showKeyGenerationDialog = false
+                                }
+                            }
+                        }) {
+                            Text(stringResource(R.string.authenticate))
+                        }
+                    }
+                    else -> {}
                 }
             },
             dismissButton = {
-                if (keyGenerationState !is KeyGenerationState.Generating) {
+                if (keyGenerationState !is KeyGenerationState.Generating &&
+                    keyGenerationState !is KeyGenerationState.PendingAuthentication) {
                     TextButton(onClick = { showKeyGenerationDialog = false }) {
                         Text(stringResource(R.string.cancel))
                     }

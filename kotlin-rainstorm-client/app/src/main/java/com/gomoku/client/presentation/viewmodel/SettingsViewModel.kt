@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gomoku.client.crypto.CryptoService
 import com.gomoku.client.crypto.KeyPairResult
+import com.gomoku.client.crypto.KeyUnlockManager
 import com.gomoku.client.data.preferences.PreferencesManager
 import com.gomoku.client.data.repository.GameNetworkRepository
 import com.gomoku.client.data.repository.GameStateRepository
@@ -29,7 +30,8 @@ class SettingsViewModel @Inject constructor(
     private val preferencesManager: PreferencesManager,
     private val cryptoService: CryptoService,
     private val networkRepository: GameNetworkRepository,
-    private val stateRepository: GameStateRepository
+    private val stateRepository: GameStateRepository,
+    private val keyUnlockManager: KeyUnlockManager
 ) : ViewModel() {
 
     companion object {
@@ -100,10 +102,45 @@ class SettingsViewModel @Inject constructor(
     }
 
     /**
-     * 生成新的密钥对
+     * 生成新的密钥对 - 需要生物识别认证
+     * 返回 true 表示需要认证，UI 应该显示认证对话框
      */
-    fun generateKeyPair() {
-        Log.d(TAG, "Generating key pair...")
+    fun requestGenerateKeyPair(): Boolean {
+        Log.d(TAG, "Requesting key pair generation with biometric auth")
+
+        // Check if already authenticated
+        if (keyUnlockManager.isUnlocked.value) {
+            generateKeyPairInternal()
+            return false
+        }
+
+        // Need biometric authentication first
+        _keyGenerationState.value = KeyGenerationState.PendingAuthentication
+        return true
+    }
+
+    /**
+     * 在生物识别认证成功后调用
+     */
+    fun onBiometricAuthenticated() {
+        if (_keyGenerationState.value is KeyGenerationState.PendingAuthentication) {
+            keyUnlockManager.setAuthenticated(true)
+            generateKeyPairInternal()
+        }
+    }
+
+    /**
+     * 取消生物识别认证
+     */
+    fun cancelBiometricAuth() {
+        _keyGenerationState.value = KeyGenerationState.Idle
+    }
+
+    /**
+     * 内部密钥生成方法（已认证后调用）
+     */
+    private fun generateKeyPairInternal() {
+        Log.d(TAG, "Generating key pair (authenticated)...")
 
         viewModelScope.launch {
             _keyGenerationState.value = KeyGenerationState.Generating

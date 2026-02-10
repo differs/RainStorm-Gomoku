@@ -25,6 +25,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
 import com.gomoku.client.crypto.KeyUnlockManager
+import com.gomoku.client.presentation.ui.BiometricActivity
 import com.gomoku.client.presentation.viewmodel.KeyGenerationState
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
@@ -57,11 +58,18 @@ fun AccountSettingsScreen(
 
     var showKeyInfoDialog by remember { mutableStateOf(false) }
     var showImportKeyDialog by remember { mutableStateOf(false) }
+    var showKeyGenerationDialog by remember { mutableStateOf(false) }
     var importedKey by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         settingsViewModel.checkExistingKey()
+    }
+
+    LaunchedEffect(keyState) {
+        if (keyState is KeyGenerationState.Success) {
+            showKeyGenerationDialog = false
+        }
     }
 
     Scaffold(
@@ -349,7 +357,10 @@ fun AccountSettingsScreen(
                     Button(
                         onClick = {
                             Log.d(TAG, "Generate new key clicked")
-                            settingsViewModel.generateKeyPair()
+                            val needsAuth = settingsViewModel.requestGenerateKeyPair()
+                            if (needsAuth) {
+                                showKeyGenerationDialog = true
+                            }
                         },
                         modifier = Modifier.fillMaxWidth(),
                         enabled = keyState !is KeyGenerationState.Generating
@@ -364,6 +375,79 @@ fun AccountSettingsScreen(
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
                         Text("Generate Key")
+                    }
+
+                    if (showKeyGenerationDialog) {
+                        AlertDialog(
+                            onDismissRequest = {
+                                if (keyState is KeyGenerationState.PendingAuthentication) {
+                                    settingsViewModel.cancelBiometricAuth()
+                                    showKeyGenerationDialog = false
+                                }
+                            },
+                            title = { Text("Generating Identity Key") },
+                            text = {
+                                when (val state = keyState) {
+                                    is KeyGenerationState.PendingAuthentication -> {
+                                        Column {
+                                            Text("Biometric authentication required")
+                                        }
+                                    }
+                                    is KeyGenerationState.Generating -> {
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                        ) {
+                                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
+                                            Text("Generating key pair...")
+                                        }
+                                    }
+                                    is KeyGenerationState.Error -> {
+                                        Text("Failed to generate key: ${state.message}")
+                                    }
+                                    else -> {
+                                        Text("Please authenticate to generate your cryptographic identity key.")
+                                    }
+                                }
+                            },
+                            confirmButton = {
+                                when (keyState) {
+                                    is KeyGenerationState.Success -> {
+                                        TextButton(onClick = {
+                                            showKeyGenerationDialog = false
+                                        }) {
+                                            Text("Continue")
+                                        }
+                                    }
+                                    is KeyGenerationState.PendingAuthentication -> {
+                                        TextButton(onClick = {
+                                            val activity = context.findActivity()
+                                            activity?.let {
+                                                (it as? BiometricActivity)?.authenticateWithBiometrics { result ->
+                                                    if (result is KeyUnlockManager.AuthResult.Success) {
+                                                        settingsViewModel.onBiometricAuthenticated()
+                                                    } else {
+                                                        settingsViewModel.cancelBiometricAuth()
+                                                        showKeyGenerationDialog = false
+                                                    }
+                                                }
+                                            }
+                                        }) {
+                                            Text("Authenticate")
+                                        }
+                                    }
+                                    else -> {}
+                                }
+                            },
+                            dismissButton = {
+                                if (keyState !is KeyGenerationState.Generating &&
+                                    keyState !is KeyGenerationState.PendingAuthentication) {
+                                    TextButton(onClick = { showKeyGenerationDialog = false }) {
+                                        Text("Cancel")
+                                    }
+                                }
+                            }
+                        )
                     }
                 }
             }
@@ -389,7 +473,10 @@ fun AccountSettingsScreen(
                             onOnlinePlay()
                         } else {
                             Log.d(TAG, "Generating key before connecting...")
-                            settingsViewModel.generateKeyPair()
+                            val needsAuth = settingsViewModel.requestGenerateKeyPair()
+                            if (needsAuth) {
+                                showKeyGenerationDialog = true
+                            }
                         }
                     },
                     modifier = Modifier.fillMaxWidth()
