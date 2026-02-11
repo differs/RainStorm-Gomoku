@@ -87,28 +87,36 @@ fun MatchmakingScreen(
     }
 
     LaunchedEffect(currentGame, matchmakingState.status, gameStatus, pendingReconnectGameId) {
+        Timber.tag(TAG).d("🔄 LaunchedEffect triggered: currentGame=${currentGame?.id}, gameStatus=$gameStatus, pendingReconnectGameId=$pendingReconnectGameId")
+
         // 恢复游戏或匹配成功，导航到游戏页面
-        if (currentGame == null) return@LaunchedEffect
+        if (currentGame == null) {
+            Timber.tag(TAG).d("🔄 currentGame is null, skipping navigation")
+            return@LaunchedEffect
+        }
 
         // 添加小延迟确保状态已完全更新
-        delay(50)
+        delay(100)
 
         when {
             // 重新连接恢复的游戏
             gameStatus == GameStatus.IN_PROGRESS && pendingReconnectGameId != null -> {
-                Log.d(TAG, "Game restored (reconnect), navigating to game screen...")
+                Timber.tag(TAG). d("🎮 Game restored (reconnect), navigating to game screen...")
                 pendingReconnectGameId = null
                 onGameStart()
             }
             // 启动时恢复游戏
             gameStatus == GameStatus.IN_PROGRESS && currentGame?.outcome == null -> {
-                Log.d(TAG, "Game in progress (startup), navigating to game screen...")
+                Timber.tag(TAG).d("🎮 Game in progress (startup), navigating to game screen...")
                 onGameStart()
             }
             // 新匹配成功
             matchmakingState.status == MatchmakingStatus.FOUND -> {
-                Log.d(TAG, "Match found! Navigating to game screen...")
+                Timber.tag(TAG).d("🎮 Match found! Navigating to game screen...")
                 onGameStart()
+            }
+            else -> {
+                Timber.tag(TAG).d("🔄 Navigation skipped: gameStatus=$gameStatus, pendingReconnectGameId=$pendingReconnectGameId, matchmakingStatus=${matchmakingState.status}")
             }
         }
     }
