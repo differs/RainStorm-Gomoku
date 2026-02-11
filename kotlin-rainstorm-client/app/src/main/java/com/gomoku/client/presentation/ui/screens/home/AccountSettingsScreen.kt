@@ -55,12 +55,44 @@ fun AccountSettingsScreen(
     val context = LocalContext.current
     val keyState = settingsViewModel.keyGenerationState.collectAsState().value
     val hasKeyPair = settingsViewModel.hasKeyPair.collectAsState().value
+    val pendingOperation = settingsViewModel.pendingKeyOperation.collectAsState().value
 
     var showKeyInfoDialog by remember { mutableStateOf(false) }
     var showImportKeyDialog by remember { mutableStateOf(false) }
     var showKeyGenerationDialog by remember { mutableStateOf(false) }
     var importedKey by remember { mutableStateOf("") }
     var importError by remember { mutableStateOf<String?>(null) }
+
+    // 处理挂起的密钥操作，自动触发生物识别
+    LaunchedEffect(pendingOperation) {
+        if (pendingOperation != null) {
+            Timber.tag(TAG).d("🔐 pendingKeyOperation detected: $pendingOperation, triggering biometric auth")
+            val activity = context.findActivity() as? BiometricActivity
+            activity?.authenticateWithBiometrics { result ->
+                when (result) {
+                    is KeyUnlockManager.AuthResult.Success -> {
+                        Timber.tag(TAG).d("🔐✅ Biometric auth success for pending operation")
+                        settingsViewModel.onKeyAuthenticated()
+                    }
+                    is KeyUnlockManager.AuthResult.Failed -> {
+                        Timber.tag(TAG).e("🔐❌ Biometric auth failed for pending operation")
+                        settingsViewModel.cancelPendingKeyOperation()
+                    }
+                    is KeyUnlockManager.AuthResult.Error -> {
+                        Timber.tag(TAG).e("🔐❌ Biometric auth error: ${result.message}")
+                        settingsViewModel.cancelPendingKeyOperation()
+                    }
+                    is KeyUnlockManager.AuthResult.Cancelled -> {
+                        Timber.tag(TAG).d("🔐❌ Biometric auth cancelled for pending operation")
+                        settingsViewModel.cancelPendingKeyOperation()
+                    }
+                }
+            } ?: run {
+                Timber.tag(TAG).e("🔐❌ Activity is not BiometricActivity, cannot authenticate")
+                settingsViewModel.cancelPendingKeyOperation()
+            }
+        }
+    }
 
     LaunchedEffect(Unit) {
         settingsViewModel.checkExistingKey()

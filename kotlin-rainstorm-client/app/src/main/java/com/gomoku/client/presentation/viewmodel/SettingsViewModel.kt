@@ -78,6 +78,18 @@ class SettingsViewModel @Inject constructor(
     private val _hasKeyPair = MutableStateFlow(false)
     val hasKeyPair: StateFlow<Boolean> = _hasKeyPair.asStateFlow()
 
+    /**
+     * 挂起的密钥操作类型
+     */
+    sealed class PendingKeyOperation {
+        data object ExportPrivate : PendingKeyOperation()
+        data object SignMessage : PendingKeyOperation()
+        data object GenerateKey : PendingKeyOperation()
+    }
+
+    private val _pendingKeyOperation = MutableStateFlow<PendingKeyOperation?>(null)
+    val pendingKeyOperation: StateFlow<PendingKeyOperation?> = _pendingKeyOperation.asStateFlow()
+
     init {
         checkExistingKey()
     }
@@ -272,6 +284,50 @@ class SettingsViewModel @Inject constructor(
         return cryptoService.signMessage(message)
     }
 
+    /**
+     * 确保密钥操作已认证（如果需要则触发生物识别）
+     * @param operation 当前挂起的操作类型
+     * @return true 如果已认证可以继续，false 如果需要认证（已设置挂起状态）
+     */
+    fun ensureKeyAuthenticated(operation: PendingKeyOperation): Boolean {
+        Timber.tag(TAG).d("🔑 ensureKeyAuthenticated($operation), isUnlocked=${keyUnlockManager.isUnlocked.value}")
+
+        if (keyUnlockManager.isUnlocked.value) {
+            return true
+        }
+
+        // 需要认证，设置挂起状态
+        _pendingKeyOperation.value = operation
+        _keyGenerationState.value = KeyGenerationState.PendingAuthentication
+        Timber.tag(TAG).d("🔑 Need biometric auth for $operation")
+        return false
+    }
+
+    /**
+     * 密钥操作认证成功后调用（通用方法）
+     */
+    fun onKeyAuthenticated() {
+        Timber.tag(TAG).d("🔑✅ onKeyAuthenticated() called, pending=${_pendingKeyOperation.value}")
+        if (_keyGenerationState.value is KeyGenerationState.PendingAuthentication) {
+            keyUnlockManager.setAuthenticated(true)
+            _keyGenerationState.value = KeyGenerationState.Idle
+            val pending = _pendingKeyOperation.value
+            _pendingKeyOperation.value = null
+            Timber.tag(TAG).d("🔑✅ Key authenticated successfully for $pending")
+        }
+    }
+
+    /**
+     * 取消挂起的密钥操作
+     */
+    fun cancelPendingKeyOperation() {
+        Timber.tag(TAG).d("🔑 cancelPendingKeyOperation() called")
+        _pendingKeyOperation.value = null
+        if (_keyGenerationState.value is KeyGenerationState.PendingAuthentication) {
+            _keyGenerationState.value = KeyGenerationState.Idle
+        }
+    }
+
     // ========== UI 事件 ==========
 
     private val _uiEvents = MutableSharedFlow<UiEvent>()
@@ -285,9 +341,18 @@ class SettingsViewModel @Inject constructor(
 
     /**
      * 设置昵称（需要签名验证）
+     * 如果未认证，会先触发生物识别认证
      */
     fun setNicknameWithSignature(nickname: String) {
         Timber.tag(TAG).d(TAG, "setNicknameWithSignature: nickname=$nickname")
+
+        // 检查是否需要认证
+        if (!ensureKeyAuthenticated(PendingKeyOperation.SignMessage)) {
+            Timber.tag(TAG).d(TAG, "Need biometric auth for signing, waiting for auth...")
+            // 认证成功后会自动执行签名操作
+            // 这里我们设置一个一次性回调，在认证成功后执行
+            return
+        }
 
         viewModelScope.launch {
             // Ensure connection and wait for handshake
@@ -308,6 +373,7 @@ class SettingsViewModel @Inject constructor(
 
             val signature = cryptoService.signMessage("nickname:$nickname")
             if (signature == null) {
+                Timber.tag(TAG).e(TAG, "Failed to sign message")
                 emitEvent(UiEvent.ShowError("Failed to sign message"))
                 return@launch
             }

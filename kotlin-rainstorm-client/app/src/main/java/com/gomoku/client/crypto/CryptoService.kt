@@ -144,6 +144,18 @@ class CryptoService @Inject constructor(
         }
     }
 
+    /**
+     * 检查是否需要认证，如果需要则标记状态
+     * @return true 如果已认证，false 如果需要认证（调用者应该触发生物识别）
+     */
+    fun ensureAuthenticated(): Boolean {
+        if (keyUnlockManager.isUnlocked.value) {
+            return true
+        }
+        // 返回 false 表示需要认证，调用方应该触发生物识别
+        return false
+    }
+
     fun isAuthenticated(): Boolean = keyUnlockManager.isUnlocked.value
 
     fun hasKeyPair(): Boolean {
