@@ -174,7 +174,13 @@ class LocalGameStateRepository @Inject constructor(
         val history = _uiState.value.moveHistory
         if (history.isEmpty()) return
 
-        val newHistory = history.dropLast(1)
+        val isAiMode = _uiState.value.gameMode == GameMode.LOCAL_AI
+        
+        // AI 模式：撤销 2 步（用户 + AI），让用户继续下棋
+        // 双人模式：撤销 1 步
+        val stepsToUndo = if (isAiMode && history.size >= 2) 2 else 1
+        
+        val newHistory = history.dropLast(stepsToUndo)
         var revertedBoard = Board(size = 15)
         newHistory.forEach { record ->
             revertedBoard = revertedBoard.placeStone(record.point, record.player)
