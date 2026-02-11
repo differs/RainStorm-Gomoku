@@ -459,6 +459,23 @@ mod tests {
         println!("IPv4 1.1.1.1 -> {} ({})", code, name);
         // 1.1.1.1 在亚太地区有 IP 段，所以可能返回 CN
         assert!(code == "CN" || code == "US");
+
+        // 百度 DNS (180.76.76.76) - 中国
+        let (code, name) = get_country_from_ip("180.76.76.76");
+        println!("IPv4 180.76.76.76 -> {} ({})", code, name);
+        assert_eq!(code, "CN");
+        assert_eq!(name, "中国");
+
+        // 阿里 DNS (223.5.5.5) - 中国
+        let (code, name) = get_country_from_ip("223.5.5.5");
+        println!("IPv4 223.5.5.5 -> {} ({})", code, name);
+        assert_eq!(code, "CN");
+        assert_eq!(name, "中国");
+
+        // CNNIC DNS (1.2.4.8) - 中国
+        let (code, name) = get_country_from_ip("1.2.4.8");
+        println!("IPv4 1.2.4.8 -> {} ({})", code, name);
+        assert_eq!(code, "CN");
     }
 
     #[test]
