@@ -83,20 +83,27 @@ status_server() {
 
 # ============ 迁移现有进程 ============
 migrate_existing_process() {
+    # 先停止 systemd 服务（如果正在运行）
+    echo "[INFO] Stopping any existing systemd service..."
+    systemctl stop rainstorm-server 2>/dev/null || true
+    sleep 1
+    
+    # 查找手动启动的进程
     EXISTING_PID=$(pgrep -f "rainstorm-server" 2>/dev/null | head -1 || true)
     if [[ -n "$EXISTING_PID" ]]; then
         echo "[INFO] Found existing process PID: $EXISTING_PID"
-        read -p "Migrate to systemd? (y/N): " -n 1 -r
-        echo
-        if [[ $REPLY =~ ^[Yy]$ ]]; then
-            kill "$EXISTING_PID"
-            echo "[INFO] Killed existing process"
-            sleep 2
-            start_server
-        fi
+        echo "[INFO] Stopping existing process..."
+        kill "$EXISTING_PID" 2>/dev/null || true
+        sleep 2
     else
         echo "[INFO] No existing process found"
     fi
+    
+    # 启动 systemd 服务
+    echo "[INFO] Starting systemd service..."
+    systemctl start rainstorm-server
+    sleep 2
+    systemctl status rainstorm-server --no-pager || true
 }
 
 # ============ 安装到系统 ============
