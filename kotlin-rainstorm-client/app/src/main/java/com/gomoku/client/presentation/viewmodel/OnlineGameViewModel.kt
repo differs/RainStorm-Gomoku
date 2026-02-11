@@ -4,6 +4,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gomoku.client.data.preferences.PreferencesManager
+import com.gomoku.client.data.repository.GameHistoryRepository
 import com.gomoku.client.data.repository.GameNetworkRepository
 import com.gomoku.client.data.repository.GameStateRepository
 import com.gomoku.client.domain.model.*
@@ -33,7 +34,8 @@ import javax.inject.Inject
 class OnlineGameViewModel @Inject constructor(
     private val stateRepository: GameStateRepository,
     private val networkRepository: GameNetworkRepository,
-    private val preferencesManager: PreferencesManager
+    private val preferencesManager: PreferencesManager,
+    private val historyRepository: GameHistoryRepository
 ) : ViewModel() {
 
     companion object {
@@ -91,7 +93,20 @@ class OnlineGameViewModel @Inject constructor(
         viewModelScope.launch {
             stateRepository.uiEvents.collect { event ->
                 when (event) {
-                    is OnlineGameEvent -> _onlineGameEvents.emit(event)
+                    is OnlineGameEvent -> {
+                        // 保存联网游戏历史
+                        if (event is OnlineGameEvent.GameOverWithHistory) {
+                            viewModelScope.launch {
+                                historyRepository.addGameResult(
+                                    gameRoom = event.gameRoom,
+                                    outcome = event.outcome,
+                                    eloChange = event.eloChange,
+                                    gameMode = GameMode.ONLINE
+                                )
+                            }
+                        }
+                        _onlineGameEvents.emit(event)
+                    }
                     is UiEvent -> _uiEvents.emit(event)
                 }
             }
