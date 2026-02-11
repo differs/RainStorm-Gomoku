@@ -8,7 +8,13 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, OnceLock};
 use tracing::{error, warn};
 
-static DB_DATA: OnceLock<Arc<Mutex<Vec<u8>>>> = OnceLock::new();
+// 嵌入 IPv4 和 IPv6 数据库文件
+static IPV4_DB: &[u8] = include_bytes!("ip2_v4.xdb");
+static IPV6_DB: &[u8] = include_bytes!("ip2_v6.xdb");
+
+// 存储两个数据库的元数据（用于检测是否有数据）
+static DB_V4_VALID: OnceLock<bool> = OnceLock::new();
+static DB_V6_VALID: OnceLock<bool> = OnceLock::new();
 
 const COUNTRY_MAP: &[(&str, &str)] = &[
     // 东亚
@@ -373,40 +379,29 @@ pub fn get_country_from_ip(ip: &str) -> (String, String) {
         return ("XX".to_string(), "Local".to_string());
     }
 
-    let _db_data = DB_DATA.get_or_init(|| {
-        let paths = ["data/ip2region.xdb", "/etc/gomoku/ip2region.xdb", "/dev/null"];
-        let mut data = Vec::new();
-        for path in &paths {
-            if let Ok(content) = std::fs::read(Path::new(path)) {
-                if !content.is_empty() {
-                    data = content;
-                    break;
-                }
-            }
-        }
-        if data.is_empty() {
-            warn!("Failed to load ip2region database, using fallback");
-        }
-        Arc::new(Mutex::new(data))
-    });
+    // 检查是否是 IPv6 地址（包含冒号）
+    let is_ipv6 = ip.contains(':');
 
-    let guard = match DB_DATA.get() {
-        Some(db) => match db.lock() {
-            Ok(guard) => guard,
-            Err(e) => {
-                error!("GeoIP mutex poisoned: {:?}", e);
-                return ("XX".to_string(), "Unknown".to_string());
-            },
-        },
-        None => return ("XX".to_string(), "Unknown".to_string()),
+    // 选择正确的数据库
+    let db_data: &[u8] = if is_ipv6 {
+        // IPv6 地址
+        if *DB_V6_VALID.get_or_init(|| !IPV6_DB.is_empty()) {
+            IPV6_DB
+        } else {
+            warn!("IPv6 database is empty, using fallback");
+            return ("XX".to_string(), "Unknown".to_string());
+        }
+    } else {
+        // IPv4 地址
+        if *DB_V4_VALID.get_or_init(|| !IPV4_DB.is_empty()) {
+            IPV4_DB
+        } else {
+            warn!("IPv4 database is empty, using fallback");
+            return ("XX".to_string(), "Unknown".to_string());
+        }
     };
 
-    if guard.is_empty() {
-        drop(guard);
-        return ("XX".to_string(), "Unknown".to_string());
-    }
-
-    let region = match xdb_parse::utils::search_ip(ip, &guard) {
+    let region = match xdb_parse::utils::search_ip(ip, db_data) {
         Ok(r) => r,
         Err(e) => {
             warn!("IP lookup failed for {}: {:?}", ip, e);
@@ -449,5 +444,34 @@ mod tests {
         let (code, name) = get_country_from_ip("");
         assert_eq!(code, "XX");
         assert_eq!(name, "Local");
+    }
+
+    #[test]
+    fn test_get_country_from_ip_public_v4() {
+        // Google DNS (8.8.8.8) - United States
+        let (code, name) = get_country_from_ip("8.8.8.8");
+        println!("IPv4 8.8.8.8 -> {} ({})", code, name);
+        assert_eq!(code, "US");
+        assert_eq!(name, "United States");
+
+        // Cloudflare DNS (1.1.1.1) - 可能返回 CN 或 US (取决于 IP 段)
+        let (code, name) = get_country_from_ip("1.1.1.1");
+        println!("IPv4 1.1.1.1 -> {} ({})", code, name);
+        // 1.1.1.1 在亚太地区有 IP 段，所以可能返回 CN
+        assert!(code == "CN" || code == "US");
+    }
+
+    #[test]
+    fn test_get_country_from_ip_public_v6() {
+        // Google IPv6 (2001:4860:4860::8888) - United States
+        let (code, name) = get_country_from_ip("2001:4860:4860::8888");
+        println!("IPv6 2001:4860:4860::8888 -> {} ({})", code, name);
+        // IPv6 地址可能根据实际路由返回不同国家
+        assert!(!code.is_empty() && code != "XX");
+
+        // Cloudflare IPv6 (2606:4700:4700::1111)
+        let (code, name) = get_country_from_ip("2606:4700:4700::1111");
+        println!("IPv6 2606:4700:4700::1111 -> {} ({})", code, name);
+        assert!(!code.is_empty() && code != "XX");
     }
 }
