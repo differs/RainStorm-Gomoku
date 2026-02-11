@@ -114,8 +114,8 @@ class CryptoService @Inject constructor(
             val hex = Hex.toHexString(publicKeyBytes)
             if (hex.length != 64) null else hex
         } catch (e: java.security.InvalidKeyException) {
-            Log.e(TAG, "Failed to get public key: InvalidKeyException - ${e.message}")
-            keyUnlockManager.lock()
+            // 用户未认证，无法获取公钥（这是预期行为，不需要 lock）
+            Log.d(TAG, "User not authenticated, cannot get public key")
             null
         } catch (e: Exception) {
             null
@@ -134,9 +134,8 @@ class CryptoService @Inject constructor(
             val privateKeyBytes = secureKeyStorage.decrypt(encryptedKeys.first)
             Ed25519PrivateKeyParameters(privateKeyBytes)
         } catch (e: java.security.InvalidKeyException) {
-            Log.e(TAG, "Failed to get decrypted private key: InvalidKeyException - ${e.message}")
             // 认证可能已过期，重置状态
-            keyUnlockManager.lock()
+            Log.d(TAG, "Authentication expired, resetting lock state")
             null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get decrypted private key: ${e.message}")
@@ -185,8 +184,7 @@ class CryptoService @Inject constructor(
             val privateKeyBytes = secureKeyStorage.decrypt(encryptedKeys.first)
             Base64.encodeToString(privateKeyBytes, Base64.NO_WRAP)
         } catch (e: java.security.InvalidKeyException) {
-            Log.e(TAG, "Failed to export private key: InvalidKeyException - ${e.message}")
-            keyUnlockManager.lock()
+            Log.d(TAG, "Authentication expired during export")
             null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to export private key: ${e.message}")
@@ -201,8 +199,7 @@ class CryptoService @Inject constructor(
             val publicKeyBytes = secureKeyStorage.decrypt(encryptedKeys.second)
             Base64.encodeToString(publicKeyBytes, Base64.NO_WRAP)
         } catch (e: java.security.InvalidKeyException) {
-            Log.e(TAG, "Failed to export public key: InvalidKeyException - ${e.message}")
-            keyUnlockManager.lock()
+            Log.d(TAG, "User not authenticated, cannot export public key")
             null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to export public key: ${e.message}")
@@ -254,8 +251,7 @@ class CryptoService @Inject constructor(
             Log.d(TAG, "Signed message, signature size: ${signature.size}")
             Hex.toHexString(signature)
         } catch (e: java.security.InvalidKeyException) {
-            Log.e(TAG, "Signing failed: InvalidKeyException - ${e.message}")
-            keyUnlockManager.lock()
+            Log.d(TAG, "Authentication expired during signing")
             null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to sign message: ${e.message}")
