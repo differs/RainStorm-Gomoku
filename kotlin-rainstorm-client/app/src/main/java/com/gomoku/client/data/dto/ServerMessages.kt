@@ -84,6 +84,10 @@ data class GameStart(
     val board: List<Int>,
     @SerialName("your_color") val yourColor: String,
     @SerialName("opponent_id") val opponentId: String,
+    @SerialName("opponent_elo") val opponentElo: Int,
+    @SerialName("opponent_country") val opponentCountry: String? = null,
+    @SerialName("opponent_nickname") val opponentNickname: String? = null,
+    @SerialName("opponent_rank_name") val opponentRankName: String = "Unknown",
     @SerialName("opponent_color") val opponentColor: String,
     @SerialName("next_turn") val nextTurn: String
 ) : ServerMessage() {

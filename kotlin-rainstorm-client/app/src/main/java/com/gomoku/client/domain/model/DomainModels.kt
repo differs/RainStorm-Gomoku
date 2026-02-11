@@ -30,6 +30,7 @@ data class GameRoom(
     val myColor: Stone,
     val opponentId: String,
     val opponentElo: Int,
+    val opponentNickname: String? = null,
     val opponentRankName: String,
     val opponentCountry: String?,
     val opponentCountryCode: String? = null,

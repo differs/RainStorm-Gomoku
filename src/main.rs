@@ -237,6 +237,7 @@ async fn handle_client_message(
                     elo,
                     public_key: pk.clone(),
                     country: Some(country_code.clone()),
+                    nickname: nickname.clone(),
                     current_room: None,
                     spectator_room: None,
                     ws_tx: tx.clone(),
@@ -276,11 +277,13 @@ async fn handle_client_message(
                             player1_public_key,
                             player1_elo,
                             player1_country,
+                            player1_nickname,
                             player1_tx,
                             player2_id,
                             player2_public_key,
                             player2_elo,
                             player2_country,
+                            player2_nickname,
                             player2_tx,
                             rules,
                             room_id,
@@ -369,9 +372,13 @@ async fn handle_client_message(
                 player1_id: pid.clone(),
                 player1_public_key: player_info.public_key.clone(),
                 player1_elo: player_info.elo,
+                player1_country: player_info.country.clone(),
+                player1_nickname: player_info.nickname.clone(),
                 player2_id: String::new(),
                 player2_public_key: String::new(),
                 player2_elo: 1000,
+                player2_country: None,
+                player2_nickname: None,
             };
 
             let (room_service, room_tx) = RoomService::new(
@@ -529,6 +536,7 @@ async fn handle_client_message(
                 elo: player_info.elo,
                 public_key: player_info.public_key.clone(),
                 country: player_info.country.clone(),
+                nickname: player_info.nickname.clone(),
                 rules: rules.clone(),
                 tx: Some(tx.clone()),
             });
@@ -1065,11 +1073,16 @@ async fn handle_client_message(
                         board,
                         your_color,
                         opponent_id,
+                        opponent_elo,
+                        opponent_country,
+                        opponent_nickname,
+                        opponent_rank_name,
                         opponent_color: _,
                         next_turn: _,
                     }) => {
                         let opponent_elo = state.db.get_elo(&opponent_id).await;
-                        let rank = EloCalculator::get_rank(opponent_elo);
+                        let opponent_country_code =
+                            rainstorm::geo::get_country_from_ip(&opponent_id).0;
 
                         let player_is_black = your_color == "black";
 
@@ -1089,7 +1102,7 @@ async fn handle_client_message(
                             your_color,
                             opponent_id,
                             opponent_elo,
-                            opponent_rank_name: rank.name.to_string(),
+                            opponent_rank_name: opponent_rank_name,
                             opponent_disconnected: false,
                             remaining_seconds: None,
                         });
@@ -1128,6 +1141,10 @@ async fn handle_client_message(
                                 board,
                                 your_color,
                                 opponent_id,
+                                opponent_elo,
+                                opponent_country,
+                                opponent_nickname,
+                                opponent_rank_name,
                                 opponent_color,
                                 next_turn,
                             } => {
@@ -1138,6 +1155,10 @@ async fn handle_client_message(
                                     board,
                                     your_color,
                                     opponent_id,
+                                    opponent_elo,
+                                    opponent_country,
+                                    opponent_nickname,
+                                    opponent_rank_name,
                                     opponent_color,
                                     next_turn,
                                 });

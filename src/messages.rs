@@ -219,6 +219,14 @@ pub enum ServerMessage {
         your_color: String,
         /// Opponent's player ID
         opponent_id: String,
+        /// Opponent's ELO rating
+        opponent_elo: i32,
+        /// Opponent's country code (ISO 3166-1 alpha-2)
+        opponent_country: Option<String>,
+        /// Opponent's nickname (if set)
+        opponent_nickname: Option<String>,
+        /// Opponent's rank name
+        opponent_rank_name: String,
         /// Opponent's color
         opponent_color: String,
         /// Who moves first ("black" or "white")

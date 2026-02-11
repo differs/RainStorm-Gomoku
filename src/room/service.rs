@@ -158,6 +158,14 @@ pub struct RoomState {
     pub black_elo: i32,
     /// White player's ELO rating
     pub white_elo: i32,
+    /// Black player's country code
+    pub black_country: Option<String>,
+    /// White player's country code
+    pub white_country: Option<String>,
+    /// Black player's nickname
+    pub black_nickname: Option<String>,
+    /// White player's nickname
+    pub white_nickname: Option<String>,
     /// Whether the game has ended
     pub game_over: bool,
     /// Winner player ID or None
@@ -187,6 +195,10 @@ impl RoomState {
             white_public_key: None,
             black_elo: 0,
             white_elo: 0,
+            black_country: None,
+            white_country: None,
+            black_nickname: None,
+            white_nickname: None,
             game_over: false,
             winner: None,
             turn_started_at: 0,
@@ -239,12 +251,20 @@ pub struct RoomConfig {
     pub player1_public_key: String,
     /// First player's ELO rating
     pub player1_elo: i32,
+    /// First player's country code
+    pub player1_country: Option<String>,
+    /// First player's nickname
+    pub player1_nickname: Option<String>,
     /// Second player's ID
     pub player2_id: String,
     /// Second player's public key
     pub player2_public_key: String,
     /// Second player's ELO rating
     pub player2_elo: i32,
+    /// Second player's country code
+    pub player2_country: Option<String>,
+    /// Second player's nickname
+    pub player2_nickname: Option<String>,
 }
 
 /// Room Service - handles game room logic asynchronously
@@ -290,10 +310,14 @@ impl RoomService {
 
         let mut state = RoomState::new(config.room_id, config.rules);
         state.black_player = Some(config.player1_id);
+        state.black_country = config.player1_country;
+        state.black_nickname = config.player1_nickname;
         if !config.player2_id.is_empty() {
             state.white_player = Some(config.player2_id);
             state.white_public_key = Some(config.player2_public_key);
             state.white_elo = config.player2_elo;
+            state.white_country = config.player2_country;
+            state.white_nickname = config.player2_nickname;
         }
         state.black_public_key = Some(config.player1_public_key);
         state.black_elo = config.player1_elo;
@@ -556,10 +580,18 @@ impl RoomService {
         let white_player = state.white_player.clone().unwrap_or_default();
         let black_elo = state.black_elo;
         let white_elo = state.white_elo;
+        let black_country = state.black_country.clone();
+        let white_country = state.white_country.clone();
+        let black_nickname = state.black_nickname.clone();
+        let white_nickname = state.white_nickname.clone();
         let board = state.board.clone();
         let room_id = state.id.clone();
 
         let next_turn = if state.next_player == 1 { "black" } else { "white" };
+
+        // Get rank names
+        let black_rank = EloCalculator::get_rank(black_elo);
+        let white_rank = EloCalculator::get_rank(white_elo);
 
         let black_tx_available = self.black_tx.read().await.is_some();
         let white_tx_available = self.white_tx.read().await.is_some();
@@ -576,6 +608,10 @@ impl RoomService {
                 board: board.clone(),
                 your_color: "black".to_string(),
                 opponent_id: white_player.clone(),
+                opponent_elo: white_elo,
+                opponent_country: white_country.clone(),
+                opponent_nickname: white_nickname.clone(),
+                opponent_rank_name: white_rank.name.to_string(),
                 opponent_color: "white".to_string(),
                 next_turn: next_turn.to_string(),
             };
@@ -592,6 +628,10 @@ impl RoomService {
                 board: board.clone(),
                 your_color: "white".to_string(),
                 opponent_id: black_player.clone(),
+                opponent_elo: black_elo,
+                opponent_country: black_country.clone(),
+                opponent_nickname: black_nickname.clone(),
+                opponent_rank_name: black_rank.name.to_string(),
                 opponent_color: "black".to_string(),
                 next_turn: next_turn.to_string(),
             };
@@ -673,13 +713,15 @@ impl RoomService {
         let state = self.state.read().await;
 
         // Determine player's color and ELO
-        let (your_color, your_elo, opponent_id, opponent_elo) =
+        let (your_color, your_elo, opponent_id, opponent_elo, opponent_country, opponent_nickname) =
             if Some(&player_id.to_string()) == state.black_player.as_ref() {
                 (
                     "black".to_string(),
                     state.black_elo,
                     state.white_player.clone().unwrap_or_default(),
                     state.white_elo,
+                    state.white_country.clone(),
+                    state.white_nickname.clone(),
                 )
             } else if Some(&player_id.to_string()) == state.white_player.as_ref() {
                 (
@@ -687,6 +729,8 @@ impl RoomService {
                     state.white_elo,
                     state.black_player.clone().unwrap_or_default(),
                     state.black_elo,
+                    state.black_country.clone(),
+                    state.black_nickname.clone(),
                 )
             } else {
                 // Player not found in this room
@@ -717,6 +761,9 @@ impl RoomService {
 
         let next_turn = if state.next_player == 1 { "black" } else { "white" };
 
+        // Get opponent rank name
+        let opponent_rank = EloCalculator::get_rank(opponent_elo);
+
         // Return game_start format for seamless resume
         let your_color_cloned = your_color.clone();
         ServerMessage::GameStart {
@@ -724,6 +771,10 @@ impl RoomService {
             board: state.board.clone(),
             your_color,
             opponent_id,
+            opponent_elo,
+            opponent_country,
+            opponent_nickname,
+            opponent_rank_name: opponent_rank.name.to_string(),
             opponent_color: if your_color_cloned == "black" {
                 "white".to_string()
             } else {

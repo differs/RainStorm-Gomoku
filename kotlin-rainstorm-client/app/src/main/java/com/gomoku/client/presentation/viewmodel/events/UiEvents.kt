@@ -48,6 +48,7 @@ sealed class OnlineGameEvent : GameEvent {
 data class OpponentInfo(
     val id: String,
     val elo: Int,
+    val nickname: String? = null,
     val rankName: String,
     val country: String?,
     val countryCode: String?

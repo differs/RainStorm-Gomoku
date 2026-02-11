@@ -284,7 +284,7 @@ class GameNetworkRepository @Inject constructor(
                     }
 
                     is GameStart -> {
-                        Timber.tag(TAG).d("🎮 GameStart: roomId=${message.roomId}, color=${message.yourColor}")
+                        Timber.tag(TAG).d("🎮 GameStart: roomId=${message.roomId}, color=${message.yourColor}, opponent=${message.opponentId}")
                         val boardSize = kotlin.math.sqrt(message.board.size.toDouble()).toInt()
                         val board = Board.fromFlatList(message.board, boardSize)
                         val myColor = Stone.fromString(message.yourColor)
@@ -295,9 +295,10 @@ class GameNetworkRepository @Inject constructor(
                             myColor = myColor,
                             nextPlayer = nextPlayer,
                             opponentId = message.opponentId,
-                            opponentElo = 0,
-                            opponentRankName = "Unknown",
-                            opponentCountry = null,
+                            opponentElo = message.opponentElo,
+                            opponentNickname = message.opponentNickname,
+                            opponentRankName = message.opponentRankName,
+                            opponentCountry = message.opponentCountry,
                             variant = GameVariant.FREESTYLE
                         )
                     }

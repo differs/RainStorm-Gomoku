@@ -57,6 +57,8 @@ pub struct PlayerHotData {
     pub public_key: String,
     /// Player's country code
     pub country: Option<String>,
+    /// Player's nickname
+    pub nickname: Option<String>,
     /// Current room ID if in a game
     pub current_room: Option<String>,
     /// Room ID if watching as spectator

@@ -195,6 +195,7 @@ class GameStateRepository @Inject constructor(
         nextPlayer: Stone,
         opponentId: String,
         opponentElo: Int,
+        opponentNickname: String?,
         opponentRankName: String,
         opponentCountry: String?,
         variant: GameVariant
@@ -223,6 +224,7 @@ class GameStateRepository @Inject constructor(
                 myColor = myColor,
                 opponentId = opponentId,
                 opponentElo = opponentElo,
+                opponentNickname = opponentNickname,
                 opponentRankName = opponentRankName,
                 opponentCountry = opponentCountry,
                 moveNumbers = emptyMap(),

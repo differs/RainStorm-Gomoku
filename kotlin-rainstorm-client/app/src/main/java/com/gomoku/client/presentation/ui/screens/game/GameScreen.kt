@@ -221,24 +221,28 @@ private fun OpponentCard(opponentInfo: com.gomoku.client.presentation.viewmodel.
                     Spacer(modifier = Modifier.width(8.dp))
                     Column {
                         Text(
-                            text = stringResource(R.string.opponent_label),
-                            style = MaterialTheme.typography.labelMedium
+                            text = info.nickname ?: "${info.id.take(8)}...",
+                            style = MaterialTheme.typography.bodyLarge
                         )
-                        Text(
-                            text = stringResource(R.string.opponent_id, "${info.id.take(8)}..."),
-                            style = MaterialTheme.typography.bodyMedium
-                        )
+                        Row {
+                            Text(
+                                text = stringResource(R.string.elo_format, info.elo),
+                                style = MaterialTheme.typography.labelMedium
+                            )
+                            Spacer(modifier = Modifier.width(4.dp))
+                            Text(
+                                text = info.rankName,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                 }
                 Column(horizontalAlignment = Alignment.End) {
                     Text(
-                        text = stringResource(R.string.elo_format, info.elo),
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = info.rankName,
-                        style = MaterialTheme.typography.bodySmall
+                        text = stringResource(R.string.opponent_id, "${info.id.take(8)}..."),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }

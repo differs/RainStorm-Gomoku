@@ -256,6 +256,7 @@ class OnlineGameViewModel @Inject constructor(
         return OpponentInfo(
             id = game.opponentId,
             elo = game.opponentElo,
+            nickname = game.opponentNickname,
             rankName = game.opponentRankName,
             country = game.opponentCountry,
             countryCode = game.opponentCountryCode

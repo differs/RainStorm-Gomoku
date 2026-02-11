@@ -79,6 +79,8 @@ pub struct MatchmakingPlayer {
     pub elo: i32,
     /// Player country
     pub country: Option<String>,
+    /// Player nickname
+    pub nickname: Option<String>,
     /// Game rules
     pub rules: Ruleset,
     /// When player joined queue
@@ -94,6 +96,7 @@ impl MatchmakingPlayer {
         public_key: String,
         elo: i32,
         country: Option<String>,
+        nickname: Option<String>,
         rules: Ruleset,
         tx: Option<mpsc::UnboundedSender<ServerMessage>>,
     ) -> Self {
@@ -102,12 +105,15 @@ impl MatchmakingPlayer {
             public_key,
             elo,
             country,
+            nickname,
             rules,
             joined_at: Instant::now(),
             tx,
         }
     }
+}
 
+impl MatchmakingPlayer {
     /// Get wait time in seconds
     pub fn wait_seconds(&self) -> u64 {
         self.joined_at.elapsed().as_secs()
@@ -138,6 +144,8 @@ pub enum MatchmakingCommand {
         public_key: String,
         /// Player's country code
         country: Option<String>,
+        /// Player's nickname
+        nickname: Option<String>,
         /// Game ruleset to match
         rules: Ruleset,
         /// WebSocket channel for sending messages
@@ -193,6 +201,8 @@ pub enum MatchmakingEvent {
         player1_elo: i32,
         /// First player's country
         player1_country: Option<String>,
+        /// First player's nickname
+        player1_nickname: Option<String>,
         /// First player's WebSocket channel
         player1_tx: Option<mpsc::UnboundedSender<ServerMessage>>,
         /// Second player's ID
@@ -203,6 +213,8 @@ pub enum MatchmakingEvent {
         player2_elo: i32,
         /// Second player's country
         player2_country: Option<String>,
+        /// Second player's nickname
+        player2_nickname: Option<String>,
         /// Second player's WebSocket channel
         player2_tx: Option<mpsc::UnboundedSender<ServerMessage>>,
         /// Game ruleset

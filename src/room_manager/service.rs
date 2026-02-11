@@ -24,12 +24,20 @@ pub enum RoomManagerCommand {
         player1_public_key: String,
         /// First player's ELO rating
         player1_elo: i32,
+        /// First player's country
+        player1_country: Option<String>,
+        /// First player's nickname
+        player1_nickname: Option<String>,
         /// Second player's ID
         player2_id: String,
         /// Second player's public key
         player2_public_key: String,
         /// Second player's ELO rating
         player2_elo: i32,
+        /// Second player's country
+        player2_country: Option<String>,
+        /// Second player's nickname
+        player2_nickname: Option<String>,
         /// Channel to send the result
         respond_to: tokio::sync::oneshot::Sender<Result<RoomHandle, String>>,
     },
@@ -108,9 +116,13 @@ impl RoomManagerService {
                     player1_id,
                     player1_public_key,
                     player1_elo,
+                    player1_country,
+                    player1_nickname,
                     player2_id,
                     player2_public_key,
                     player2_elo,
+                    player2_country,
+                    player2_nickname,
                     respond_to,
                 } => {
                     let result = self
@@ -120,9 +132,13 @@ impl RoomManagerService {
                             player1_id,
                             player1_public_key,
                             player1_elo,
+                            player1_country,
+                            player1_nickname,
                             player2_id,
                             player2_public_key,
                             player2_elo,
+                            player2_country,
+                            player2_nickname,
                         )
                         .await;
                     let _ = respond_to.send(result);
@@ -154,9 +170,13 @@ impl RoomManagerService {
         player1_id: String,
         player1_public_key: String,
         player1_elo: i32,
+        player1_country: Option<String>,
+        player1_nickname: Option<String>,
         player2_id: String,
         player2_public_key: String,
         player2_elo: i32,
+        player2_country: Option<String>,
+        player2_nickname: Option<String>,
     ) -> Result<RoomHandle, String> {
         // 检查房间是否已存在
         if self.rooms.contains_key(&room_id) {
@@ -169,9 +189,13 @@ impl RoomManagerService {
             player1_id: player1_id.clone(),
             player1_public_key,
             player1_elo,
+            player1_country,
+            player1_nickname,
             player2_id: player2_id.clone(),
             player2_public_key,
             player2_elo,
+            player2_country,
+            player2_nickname,
         };
 
         // 创建房间服务
@@ -242,9 +266,13 @@ impl RoomManagerHandle {
         player1_id: String,
         player1_public_key: String,
         player1_elo: i32,
+        player1_country: Option<String>,
+        player1_nickname: Option<String>,
         player2_id: String,
         player2_public_key: String,
         player2_elo: i32,
+        player2_country: Option<String>,
+        player2_nickname: Option<String>,
     ) -> Result<RoomHandle, String> {
         let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
 
@@ -254,9 +282,13 @@ impl RoomManagerHandle {
             player1_id,
             player1_public_key,
             player1_elo,
+            player1_country,
+            player1_nickname,
             player2_id,
             player2_public_key,
             player2_elo,
+            player2_country,
+            player2_nickname,
             respond_to: respond_tx,
         })?;
 

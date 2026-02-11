@@ -71,8 +71,17 @@ impl MatchmakingService {
     /// Handle a command
     async fn handle_command(&mut self, cmd: MatchmakingCommand) {
         match cmd {
-            MatchmakingCommand::JoinQueue { player_id, elo, public_key, country, rules, tx } => {
-                self.handle_join_queue(player_id, elo, public_key, country, rules, tx).await;
+            MatchmakingCommand::JoinQueue {
+                player_id,
+                elo,
+                public_key,
+                country,
+                nickname,
+                rules,
+                tx,
+            } => {
+                self.handle_join_queue(player_id, elo, public_key, country, nickname, rules, tx)
+                    .await;
             },
             MatchmakingCommand::LeaveQueue { player_id, rules } => {
                 self.handle_leave_queue(&player_id, &rules).await;
@@ -105,6 +114,7 @@ impl MatchmakingService {
         elo: i32,
         public_key: String,
         country: Option<String>,
+        nickname: Option<String>,
         rules: Ruleset,
         tx: Option<mpsc::UnboundedSender<ServerMessage>>,
     ) {
@@ -116,8 +126,15 @@ impl MatchmakingService {
             }
         }
 
-        let player =
-            MatchmakingPlayer::new(player_id.clone(), public_key, elo, country, rules.clone(), tx);
+        let player = MatchmakingPlayer::new(
+            player_id.clone(),
+            public_key,
+            elo,
+            country,
+            nickname,
+            rules.clone(),
+            tx,
+        );
 
         // Get or create queue
         let mut queue = self.queues.entry(rules.clone()).or_insert_with(Vec::new);
@@ -299,9 +316,13 @@ impl MatchmakingService {
                 player1.player_id.clone(),
                 player1.public_key.clone(),
                 player1.elo,
+                player1.country.clone(),
+                player1.nickname.clone(),
                 player2.player_id.clone(),
                 player2.public_key.clone(),
                 player2.elo,
+                player2.country.clone(),
+                player2.nickname.clone(),
             )
             .await;
 
@@ -321,11 +342,13 @@ impl MatchmakingService {
                     player1_public_key: player1.public_key,
                     player1_elo: player1.elo,
                     player1_country: player1.country.clone(),
+                    player1_nickname: player1.nickname.clone(),
                     player1_tx: player1.tx.clone(),
                     player2_id: player2.player_id.clone(),
                     player2_public_key: player2.public_key,
                     player2_elo: player2.elo,
                     player2_country: player2.country.clone(),
+                    player2_nickname: player2.nickname.clone(),
                     player2_tx: player2.tx.clone(),
                     rules: rules.as_str().to_string(),
                     room_id: room_id.clone(),
