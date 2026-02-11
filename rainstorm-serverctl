@@ -1,0 +1,184 @@
+#!/bin/bash
+#
+# Rainstorm Server Controller
+# 自动检测路径，支持本地/服务器环境
+#
+
+set -euo pipefail
+
+# ============ 路径自动检测 ============
+detect_paths() {
+    # 方案1: 环境变量（优先级最高）
+    if [[ -n "${RAINSTORM_ROOT:-}" ]]; then
+        RAINSTORM_ROOT="${RAINSTORM_ROOT}"
+    # 方案2: 检测项目标识文件
+    elif [[ -f "/home/de/works/rainstorm/Cargo.toml" ]]; then
+        RAINSTORM_ROOT="/home/de/works/rainstorm"
+    # 方案3: 相对于脚本的位置
+    else
+        SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+        RAINSTORM_ROOT="$SCRIPT_DIR"
+    fi
+    
+    BIN_PATH="${RAINSTORM_ROOT}/target/release/rainstorm-server"
+    LOGS_DIR="${RAINSTORM_ROOT}/logs"
+}
+
+# ============ 初始化目录 ============
+init_directories() {
+    mkdir -p "$LOGS_DIR"
+    mkdir -p "${RAINSTORM_ROOT}/data/geo" 2>/dev/null || true
+    echo "[OK] Directories initialized"
+}
+
+# ============ Systemd 服务配置 ============
+create_systemd_service() {
+    cat > /etc/systemd/system/rainstorm-server.service << EOF
+[Unit]
+Description=Rainstorm Gomoku Game Server
+After=network.target
+Wants=network.target
+
+[Service]
+Type=simple
+User=de
+WorkingDirectory=${RAINSTORM_ROOT}
+ExecStart=${BIN_PATH}
+Restart=always
+RestartSec=10
+StandardOutput=append:${LOGS_DIR}/systemd.log
+StandardError=append:${LOGS_DIR}/systemd.log
+Environment="RAINSTORM_ROOT=${RAINSTORM_ROOT}"
+
+[Install]
+WantedBy=multi-user.target
+EOF
+    echo "[OK] Created /etc/systemd/system/rainstorm-server.service"
+}
+
+# ============ 服务控制 ============
+start_server() {
+    echo "[INFO] Starting Rainstorm server..."
+    systemctl start rainstorm-server
+    sleep 2
+    systemctl status rainstorm-server --no-pager
+}
+
+stop_server() {
+    echo "[INFO] Stopping Rainstorm server..."
+    systemctl stop rainstorm-server
+}
+
+restart_server() {
+    echo "[INFO] Restarting Rainstorm server..."
+    systemctl restart rainstorm-server
+}
+
+status_server() {
+    systemctl status rainstorm-server --no-pager || true
+    echo ""
+    echo "[INFO] Recent logs:"
+    tail -20 "${LOGS_DIR}/rainstorm.log" 2>/dev/null || echo "No logs yet"
+}
+
+# ============ 迁移现有进程 ============
+migrate_existing_process() {
+    EXISTING_PID=$(pgrep -f "rainstorm-server" 2>/dev/null | head -1 || true)
+    if [[ -n "$EXISTING_PID" ]]; then
+        echo "[INFO] Found existing process PID: $EXISTING_PID"
+        read -p "Migrate to systemd? (y/N): " -n 1 -r
+        echo
+        if [[ $REPLY =~ ^[Yy]$ ]]; then
+            kill "$EXISTING_PID"
+            echo "[INFO] Killed existing process"
+            sleep 2
+            start_server
+        fi
+    else
+        echo "[INFO] No existing process found"
+    fi
+}
+
+# ============ 安装到系统 ============
+install() {
+    detect_paths
+    init_directories
+    create_systemd_service
+    
+    echo "[INFO] Reloading systemd..."
+    systemctl daemon-reload
+    
+    echo "[INFO] Enabling rainstorm-server..."
+    systemctl enable rainstorm-server
+    
+    migrate_existing_process
+    
+    echo ""
+    echo "[SUCCESS] Installation complete!"
+    echo ""
+    echo "Usage:"
+    echo "  $0 status    - 查看状态"
+    echo "  $0 logs      - 查看日志"
+    echo "  $0 restart   - 重启服务"
+}
+
+# ============ 查看日志 ============
+show_logs() {
+    local lines=${1:-50}
+    if [[ -f "${LOGS_DIR}/rainstorm.log" ]]; then
+        tail -n "$lines" "${LOGS_DIR}/rainstorm.log"
+    else
+        echo "No logs found at ${LOGS_DIR}/rainstorm.log"
+    fi
+}
+
+# ============ 主入口 ============
+main() {
+    detect_paths
+    
+    case "${1:-status}" in
+        install)
+            install
+            ;;
+        start)
+            start_server
+            ;;
+        stop)
+            stop_server
+            ;;
+        restart)
+            restart_server
+            ;;
+        status)
+            status_server
+            ;;
+        logs)
+            show_logs "${2:-50}"
+            ;;
+        migrate)
+            migrate_existing_process
+            ;;
+        help|--help|-h)
+            echo "Rainstorm Server Controller"
+            echo ""
+            echo "Usage: $0 {command}"
+            echo ""
+            echo "Commands:"
+            echo "  install        - 安装并启用 systemd 服务"
+            echo "  start          - 启动服务"
+            echo "  stop           - 停止服务"
+            echo "  restart        - 重启服务"
+            echo "  status         - 查看状态和日志"
+            echo "  logs [lines]   - 查看日志（默认50行）"
+            echo "  migrate        - 迁移手动进程到 systemd"
+            echo "  help           - 显示此帮助"
+            ;;
+        *)
+            echo "Unknown command: $1"
+            echo "Use: $0 help"
+            exit 1
+            ;;
+    esac
+}
+
+main "$@"
