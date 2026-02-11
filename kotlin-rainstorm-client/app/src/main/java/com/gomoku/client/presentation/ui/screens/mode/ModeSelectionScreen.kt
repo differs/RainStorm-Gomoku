@@ -27,6 +27,7 @@ import com.gomoku.client.R
 import com.gomoku.client.ads.BannerAdView
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.GameMode
+import com.gomoku.client.domain.model.PlayerColor
 import com.gomoku.client.presentation.ui.theme.*
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.KeyGenerationState
@@ -39,7 +40,7 @@ import androidx.compose.ui.platform.LocalContext
 fun ModeSelectionScreen(
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
-    onPlayVsAI: (AIDifficulty) -> Unit,
+    onPlayVsAI: (AIDifficulty, PlayerColor) -> Unit,
     onPlayLocal: (GameMode) -> Unit,
     onPlayOnline: () -> Unit,
     onAccountSettings: () -> Unit,
@@ -582,10 +583,10 @@ fun ModeSelectionScreen(
     if (showAIDifficultyDialog) {
         AIDifficultyDialog(
             onDismiss = { showAIDifficultyDialog = false },
-            onDifficultySelected = { difficulty ->
-                Log.d("ModeSelection", "Selected difficulty=$difficulty")
+            onDifficultySelected = { difficulty, color ->
+                Log.d("ModeSelection", "Selected difficulty=$difficulty, color=$color")
                 showAIDifficultyDialog = false
-                onPlayVsAI(difficulty)
+                onPlayVsAI(difficulty, color)
             }
         )
     }
@@ -749,7 +750,7 @@ fun ThemeCard(
 @Composable
 private fun AIDifficultyDialog(
     onDismiss: () -> Unit,
-    onDifficultySelected: (AIDifficulty) -> Unit
+    onDifficultySelected: (AIDifficulty, PlayerColor) -> Unit
 ) {
     val difficulties = listOf(
         Triple(AIDifficulty.EASY, R.string.easy, R.string.beginner_level),
@@ -757,28 +758,50 @@ private fun AIDifficultyDialog(
         Triple(AIDifficulty.HARD, R.string.hard, R.string.advanced_level)
     )
 
+    var selectedDifficulty by remember { mutableStateOf(AIDifficulty.MEDIUM) }
+    var selectedColor by remember { mutableStateOf(PlayerColor.BLACK) }
+
     AlertDialog(
         onDismissRequest = onDismiss,
         containerColor = MaterialTheme.colorScheme.surface,
         title = { Text(stringResource(R.string.select_ai_difficulty)) },
         text = {
             Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(16.dp)
             ) {
+                // Difficulty selection
+                Text(
+                    text = stringResource(R.string.difficulty_label),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
                 difficulties.forEach { (difficulty, nameResId, descResId) ->
                     Card(
-                        onClick = { onDifficultySelected(difficulty) },
+                        onClick = { selectedDifficulty = difficulty },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                        elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                        colors = CardDefaults.cardColors(
+                            containerColor = if (selectedDifficulty == difficulty) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surface
+                            }
+                        ),
+                        elevation = CardDefaults.cardElevation(
+                            defaultElevation = if (selectedDifficulty == difficulty) 4.dp else 1.dp
+                        )
                     ) {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(16.dp),
+                                .padding(12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
+                            RadioButton(
+                                selected = selectedDifficulty == difficulty,
+                                onClick = { selectedDifficulty = difficulty }
+                            )
                             val icon = when (difficulty) {
                                 AIDifficulty.EASY -> Icons.Default.SentimentDissatisfied
                                 AIDifficulty.MEDIUM -> Icons.Default.SentimentNeutral
@@ -786,7 +809,7 @@ private fun AIDifficultyDialog(
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(28.dp)
                                     .clip(CircleShape)
                                     .background(MaterialTheme.colorScheme.primary),
                                 contentAlignment = Alignment.Center
@@ -794,14 +817,14 @@ private fun AIDifficultyDialog(
                                 Icon(
                                     imageVector = icon,
                                     contentDescription = null,
-                                    modifier = Modifier.size(20.dp),
+                                    modifier = Modifier.size(16.dp),
                                     tint = MaterialTheme.colorScheme.onPrimary
                                 )
                             }
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = stringResource(nameResId),
-                                    style = MaterialTheme.typography.titleMedium,
+                                    style = MaterialTheme.typography.bodyLarge,
                                     color = MaterialTheme.colorScheme.onSurface
                                 )
                                 Text(
@@ -813,9 +836,95 @@ private fun AIDifficultyDialog(
                         }
                     }
                 }
+
+                HorizontalDivider()
+
+                // Color selection
+                Text(
+                    text = stringResource(R.string.your_color_label),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.primary
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                        Card(
+                            onClick = { selectedColor = PlayerColor.BLACK },
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selectedColor == PlayerColor.BLACK) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                RadioButton(
+                                    selected = selectedColor == PlayerColor.BLACK,
+                                    onClick = { selectedColor = PlayerColor.BLACK }
+                                )
+                                Text(
+                                    text = stringResource(R.string.ai_black),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = stringResource(R.string.you_are_black),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+
+                        Card(
+                            onClick = { selectedColor = PlayerColor.WHITE },
+                            modifier = Modifier.weight(1f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (selectedColor == PlayerColor.WHITE) {
+                                    MaterialTheme.colorScheme.primaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.surface
+                                }
+                            )
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally
+                            ) {
+                                RadioButton(
+                                    selected = selectedColor == PlayerColor.WHITE,
+                                    onClick = { selectedColor = PlayerColor.WHITE }
+                                )
+                                Text(
+                                    text = stringResource(R.string.ai_white),
+                                    style = MaterialTheme.typography.bodyMedium
+                                )
+                                Text(
+                                    text = stringResource(R.string.you_are_white),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                }
             }
         },
-        confirmButton = {},
+        confirmButton = {
+            Button(
+                onClick = { onDifficultySelected(selectedDifficulty, selectedColor) }
+            ) {
+                Text(stringResource(R.string.start_game))
+            }
+        },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(R.string.cancel))

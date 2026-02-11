@@ -208,7 +208,14 @@ class LocalGameStateRepository @Inject constructor(
     fun clearGame() {
         Log.d(TAG, "clearGame")
         _gameState.value = LocalGameState()
-        _uiState.value = LocalGameUiState.initial()
+        
+        // Preserve difficulty and color settings when clearing game
+        val savedDifficulty = _uiState.value.aiDifficulty
+        val savedColor = _uiState.value.selectedColor
+        _uiState.value = LocalGameUiState.initial().copy(
+            aiDifficulty = savedDifficulty,
+            selectedColor = savedColor
+        )
     }
 
     fun setPreviewPoint(point: Point?) {

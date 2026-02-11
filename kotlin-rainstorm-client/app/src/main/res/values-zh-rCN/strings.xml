@@ -209,6 +209,12 @@
     <string name="beginner_level">入门级别</string>
     <string name="intermediate_level">中级级别</string>
     <string name="advanced_level">高级级别</string>
+    <string name="difficulty_label">难度</string>
+    <string name="ai_black">AI (黑棋)</string>
+    <string name="ai_white">AI (白棋)</string>
+    <string name="you_are_white">你执白棋</string>
+    <string name="you_are_black">你执黑棋</string>
+    <string name="start_game">开始游戏</string>
 
     <!-- Game Board -->
     <string name="turn_indicator">轮到你了</string>

@@ -132,3 +132,11 @@ enum class AIDifficulty {
     MEDIUM,
     HARD
 }
+
+/**
+ * Player color selection for local AI games
+ */
+enum class PlayerColor {
+    BLACK,  // Player goes first (Black)
+    WHITE   // Player goes second (White)
+}

@@ -212,6 +212,12 @@
     <string name="beginner_level">Beginner level</string>
     <string name="intermediate_level">Intermediate level</string>
     <string name="advanced_level">Advanced level</string>
+    <string name="difficulty_label">Difficulty</string>
+    <string name="ai_black">AI (Black)</string>
+    <string name="ai_white">AI (White)</string>
+    <string name="you_are_white">You play White</string>
+    <string name="you_are_black">You play Black</string>
+    <string name="start_game">Start Game</string>
 
     <!-- Game Board -->
     <string name="turn_indicator">Your Turn</string>
