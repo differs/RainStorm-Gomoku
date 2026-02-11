@@ -17,7 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "Network"
-private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
+private const val DEFAULT_SERVER_URL = "ws://107.172.252.250:8765/ws"
 private const val HANDSHAKE_TIMEOUT_MS = 10000L
 
 @Singleton
