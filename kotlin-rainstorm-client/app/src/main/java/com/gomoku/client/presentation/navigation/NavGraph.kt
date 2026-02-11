@@ -60,10 +60,10 @@ fun NavGraph(
         }
     }
 
-    // 如果 keyUnlockManager 为 null，使用备用方案
-    val effectiveKeyUnlockManager = keyUnlockManager ?: run {
-        Timber.tag(TAG).w("KeyUnlockManager is null, ProfileScreen will use fallback")
-        null
+    // If we still couldn't get KeyUnlockManager, log error and continue with null
+    // The screens will handle the null case gracefully
+    if (keyUnlockManager == null) {
+        Timber.tag(TAG).e("KeyUnlockManager is null - this may cause issues with online mode")
     }
 
     val onlineGameViewModel: OnlineGameViewModel = hiltViewModel()
@@ -156,7 +156,6 @@ fun NavGraph(
 
         composable(Screen.Profile.route) {
             ProfileScreen(
-                keyUnlockManager = effectiveKeyUnlockManager,
                 onBack = {
                     Timber.tag(TAG).d( "NAV: Profile -> back")
                     navController.popBackStack()
