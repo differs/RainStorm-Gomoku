@@ -149,6 +149,7 @@ fun MatchmakingScreen(
                     },
                     onRefreshStats = { onlineGameViewModel.refreshPlayerStats() },
                     onListPendingGames = {
+                        Timber.tag(TAG).d("🔘 onListPendingGames clicked!")
                         onlineGameViewModel.listPendingGames()
                     },
                     modifier = Modifier.padding(paddingValues)

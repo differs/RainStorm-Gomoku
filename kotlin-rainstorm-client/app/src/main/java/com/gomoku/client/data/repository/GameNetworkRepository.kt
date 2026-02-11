@@ -235,8 +235,15 @@ class GameNetworkRepository @Inject constructor(
     }
 
     fun listPendingGames() {
-        Timber.tag(TAG).d("📋 listPendingGames: Sending ListPendingGames message")
+        val wsStatus = webSocketClient.connectionState.value.status
+        Timber.tag(TAG).d("📋 listPendingGames: WebSocket status=$wsStatus")
+        if (wsStatus != ConnectionStatus.READY) {
+            Timber.tag(TAG).e("📋❌ listPendingGames: WebSocket not connected, cannot send message")
+            stateRepository.emitEvent(UiEvent.ShowError("Not connected to server"))
+            return
+        }
         webSocketClient.sendMessage(ClientMessage.ListPendingGames)
+        Timber.tag(TAG).d("📋✅ listPendingGames: Message sent, waiting for response...")
     }
 
     fun requestPlayerStats() {
@@ -252,7 +259,7 @@ class GameNetworkRepository @Inject constructor(
     // ========== 消息观察 ==========
 
     private fun observeServerMessages() {
-        Timber.tag(TAG).d("⏺ observeServerMessages")
+        Timber.tag(TAG).d("⏺ observeServerMessages: Starting observer...")
         webSocketClient.serverMessages
             .onEach { message ->
                 Timber.tag(TAG).d("📥 RECEIVED: type=${message.type}, class=${message::class.simpleName}")
@@ -435,7 +442,7 @@ class GameNetworkRepository @Inject constructor(
                     }
 
                     is ListPendingGamesResponse -> {
-                        Timber.tag(TAG).d("📋 ListPendingGamesResponse: ${message.games.size} games")
+                        Timber.tag(TAG).d("📋✅ ListPendingGamesResponse received: ${message.games.size} games")
                         stateRepository.emitEvent(UiEvent.ShowPendingGames(message.games))
                     }
 
