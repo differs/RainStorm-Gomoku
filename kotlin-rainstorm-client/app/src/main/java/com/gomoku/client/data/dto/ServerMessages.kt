@@ -241,8 +241,13 @@ sealed class GameStateWrapper {
         val board: List<Int>,
         @SerialName("your_color") val yourColor: String,
         @SerialName("opponent_id") val opponentId: String,
+        @SerialName("opponent_elo") val opponentElo: Int,
+        @SerialName("opponent_country") val opponentCountry: String?,
+        @SerialName("opponent_nickname") val opponentNickname: String?,
+        @SerialName("opponent_rank_name") val opponentRankName: String,
         @SerialName("opponent_color") val opponentColor: String,
-        @SerialName("next_turn") val nextTurn: String
+        @SerialName("next_turn") val nextTurn: String,
+        @SerialName("move_number") val moveNumber: Int
     ) : GameStateWrapper()
 
     @Serializable

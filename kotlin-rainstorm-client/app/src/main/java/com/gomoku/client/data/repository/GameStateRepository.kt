@@ -384,6 +384,53 @@ class GameStateRepository @Inject constructor(
         }
     }
 
+    /**
+     * 从服务器恢复游戏状态（重连时使用）
+     * 覆盖本地所有乐观更新，使用服务器的权威状态
+     */
+    fun restoreGameFromReconnect(
+        roomId: String,
+        board: Board,
+        myColor: Stone,
+        nextPlayer: Stone,
+        opponentId: String,
+        opponentColor: Stone,
+        moveNumber: Int
+    ) {
+        Timber.tag(TAG).d("🔄 restoreGameFromReconnect: roomId=$roomId, moveNumber=$moveNumber")
+
+        val opponentElo = 1000  // TODO: 从服务器获取真实ELO
+        val opponentNickname: String? = null
+        val opponentRankName = "Unknown"
+        val opponentCountry: String? = null
+
+        val gameRoom = GameRoom(
+            id = roomId,
+            playerBlack = if (myColor == Stone.BLACK) "me" else opponentId,
+            playerWhite = if (myColor == Stone.WHITE) "me" else opponentId,
+            board = board,
+            nextPlayer = nextPlayer,
+            moveNumber = moveNumber,
+            lastMove = null,
+            rules = GameRules(boardSize = board.size, variant = GameVariant.FREESTYLE),
+            myColor = myColor,
+            opponentId = opponentId,
+            opponentElo = opponentElo,
+            opponentNickname = opponentNickname,
+            opponentRankName = opponentRankName,
+            opponentCountry = opponentCountry,
+            moveNumbers = emptyMap(),
+            lastMovesHistory = emptyList(),
+            winningLine = null
+        )
+
+        _currentGame.value = gameRoom
+        _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.FOUND)
+        _gameStatus.value = GameStatus.IN_PROGRESS
+
+        Timber.tag(TAG).d("✅ Game restored from reconnect: roomId=$roomId, moveNumber=$moveNumber")
+    }
+
     fun processYourTurn(
         moveNumber: Int,
         yourColor: String,

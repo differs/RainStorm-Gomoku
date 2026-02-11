@@ -354,6 +354,45 @@ class GameNetworkRepository @Inject constructor(
                         )
                     }
 
+                    is ReconnectResponse -> {
+                        Timber.tag(TAG).d("🔄 ReconnectResponse: gameId=${message.gameId}")
+                        message.gameState?.let { state ->
+                            when (state) {
+                                is GameStateWrapper.GameStartState -> {
+                                    val board = Board.fromFlatList(state.board, 15)
+                                    val myColor = Stone.fromString(state.yourColor)
+                                    val nextPlayer = Stone.fromString(state.nextTurn)
+                                    val opponentColor = Stone.fromString(state.opponentColor)
+
+                                    stateRepository.restoreGameFromReconnect(
+                                        roomId = state.roomId,
+                                        board = board,
+                                        myColor = myColor,
+                                        nextPlayer = nextPlayer,
+                                        opponentId = state.opponentId,
+                                        opponentColor = opponentColor,
+                                        moveNumber = state.moveNumber
+                                    )
+                                }
+                                is GameStateWrapper.GameOverState -> {
+                                    // Handle game over on reconnect
+                                    val finalBoard = Board.fromFlatList(state.finalBoard, 15)
+                                    val winningLine = state.winningLine?.let { calculateWinningLine(it) }
+                                    stateRepository.processGameOver(
+                                        winner = state.winner,
+                                        finalBoard = finalBoard,
+                                        baseChange = 0,
+                                        bonusChange = 0,
+                                        eloBefore = 0,
+                                        eloAfter = 0,
+                                        winningLine = winningLine
+                                    )
+                                }
+                            }
+                        }
+                        stateRepository.emitEvent(OnlineGameEvent.Reconnected)
+                    }
+
                     is AdBonusApplied -> {
                         Timber.tag(TAG).d("🎁 AdBonusApplied: multiplier=${message.multiplier}, bonus=${message.bonus}")
                         val currentGame = stateRepository.currentGame.value ?: return@onEach
