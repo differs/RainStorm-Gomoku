@@ -50,12 +50,14 @@ fun AccountSettingsScreen(
     onPrivacy: () -> Unit,
     onProfile: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
-    onlineGameViewModel: OnlineGameViewModel = hiltViewModel()
+    onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
+    keyUnlockManager: KeyUnlockManager = hiltViewModel()
 ) {
     val context = LocalContext.current
     val keyState = settingsViewModel.keyGenerationState.collectAsState().value
     val hasKeyPair = settingsViewModel.hasKeyPair.collectAsState().value
     val pendingOperation = settingsViewModel.pendingKeyOperation.collectAsState().value
+    val isUnlocked by keyUnlockManager.isUnlocked.collectAsState()
 
     var showKeyInfoDialog by remember { mutableStateOf(false) }
     var showImportKeyDialog by remember { mutableStateOf(false) }
@@ -359,6 +361,83 @@ fun AccountSettingsScreen(
                                 Icon(Icons.Default.Delete, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
                                 Text("Delete Key")
+                            }
+
+                            Spacer(modifier = Modifier.height(8.dp))
+
+                            // 调试用：锁定/解锁状态显示和按钮
+                            Card(
+                                modifier = Modifier.fillMaxWidth(),
+                                colors = CardDefaults.cardColors(
+                                    containerColor = if (isUnlocked) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        MaterialTheme.colorScheme.errorContainer
+                                    }
+                                )
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(12.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "🔐 Auth Status",
+                                            style = MaterialTheme.typography.titleSmall
+                                        )
+                                        Text(
+                                            text = if (isUnlocked) "🔓 Unlocked" else "🔒 Locked",
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = if (isUnlocked) {
+                                                MaterialTheme.colorScheme.onPrimaryContainer
+                                            } else {
+                                                MaterialTheme.colorScheme.onErrorContainer
+                                            }
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                keyUnlockManager.lock()
+                                                Timber.tag(TAG).d("🔒 Manual lock")
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            enabled = isUnlocked
+                                        ) {
+                                            Icon(Icons.Default.Lock, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Lock")
+                                        }
+                                        OutlinedButton(
+                                            onClick = {
+                                                val activity = context.findActivity() as? BiometricActivity
+                                                activity?.authenticateWithBiometrics { result ->
+                                                    when (result) {
+                                                        is KeyUnlockManager.AuthResult.Success -> {
+                                                            Timber.tag(TAG).d("🔓 Manual unlock success")
+                                                        }
+                                                        else -> {
+                                                            Timber.tag(TAG).d("🔓 Manual unlock cancelled/failed")
+                                                        }
+                                                    }
+                                                }
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            enabled = !isUnlocked
+                                        ) {
+                                            Icon(Icons.Default.Fingerprint, contentDescription = null)
+                                            Spacer(modifier = Modifier.width(4.dp))
+                                            Text("Unlock")
+                                        }
+                                    }
+                                }
                             }
                         }
                     }
