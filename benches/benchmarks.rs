@@ -173,6 +173,7 @@ fn player_registry_benchmarks(c: &mut Criterion) {
                 elo: 1500,
                 public_key: "pk_bench".to_string(),
                 country: Some("US".to_string()),
+                nickname: None,
                 current_room: None,
                 ws_tx: tx,
             };
@@ -190,6 +191,7 @@ fn player_registry_benchmarks(c: &mut Criterion) {
                 elo: 1500,
                 public_key: "pk_bench".to_string(),
                 country: Some("US".to_string()),
+                nickname: None,
                 current_room: None,
                 ws_tx: tx,
             },
