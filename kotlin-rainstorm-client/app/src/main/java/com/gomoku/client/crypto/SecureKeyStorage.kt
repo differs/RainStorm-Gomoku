@@ -59,11 +59,12 @@ class SecureKeyStorage @Inject constructor(
             .setKeySize(256)
             .setUserAuthenticationRequired(true)
             .setUserAuthenticationValidityDurationSeconds(30)
+            .setInvalidatedByBiometricEnrollment(true)  // 只有已注册的生物识别才能使用
             .build()
 
         keyGenerator.init(keyGenSpec)
         keyGenerator.generateKey()
-        Timber.tag(TAG).d("🔐 AES key created with user authentication (30s validity)")
+        Timber.tag(TAG).d("🔐 AES key created with user authentication (30s validity, biometric-enrollment protection)")
     }
 
     private fun getSecretKey(): SecretKey {
