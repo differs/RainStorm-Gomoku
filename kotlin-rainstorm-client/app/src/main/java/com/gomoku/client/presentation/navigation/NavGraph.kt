@@ -9,6 +9,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
 import com.gomoku.client.crypto.KeyUnlockManager
+import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.presentation.ui.screens.game.GameScreen
 import com.gomoku.client.presentation.ui.screens.game.LocalGameOverScreen
@@ -76,9 +77,10 @@ fun NavGraph(
     ) {
         composable(Screen.ModeSelection.route) {
             ModeSelectionScreen(
-                onPlayVsAI = {
-                    Timber.tag(TAG).d( "NAV: ModeSelection -> LocalGame (AI)")
+                onPlayVsAI = { difficulty: AIDifficulty ->
+                    Timber.tag(TAG).d( "NAV: ModeSelection -> LocalGame (AI, difficulty=$difficulty)")
                     localGameViewModel.clearGame()
+                    localGameViewModel.setAiDifficulty(difficulty)
                     navController.navigate(Screen.LocalGame.createRoute(GameMode.LOCAL_AI))
                 },
                 onPlayLocal = { gameMode ->

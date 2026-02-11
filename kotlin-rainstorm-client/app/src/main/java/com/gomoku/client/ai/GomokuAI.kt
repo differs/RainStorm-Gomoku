@@ -55,9 +55,19 @@ class GomokuAI @Inject constructor() {
     ): Point {
         val startTime = System.currentTimeMillis()
         val maxTimeMs = when (difficulty) {
-            AIDifficulty.EASY -> 500L
+            AIDifficulty.EASY -> 800L
             AIDifficulty.MEDIUM -> 1500L
             AIDifficulty.HARD -> 3000L
+        }
+
+        // 攻防权重差异 - 体现 ELO 水平
+        // EASY (800 ELO): 偏防守，被动应对
+        // MEDIUM (1300 ELO): 攻防平衡
+        // HARD (2000 ELO): 激进进攻，主动出击
+        val (attackWeight, defendWeight) = when (difficulty) {
+            AIDifficulty.EASY -> Pair(1.0, 2.0)
+            AIDifficulty.MEDIUM -> Pair(2.0, 1.5)
+            AIDifficulty.HARD -> Pair(3.0, 1.0)
         }
 
         val emptyPositions = getCandidateMoves(board, 2)
@@ -79,7 +89,8 @@ class GomokuAI @Inject constructor() {
             val attackScore = evaluatePosition(board, pos.x, pos.y, aiColor)
             val defendScore = evaluatePosition(board, pos.x, pos.y, humanColor)
 
-            var totalScore = attackScore * 2 + defendScore
+            // 使用难度对应的攻防权重
+            var totalScore = (attackScore * attackWeight + defendScore * defendWeight).toInt()
 
             if (difficulty == com.gomoku.client.domain.model.AIDifficulty.EASY) {
                 totalScore = addRandomNoise(totalScore, 0.2)
