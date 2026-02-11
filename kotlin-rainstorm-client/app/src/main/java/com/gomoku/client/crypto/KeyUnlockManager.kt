@@ -112,4 +112,15 @@ class KeyUnlockManager @Inject constructor(
         lock()
         _lastError.value = null
     }
+
+    /**
+     * 检查密钥是否存在但未解锁
+     * 返回 true 表示有密钥但需要认证，返回 false 表示无密钥或已解锁
+     */
+    fun hasKeyButLocked(): Boolean {
+        // 这里可以扩展为检查密钥是否存在
+        // 目前简单返回：如果是锁定状态且没有错误，则可能是需要认证
+        return _unlockState.value is UnlockState.Locked &&
+               !(_lastError.value?.contains("No key found") == true)
+    }
 }

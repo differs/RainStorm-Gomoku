@@ -36,11 +36,35 @@ fun NavGraph(
     navController: NavHostController
 ) {
     val context = LocalContext.current
-    val entryPoint = EntryPointAccessors.fromActivity(
-        context as androidx.activity.ComponentActivity,
-        com.gomoku.client.di.ViewModelEntryPoint::class.java
-    )
-    val keyUnlockManager: KeyUnlockManager = entryPoint.keyUnlockManager()
+
+    // Safely get KeyUnlockManager from EntryPoint with multiple fallback strategies
+    val keyUnlockManager: KeyUnlockManager? = try {
+        val entryPoint = EntryPointAccessors.fromActivity(
+            context as androidx.activity.ComponentActivity,
+            com.gomoku.client.di.ViewModelEntryPoint::class.java
+        )
+        entryPoint.keyUnlockManager()
+    } catch (e: Exception) {
+        Timber.tag(TAG).e(e, "Failed to get KeyUnlockManager from EntryPoint, trying fallback")
+        // Fallback: try to get from activity's injected fields via reflection
+        try {
+            val activity = context as? androidx.activity.ComponentActivity
+            activity?.let {
+                val field = it::class.java.getDeclaredField("keyUnlockManager")
+                field.isAccessible = true
+                field.get(it) as? KeyUnlockManager
+            }
+        } catch (e2: Exception) {
+            Timber.tag(TAG).e(e2, "Also failed to get KeyUnlockManager via reflection")
+            null
+        }
+    }
+
+    // If we still couldn't get KeyUnlockManager, log error and continue with null
+    // The screens will handle the null case gracefully
+    if (keyUnlockManager == null) {
+        Timber.tag(TAG).e("KeyUnlockManager is null - this may cause issues with online mode")
+    }
 
     val onlineGameViewModel: OnlineGameViewModel = hiltViewModel()
     val localGameViewModel: LocalGameViewModel = hiltViewModel()

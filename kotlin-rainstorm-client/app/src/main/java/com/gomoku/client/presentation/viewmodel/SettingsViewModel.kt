@@ -105,12 +105,12 @@ class SettingsViewModel @Inject constructor(
 
         if (hasKey) {
             // 有密钥，检查是否已解锁
-            val publicKey = cryptoService.getPublicKey()  // 现在返回 null 不会抛异常
+            val publicKey = cryptoService.getPublicKey()  // 现在会捕获异常并返回 null
             if (publicKey != null) {
                 _keyGenerationState.value = KeyGenerationState.Success(publicKey)
                 Timber.tag(TAG).d("🔑 Key exists and unlocked, state: Success")
             } else {
-                // 有密钥但未解锁
+                // 有密钥但未解锁（或认证过期）
                 _keyGenerationState.value = KeyGenerationState.Idle
                 Timber.tag(TAG).d("🔑 Key exists but locked, state: Idle (needs unlock)")
             }

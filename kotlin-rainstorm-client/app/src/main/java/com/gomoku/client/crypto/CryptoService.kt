@@ -55,13 +55,23 @@ class CryptoService @Inject constructor(
             Timber.tag(TAG).w("No key pair exists")
             return null
         }
-        val publicKeyBytes = secureKeyStorage.decrypt(encryptedKeys.second)
-        val hex = Hex.toHexString(publicKeyBytes)
-        if (hex.length != 64) {
-            Timber.tag(TAG).w("Invalid public key length: ${hex.length}")
-            return null
+        return try {
+            val publicKeyBytes = secureKeyStorage.decrypt(encryptedKeys.second)
+            val hex = Hex.toHexString(publicKeyBytes)
+            if (hex.length != 64) {
+                Timber.tag(TAG).w("Invalid public key length: ${hex.length}")
+                return null
+            }
+            hex
+        } catch (e: java.security.InvalidKeyException) {
+            Timber.tag(TAG).e("🔐 Failed to get public key: ${e.message}")
+            // 认证可能已过期，将 KeyUnlockManager 设为锁定状态
+            keyUnlockManager.lock()
+            null
+        } catch (e: Exception) {
+            Timber.tag(TAG).e("🔐 Failed to get public key: ${e.message}")
+            null
         }
-        return hex
     }
 
     /**

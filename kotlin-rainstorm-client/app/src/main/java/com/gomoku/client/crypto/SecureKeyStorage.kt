@@ -136,6 +136,9 @@ class SecureKeyStorage @Inject constructor(
 
             Timber.tag(TAG).d("🔐 Calling doFinal() for decryption...")
             cipher.doFinal(encrypted)
+        } catch (e: android.security.keystore.UserNotAuthenticatedException) {
+            Timber.tag(TAG).e("🔐❌ Decryption failed: UserNotAuthenticatedException - user needs to authenticate")
+            throw java.security.InvalidKeyException("User authentication required", e)
         } catch (e: javax.crypto.BadPaddingException) {
             Timber.tag(TAG).e("🔐❌ Decryption failed: BadPaddingException - likely authentication expired")
             throw java.security.InvalidKeyException("User authentication required or expired", e)

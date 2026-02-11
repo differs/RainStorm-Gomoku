@@ -182,9 +182,26 @@ class MainActivity : BiometricActivity() {
     }
 
     override fun onResume() {
-        Timber.tag(TAG).d("onResume")
+        Timber.tag(TAG).d("onResume - isPaused=$isPaused, isMainContentReady=$isMainContentReady")
         super.onResume()
         isPaused = false
+
+        // When resuming from background, we need to handle the KeyUnlockManager state
+        // The singleton survives activity recreation but its internal state might be stale
+        if (::keyUnlockManager.isInitialized) {
+            val currentState = keyUnlockManager.unlockState.value
+            Timber.tag(TAG).d("onResume - KeyUnlockManager state: $currentState")
+
+            // If we were unlocked but the state was reset, we need to re-validate
+            // For safety, lock the manager on resume so user re-authenticates
+            // This prevents the ClassCastException from stale EntryPoint references
+            if (currentState is KeyUnlockManager.UnlockState.Unlocked) {
+                Timber.tag(TAG).w("onResume - Unlocked state detected on resume, re-checking...")
+                // Don't auto-re-authenticate, instead lock and let the UI handle auth when needed
+                // This prevents crashes from stale Hilt EntryPoint references
+                keyUnlockManager.lock()
+            }
+        }
     }
 
     override fun onPause() {

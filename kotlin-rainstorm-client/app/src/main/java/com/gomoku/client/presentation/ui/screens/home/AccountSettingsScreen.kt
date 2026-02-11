@@ -51,13 +51,14 @@ fun AccountSettingsScreen(
     onProfile: () -> Unit = {},
     settingsViewModel: SettingsViewModel = hiltViewModel(),
     onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
-    keyUnlockManager: KeyUnlockManager = hiltViewModel()
+    keyUnlockManager: KeyUnlockManager? = null  // Nullable to handle EntryPointAccessors failure
 ) {
     val context = LocalContext.current
     val keyState = settingsViewModel.keyGenerationState.collectAsState().value
     val hasKeyPair = settingsViewModel.hasKeyPair.collectAsState().value
     val pendingOperation = settingsViewModel.pendingKeyOperation.collectAsState().value
-    val isUnlocked by keyUnlockManager.isUnlocked.collectAsState()
+    // Safely collect isUnlocked state, default to false if keyUnlockManager is null
+    val isUnlocked by keyUnlockManager?.isUnlocked?.collectAsState() ?: mutableStateOf(false)
 
     var showKeyInfoDialog by remember { mutableStateOf(false) }
     var showImportKeyDialog by remember { mutableStateOf(false) }
@@ -405,7 +406,7 @@ fun AccountSettingsScreen(
                                     ) {
                                         OutlinedButton(
                                             onClick = {
-                                                keyUnlockManager.lock()
+                                                keyUnlockManager?.lock()
                                                 Timber.tag(TAG).d("🔒 Manual lock")
                                             },
                                             modifier = Modifier.weight(1f),
