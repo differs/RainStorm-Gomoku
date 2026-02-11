@@ -269,7 +269,7 @@ class GameNetworkRepository @Inject constructor(
                     }
 
                     is StatsResponse -> {
-                        Timber.tag(TAG).d("📊 StatsResponse: elo=${message.elo}, wins=${message.wins}, losses=${message.losses}")
+                        Timber.tag(TAG).d("📊 StatsResponse: elo=${message.elo}, wins=${message.wins}, losses=${message.losses}, country=${message.country}")
                         val player = stateRepository.player.value
                         if (player != null) {
                             stateRepository.updatePlayer(player.copy(
@@ -278,7 +278,8 @@ class GameNetworkRepository @Inject constructor(
                                 losses = message.losses,
                                 draws = message.draws,
                                 streak = message.streak,
-                                rankName = message.rankName
+                                rankName = message.rankName,
+                                country = message.country
                             ))
                         }
                     }

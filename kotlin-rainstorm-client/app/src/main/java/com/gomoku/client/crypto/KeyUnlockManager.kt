@@ -16,7 +16,7 @@ class KeyUnlockManager @Inject constructor(
 ) {
     companion object {
         private const val TAG = "KeyUnlockManager"
-        private const val UNLOCK_TIMEOUT_MS = 5 * 60 * 1000L
+        private const val UNLOCK_TIMEOUT_MS = Long.MAX_VALUE  // 永久有效，直到 app 关闭
     }
 
     private val biometricManager = BiometricManager.from(context)
