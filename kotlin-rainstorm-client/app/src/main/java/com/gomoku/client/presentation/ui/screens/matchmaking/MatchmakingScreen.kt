@@ -24,6 +24,7 @@ import com.gomoku.client.presentation.ui.components.StoneMarker
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
+import com.gomoku.client.util.CountryFlags
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
@@ -439,10 +440,19 @@ private fun PlayerInfoCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.player_stats),
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = CountryFlags.getFlag(country),
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = stringResource(R.string.player_stats),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                }
 
                 IconButton(onClick = onRefresh) {
                     Icon(
