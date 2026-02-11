@@ -268,13 +268,16 @@ class OnlineGameViewModel @Inject constructor(
     fun getOpponentInfo(): OpponentInfo? {
         val game = currentGame.value ?: return null
 
+        // Use opponentCountry as countryCode; fallback to "XX" for LAN users
+        val countryCode = game.opponentCountry ?: "XX"
+
         return OpponentInfo(
             id = game.opponentId,
             elo = game.opponentElo,
             nickname = game.opponentNickname,
             rankName = game.opponentRankName,
             country = game.opponentCountry,
-            countryCode = game.opponentCountryCode
+            countryCode = countryCode
         )
     }
 
