@@ -24,6 +24,7 @@ import com.gomoku.client.presentation.ui.components.StoneMarker
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import timber.log.Timber
 
@@ -69,24 +70,24 @@ fun MatchmakingScreen(
         }
     }
 
-    LaunchedEffect(currentGame) {
-        if (currentGame != null && gameStatus != GameStatus.GAME_OVER) {
-            if (gameStatus == GameStatus.IDLE) {
-                Log.d(TAG, "Reconnect restored game, setting gameStatus to IN_PROGRESS")
-                onlineGameViewModel.quickMatch(selectedVariant)
-            }
-            Log.d(TAG, "Game restored, navigating to game screen...")
-            onGameStart()
-        }
-    }
+    LaunchedEffect(currentGame, matchmakingState.status, gameStatus) {
+        if (currentGame == null) return@LaunchedEffect
 
-    LaunchedEffect(matchmakingState.status, gameStatus, currentGame) {
-        Log.d(TAG, "Status check: matchmakingState.status=${matchmakingState.status}, gameStatus=$gameStatus")
-        if (matchmakingState.status == MatchmakingStatus.FOUND &&
-            gameStatus == GameStatus.IN_PROGRESS &&
-            currentGame != null) {
-            Log.d(TAG, "Match found! Navigating to game screen...")
-            onGameStart()
+        // 恢复游戏或匹配成功，导航到游戏页面
+        // 添加小延迟确保状态已完全更新
+        delay(50)
+
+        when {
+            // 重新连接恢复的游戏
+            gameStatus == GameStatus.IN_PROGRESS -> {
+                Log.d(TAG, "Game restored, navigating to game screen...")
+                onGameStart()
+            }
+            // 新匹配成功
+            matchmakingState.status == MatchmakingStatus.FOUND -> {
+                Log.d(TAG, "Match found! Navigating to game screen...")
+                onGameStart()
+            }
         }
     }
 
