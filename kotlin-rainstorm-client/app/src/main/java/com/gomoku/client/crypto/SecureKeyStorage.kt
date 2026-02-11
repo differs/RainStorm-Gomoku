@@ -6,10 +6,13 @@ import android.security.keystore.KeyProperties
 import android.util.Base64
 import android.util.Log
 import java.security.KeyStore
+import java.security.spec.KeySpec
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -54,25 +57,30 @@ class SecureKeyStorage @Inject constructor(
             .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
             .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
             .setKeySize(256)
-            .setUserAuthenticationRequired(false)
+            .setUserAuthenticationRequired(true)
+            .setUserAuthenticationValidityDurationSeconds(30)
             .build()
 
         keyGenerator.init(keyGenSpec)
         keyGenerator.generateKey()
-        Timber.tag(TAG).d("🔐 AES key created")
+        Timber.tag(TAG).d("🔐 AES key created with user authentication (30s validity)")
     }
 
     private fun getSecretKey(): SecretKey {
         return (keyStore.getEntry(KEY_ALIAS, null) as KeyStore.SecretKeyEntry).secretKey
     }
 
+    /**
+     * 加密数据
+     * @throws java.security.InvalidKeyException 如果用户未认证或认证已过期
+     */
     fun encrypt(data: ByteArray): String {
         Timber.tag(TAG).d("🔐 encrypt() called, data.size=${data.size}")
         return try {
             val cipher = Cipher.getInstance(TRANSFORMATION)
-            Timber.tag(TAG).d("🔐 cipher created, initializing...")
+            Timber.tag(TAG).d("🔐 cipher created, initializing for encryption...")
             cipher.init(Cipher.ENCRYPT_MODE, getSecretKey())
-            Timber.tag(TAG).d("🔐 cipher initialized")
+            Timber.tag(TAG).d("🔐 cipher initialized for encryption")
 
             val iv = cipher.iv
             Timber.tag(TAG).d("🔐 IV size=${iv.size}")
@@ -86,14 +94,28 @@ class SecureKeyStorage @Inject constructor(
             System.arraycopy(encrypted, 0, combined, iv.size, encrypted.size)
 
             Base64.encodeToString(combined, Base64.NO_WRAP)
+        } catch (e: javax.crypto.BadPaddingException) {
+            Timber.tag(TAG).e("🔐❌ Encryption failed: BadPaddingException - likely authentication expired")
+            Timber.tag(TAG).e("🔐❌ Exception: ${e.message}")
+            throw java.security.InvalidKeyException("User authentication required or expired", e)
+        } catch (e: javax.crypto.IllegalBlockSizeException) {
+            Timber.tag(TAG).e("🔐❌ Encryption failed: IllegalBlockSizeException")
+            Timber.tag(TAG).e("🔐❌ Exception: ${e.message}")
+            throw java.security.InvalidKeyException("Encryption failed", e)
+        } catch (e: java.security.InvalidKeyException) {
+            Timber.tag(TAG).e("🔐❌ Encryption failed: InvalidKeyException - ${e.message}")
+            throw e
         } catch (e: Exception) {
             Timber.tag(TAG).e("🔐❌ Encryption failed: ${e.message}")
             Timber.tag(TAG).e("🔐❌ Exception type: ${e::class.simpleName}")
-            e.printStackTrace()
-            throw e
+            throw java.security.InvalidKeyException("Unknown encryption error", e)
         }
     }
 
+    /**
+     * 解密数据
+     * @throws java.security.InvalidKeyException 如果用户未认证或认证已过期
+     */
     fun decrypt(encryptedData: String): ByteArray {
         return try {
             val combined = Base64.decode(encryptedData, Base64.NO_WRAP)
@@ -108,12 +130,23 @@ class SecureKeyStorage @Inject constructor(
 
             val cipher = Cipher.getInstance(TRANSFORMATION)
             val spec = GCMParameterSpec(GCM_TAG_SIZE, iv)
+            Timber.tag(TAG).d("🔐 cipher initialized for decryption")
             cipher.init(Cipher.DECRYPT_MODE, getSecretKey(), spec)
 
+            Timber.tag(TAG).d("🔐 Calling doFinal() for decryption...")
             cipher.doFinal(encrypted)
-        } catch (e: Exception) {
-            Log.e(TAG, "Decryption failed: ${e.message}")
+        } catch (e: javax.crypto.BadPaddingException) {
+            Timber.tag(TAG).e("🔐❌ Decryption failed: BadPaddingException - likely authentication expired")
+            throw java.security.InvalidKeyException("User authentication required or expired", e)
+        } catch (e: javax.crypto.IllegalBlockSizeException) {
+            Timber.tag(TAG).e("🔐❌ Decryption failed: IllegalBlockSizeException")
+            throw java.security.InvalidKeyException("Decryption failed", e)
+        } catch (e: java.security.InvalidKeyException) {
+            Timber.tag(TAG).e("🔐❌ Decryption failed: InvalidKeyException - ${e.message}")
             throw e
+        } catch (e: Exception) {
+            Timber.tag(TAG).e("🔐❌ Decryption failed: ${e.message}")
+            throw java.security.InvalidKeyException("Unknown decryption error", e)
         }
     }
 

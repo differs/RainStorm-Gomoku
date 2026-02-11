@@ -191,9 +191,43 @@ class SettingsViewModel @Inject constructor(
 
     /**
      * 导出私钥
+     * 如果未认证，返回 null（外部应该调用 requestExportPrivateKey）
      */
     fun exportPrivateKey(): String? {
+        Timber.tag(TAG).d("🔑 exportPrivateKey() called, isUnlocked=${keyUnlockManager.isUnlocked.value}")
         return cryptoService.exportPrivateKey()
+    }
+
+    /**
+     * 请求导出私钥 - 触发生物识别认证
+     * 返回 true 表示需要认证，UI 应该显示认证对话框
+     * 返回 false 表示已认证，可以直接调用 exportPrivateKey()
+     */
+    fun requestExportPrivateKey(): Boolean {
+        Timber.tag(TAG).d("🔑🔐 requestExportPrivateKey() called, isUnlocked=${keyUnlockManager.isUnlocked.value}")
+
+        // 如果已认证，直接返回 false，UI 可以直接导出
+        if (keyUnlockManager.isUnlocked.value) {
+            Timber.tag(TAG).d("🔑🔐 Already authenticated, can export directly")
+            return false
+        }
+
+        // 需要认证
+        _keyGenerationState.value = KeyGenerationState.PendingAuthentication
+        Timber.tag(TAG).d("🔑🔐 Need biometric auth for export")
+        return true
+    }
+
+    /**
+     * 导出私钥认证成功后调用
+     */
+    fun onBiometricAuthenticatedForExport() {
+        Timber.tag(TAG).d("🔑🔐✅ onBiometricAuthenticatedForExport() called")
+        if (_keyGenerationState.value is KeyGenerationState.PendingAuthentication) {
+            keyUnlockManager.setAuthenticated(true)
+            Timber.tag(TAG).d("🔑🔐✅ Authenticated for export, state reset to Idle")
+            _keyGenerationState.value = KeyGenerationState.Idle
+        }
     }
 
     /**

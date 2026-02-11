@@ -68,6 +68,9 @@ class CryptoService @Inject constructor(
 
             Log.d(TAG, "=== generateKeyPair() SUCCESS ===")
             KeyPairResult.Success(publicKeyHex)
+        } catch (e: java.security.InvalidKeyException) {
+            Log.e(TAG, "=== generateKeyPair() FAILED: InvalidKeyException - ${e.message} ===")
+            KeyPairResult.Error("Authentication required: ${e.message}")
         } catch (e: Exception) {
             Log.e(TAG, "=== generateKeyPair() FAILED: ${e.message} ===", e)
             KeyPairResult.Error("Failed to generate key pair: ${e.message}")
@@ -76,15 +79,20 @@ class CryptoService @Inject constructor(
 
     private fun storeKeyPair(privateKey: ByteArray, publicKey: ByteArray) {
         Log.d(TAG, "storeKeyPair() - encrypting")
-        val encryptedPrivate = secureKeyStorage.encrypt(privateKey)
-        val encryptedPublic = secureKeyStorage.encrypt(publicKey)
+        try {
+            val encryptedPrivate = secureKeyStorage.encrypt(privateKey)
+            val encryptedPublic = secureKeyStorage.encrypt(publicKey)
 
-        val prefs = context.getSharedPreferences("gomoku_keys", Context.MODE_PRIVATE)
-        prefs.edit()
-            .putString("encrypted_private_key", encryptedPrivate)
-            .putString("encrypted_public_key", encryptedPublic)
-            .apply()
-        Log.d(TAG, "Encrypted keys stored in SharedPreferences")
+            val prefs = context.getSharedPreferences("gomoku_keys", Context.MODE_PRIVATE)
+            prefs.edit()
+                .putString("encrypted_private_key", encryptedPrivate)
+                .putString("encrypted_public_key", encryptedPublic)
+                .apply()
+            Log.d(TAG, "Encrypted keys stored in SharedPreferences")
+        } catch (e: Exception) {
+            Log.e(TAG, "Failed to store encrypted keys: ${e.message}")
+            throw e
+        }
     }
 
     private fun loadEncryptedKeys(): Pair<String, String>? {
@@ -105,6 +113,10 @@ class CryptoService @Inject constructor(
             val publicKeyBytes = secureKeyStorage.decrypt(encryptedKeys.second)
             val hex = Hex.toHexString(publicKeyBytes)
             if (hex.length != 64) null else hex
+        } catch (e: java.security.InvalidKeyException) {
+            Log.e(TAG, "Failed to get public key: InvalidKeyException - ${e.message}")
+            keyUnlockManager.lock()
+            null
         } catch (e: Exception) {
             null
         }
@@ -121,6 +133,11 @@ class CryptoService @Inject constructor(
             val encryptedKeys = loadEncryptedKeys() ?: return null
             val privateKeyBytes = secureKeyStorage.decrypt(encryptedKeys.first)
             Ed25519PrivateKeyParameters(privateKeyBytes)
+        } catch (e: java.security.InvalidKeyException) {
+            Log.e(TAG, "Failed to get decrypted private key: InvalidKeyException - ${e.message}")
+            // 认证可能已过期，重置状态
+            keyUnlockManager.lock()
+            null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to get decrypted private key: ${e.message}")
             null
@@ -155,6 +172,10 @@ class CryptoService @Inject constructor(
             // 解密后返回原始私钥（Base64 格式）
             val privateKeyBytes = secureKeyStorage.decrypt(encryptedKeys.first)
             Base64.encodeToString(privateKeyBytes, Base64.NO_WRAP)
+        } catch (e: java.security.InvalidKeyException) {
+            Log.e(TAG, "Failed to export private key: InvalidKeyException - ${e.message}")
+            keyUnlockManager.lock()
+            null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to export private key: ${e.message}")
             null
@@ -167,6 +188,10 @@ class CryptoService @Inject constructor(
             // 解密后返回原始公钥（Base64 格式）
             val publicKeyBytes = secureKeyStorage.decrypt(encryptedKeys.second)
             Base64.encodeToString(publicKeyBytes, Base64.NO_WRAP)
+        } catch (e: java.security.InvalidKeyException) {
+            Log.e(TAG, "Failed to export public key: InvalidKeyException - ${e.message}")
+            keyUnlockManager.lock()
+            null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to export public key: ${e.message}")
             null
@@ -188,6 +213,10 @@ class CryptoService @Inject constructor(
             storeKeyPair(privateKeyBytes, publicKeyBytes)
             Log.d(TAG, "Private key imported and encrypted successfully")
             true
+        } catch (e: java.security.InvalidKeyException) {
+            Log.e(TAG, "Import failed: InvalidKeyException - ${e.message}")
+            keyUnlockManager.lock()
+            false
         } catch (e: Exception) {
             Log.e(TAG, "Failed to import private key: ${e.message}")
             false
@@ -212,6 +241,10 @@ class CryptoService @Inject constructor(
 
             Log.d(TAG, "Signed message, signature size: ${signature.size}")
             Hex.toHexString(signature)
+        } catch (e: java.security.InvalidKeyException) {
+            Log.e(TAG, "Signing failed: InvalidKeyException - ${e.message}")
+            keyUnlockManager.lock()
+            null
         } catch (e: Exception) {
             Log.e(TAG, "Failed to sign message: ${e.message}")
             null

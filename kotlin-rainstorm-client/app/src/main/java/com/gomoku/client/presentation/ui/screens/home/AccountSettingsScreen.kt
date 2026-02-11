@@ -212,17 +212,62 @@ fun AccountSettingsScreen(
                             ) {
                                 OutlinedButton(
                                     onClick = {
-                                        Timber.tag(TAG).d(TAG, "Export private key clicked")
-                                        val privateKey = settingsViewModel.exportPrivateKey()
-                                        if (privateKey != null) {
-                                            Timber.tag(TAG).d(TAG, "Private key exported successfully")
-                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                            val clip = ClipData.newPlainText("Gomoku Private Key", privateKey)
-                                            clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, "Private key copied", Toast.LENGTH_SHORT).show()
+                                        Timber.tag(TAG).d("Export private key clicked")
+                                        val context = context
+                                        val activity = context as? BiometricActivity
+
+                                        // 检查是否需要认证
+                                        if (settingsViewModel.requestExportPrivateKey()) {
+                                            // 需要认证，显示认证对话框
+                                            Timber.tag(TAG).d("Biometric auth required for export")
+                                            activity?.authenticateWithBiometrics { result ->
+                                                when (result) {
+                                                    is KeyUnlockManager.AuthResult.Success -> {
+                                                        Timber.tag(TAG).d("Biometric auth success for export")
+                                                        settingsViewModel.onBiometricAuthenticatedForExport()
+                                                        // 认证成功后导出
+                                                        val privateKey = settingsViewModel.exportPrivateKey()
+                                                        if (privateKey != null) {
+                                                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                            val clip = ClipData.newPlainText("Gomoku Private Key", privateKey)
+                                                            clipboard.setPrimaryClip(clip)
+                                                            Toast.makeText(context, "Private key copied", Toast.LENGTH_SHORT).show()
+                                                        } else {
+                                                            Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
+                                                        }
+                                                    }
+                                                    is KeyUnlockManager.AuthResult.Failed -> {
+                                                        Timber.tag(TAG).e("Biometric auth failed for export")
+                                                        settingsViewModel.cancelBiometricAuth()
+                                                        Toast.makeText(context, "Authentication failed", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    is KeyUnlockManager.AuthResult.Error -> {
+                                                        Timber.tag(TAG).e("Biometric auth error: ${result.message}")
+                                                        settingsViewModel.cancelBiometricAuth()
+                                                        Toast.makeText(context, "Authentication error: ${result.message}", Toast.LENGTH_SHORT).show()
+                                                    }
+                                                    is KeyUnlockManager.AuthResult.Cancelled -> {
+                                                        Timber.tag(TAG).d("Biometric auth cancelled for export")
+                                                        settingsViewModel.cancelBiometricAuth()
+                                                    }
+                                                }
+                                            } ?: run {
+                                                Timber.tag(TAG).e("Activity is not BiometricActivity, cannot authenticate")
+                                                Toast.makeText(context, "Cannot authenticate", Toast.LENGTH_SHORT).show()
+                                            }
                                         } else {
-                                            Timber.tag(TAG).e(TAG, "Failed to export private key")
-                                            Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
+                                            // 已认证，直接导出
+                                            val privateKey = settingsViewModel.exportPrivateKey()
+                                            if (privateKey != null) {
+                                                Timber.tag(TAG).d("Private key exported successfully")
+                                                val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                                val clip = ClipData.newPlainText("Gomoku Private Key", privateKey)
+                                                clipboard.setPrimaryClip(clip)
+                                                Toast.makeText(context, "Private key copied", Toast.LENGTH_SHORT).show()
+                                            } else {
+                                                Timber.tag(TAG).e("Failed to export private key (already authenticated)")
+                                                Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
+                                            }
                                         }
                                     },
                                     modifier = Modifier.weight(1f)
