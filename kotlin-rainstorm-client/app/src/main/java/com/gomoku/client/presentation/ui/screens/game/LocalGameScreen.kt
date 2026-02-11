@@ -19,7 +19,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
 import com.gomoku.client.ads.AdManager
 import com.gomoku.client.ads.BannerAdView
@@ -28,7 +27,7 @@ import com.gomoku.client.presentation.ui.components.GameBoard
 import com.gomoku.client.presentation.ui.theme.AppTheme
 import com.gomoku.client.presentation.ui.theme.GoldColor
 import com.gomoku.client.presentation.viewmodel.LocalGameViewModel
-import com.gomoku.client.presentation.viewmodel.LocalGameUiEvent
+import com.gomoku.client.presentation.viewmodel.events.LocalGameUiEvent
 
 enum class RewardedAdAction {
     UNDO
@@ -36,7 +35,7 @@ enum class RewardedAdAction {
 
 @Composable
 fun LocalGameScreen(
-    viewModel: LocalGameViewModel = hiltViewModel(),
+    viewModel: LocalGameViewModel,
     onGameOver: () -> Unit,
     onBackToMenu: () -> Unit
 ) {

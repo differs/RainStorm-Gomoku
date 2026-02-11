@@ -186,6 +186,7 @@ fun NavGraph(
             val gameMode = GameMode.valueOf(gameModeArg)
             Log.d(TAG, "NAV: Entering LocalGame (mode=$gameMode)")
             localGameViewModel.setGameMode(gameMode)
+            localGameViewModel.startNewGame()
             LocalGameScreen(
                 viewModel = localGameViewModel,
                 onGameOver = {
@@ -227,6 +228,7 @@ fun NavGraph(
                 onPlayAgain = {
                     Log.d(TAG, "NAV: LocalGameOver -> LocalGame (onPlayAgain)")
                     localGameViewModel.clearGame()
+                    localGameViewModel.startNewGame()
                     navController.navigate(Screen.LocalGame.createRoute(gameMode)) {
                         popUpTo(Screen.ModeSelection.route)
                     }
