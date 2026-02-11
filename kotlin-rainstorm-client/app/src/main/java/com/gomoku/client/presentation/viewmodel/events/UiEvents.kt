@@ -52,3 +52,11 @@ data class OpponentInfo(
     val country: String?,
     val countryCode: String?
 )
+
+/**
+ * 本地游戏 UI 事件
+ */
+sealed class LocalGameUiEvent {
+    data object InvalidMove : LocalGameUiEvent()
+    data class GameOver(val winner: com.gomoku.client.domain.model.Stone) : LocalGameUiEvent()
+}

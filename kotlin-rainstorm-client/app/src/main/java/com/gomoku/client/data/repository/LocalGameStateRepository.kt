@@ -15,12 +15,11 @@ import com.gomoku.client.domain.model.Stone
 import com.gomoku.client.presentation.model.LocalGameUiState
 import com.gomoku.client.presentation.model.LocalMoveRecord
 import com.gomoku.client.presentation.ui.theme.AppTheme
+import com.gomoku.client.presentation.viewmodel.events.LocalGameUiEvent
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharedFlow
-import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -273,12 +272,6 @@ class LocalGameStateRepository @Inject constructor(
             )
         }
     }
-}
-
-// 事件定义
-sealed class LocalGameUiEvent {
-    object InvalidMove : LocalGameUiEvent()
-    data class GameOver(val winner: Stone) : LocalGameUiEvent()
 }
 
 // 扩展函数
