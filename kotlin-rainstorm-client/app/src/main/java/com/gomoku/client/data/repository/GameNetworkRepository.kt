@@ -234,6 +234,11 @@ class GameNetworkRepository @Inject constructor(
         webSocketClient.sendMessage(ClientMessage.Reconnect(gameId = gameId))
     }
 
+    fun listPendingGames() {
+        Timber.tag(TAG).d("📋 listPendingGames: Sending ListPendingGames message")
+        webSocketClient.sendMessage(ClientMessage.ListPendingGames)
+    }
+
     fun requestPlayerStats() {
         Timber.tag(TAG).d("📊 requestPlayerStats")
         webSocketClient.sendMessage(ClientMessage.GetStats())

@@ -3,6 +3,7 @@ package com.gomoku.client.presentation.viewmodel
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.gomoku.client.data.dto.ClientMessage
 import com.gomoku.client.data.preferences.PreferencesManager
 import com.gomoku.client.data.repository.GameHistoryRepository
 import com.gomoku.client.data.repository.GameNetworkRepository
@@ -16,6 +17,7 @@ import com.gomoku.client.presentation.viewmodel.events.UiEvent
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
+import timber.log.Timber
 import javax.inject.Inject
 
 /**
@@ -236,6 +238,19 @@ class OnlineGameViewModel @Inject constructor(
                 _uiEvents.emit(UiEvent.ShowError("Resign failed: ${e.message}"))
             }
         }
+    }
+
+    // ========== Pending Games ==========
+
+    fun listPendingGames() {
+        Timber.tag(TAG).d("listPendingGames: Sending ListPendingGames message")
+        networkRepository.listPendingGames()
+    }
+
+    fun reconnect(gameId: String) {
+        Timber.tag(TAG).d("reconnect: gameId=$gameId")
+        networkRepository.reconnect(gameId)
+        // Navigate to game screen - caller should handle navigation
     }
 
     // ========== UI 状态操作 ==========

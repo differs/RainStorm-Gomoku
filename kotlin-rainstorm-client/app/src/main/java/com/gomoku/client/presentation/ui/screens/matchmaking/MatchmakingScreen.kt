@@ -134,7 +134,9 @@ fun MatchmakingScreen(
                         onlineGameViewModel.quickMatch(selectedVariant)
                     },
                     onRefreshStats = { onlineGameViewModel.refreshPlayerStats() },
-                    onListPendingGames = { /* TODO: Implement pending games list */ },
+                    onListPendingGames = {
+                        onlineGameViewModel.listPendingGames()
+                    },
                     modifier = Modifier.padding(paddingValues)
                 )
             }
@@ -171,7 +173,7 @@ fun MatchmakingScreen(
             onDismiss = { showPendingGamesDialog = false },
             onResumeGame = { gameId ->
                 showPendingGamesDialog = false
-                /* TODO: Implement reconnect */
+                onlineGameViewModel.reconnect(gameId)
             },
             onStartNewGame = {
                 showPendingGamesDialog = false
