@@ -34,7 +34,7 @@ import javax.inject.Inject
  */
 @HiltViewModel
 class OnlineGameViewModel @Inject constructor(
-    private val stateRepository: GameStateRepository,
+    private val _stateRepository: GameStateRepository,
     private val networkRepository: GameNetworkRepository,
     private val preferencesManager: PreferencesManager,
     private val historyRepository: GameHistoryRepository
@@ -44,17 +44,20 @@ class OnlineGameViewModel @Inject constructor(
         private const val TAG = "OnlineGameVM"
     }
 
+    // Expose stateRepository for external access (e.g., MatchmakingScreen)
+    val stateRepository: GameStateRepository get() = _stateRepository
+
     // ========== 从 StateRepository 暴露的状态 ==========
 
-    val currentGame: StateFlow<GameRoom?> = stateRepository.currentGame
-    val gameStatus: StateFlow<GameStatus> = stateRepository.gameStatus
-    val matchmakingState: StateFlow<MatchmakingState> = stateRepository.matchmakingState
-    val player: StateFlow<Player?> = stateRepository.player
-    val connectionState: StateFlow<ConnectionState> = stateRepository.connectionState
-    val spectatorGame: StateFlow<SpectatorGameRoom?> = stateRepository.spectatorGame
-    val turnTimeRemaining: StateFlow<Long?> = stateRepository.turnTimeRemaining
-    val turnTimeLimit: StateFlow<Int> = stateRepository.turnTimeLimit
-    val isMyTurnTimer: StateFlow<Boolean> = stateRepository.isMyTurnTimer
+    val currentGame: StateFlow<GameRoom?> = _stateRepository.currentGame
+    val gameStatus: StateFlow<GameStatus> = _stateRepository.gameStatus
+    val matchmakingState: StateFlow<MatchmakingState> = _stateRepository.matchmakingState
+    val player: StateFlow<Player?> = _stateRepository.player
+    val connectionState: StateFlow<ConnectionState> = _stateRepository.connectionState
+    val spectatorGame: StateFlow<SpectatorGameRoom?> = _stateRepository.spectatorGame
+    val turnTimeRemaining: StateFlow<Long?> = _stateRepository.turnTimeRemaining
+    val turnTimeLimit: StateFlow<Int> = _stateRepository.turnTimeLimit
+    val isMyTurnTimer: StateFlow<Boolean> = _stateRepository.isMyTurnTimer
 
     // ========== 用户信息 ==========
 
@@ -266,7 +269,7 @@ class OnlineGameViewModel @Inject constructor(
     // ========== 游戏清理 ==========
 
     fun clearGame() {
-        stateRepository.clearGame()
+        _stateRepository.clearGame()
         _gameUiState.value = GameUiState.initial()
     }
 
