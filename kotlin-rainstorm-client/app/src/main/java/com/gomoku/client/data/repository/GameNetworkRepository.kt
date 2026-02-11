@@ -454,11 +454,29 @@ class GameNetworkRepository @Inject constructor(
             .launchIn(scope)
     }
 
+    private var previousConnectionStatus: ConnectionStatus? = null
+
     private fun observeConnectionState() {
         webSocketClient.connectionState
             .onEach { state ->
                 Timber.tag(TAG).d("📡 ConnectionState: ${state.status}")
                 stateRepository.updateConnectionState(state)
+
+                // Auto-recover game on reconnect
+                if (previousConnectionStatus == ConnectionStatus.DISCONNECTED &&
+                    state.status == ConnectionStatus.READY) {
+                    Timber.tag(TAG).d("🔄 Connection restored from DISCONNECTED, checking for game recovery...")
+                    // Check if there's a game in progress that needs recovery
+                    val currentGame = stateRepository.currentGame.value
+                    if (currentGame != null && currentGame.outcome == null) {
+                        Timber.tag(TAG).d("🔄 Game in progress detected, sending reconnect for game: ${currentGame.id}")
+                        reconnect(currentGame.id)
+                    } else {
+                        Timber.tag(TAG).d("🔄 No game in progress to recover")
+                    }
+                }
+
+                previousConnectionStatus = state.status
             }
             .launchIn(scope)
     }

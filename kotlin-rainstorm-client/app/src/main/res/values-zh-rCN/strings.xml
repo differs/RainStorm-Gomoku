@@ -354,6 +354,10 @@
     <string name="lock">锁定</string>
     <string name="unlock">解锁</string>
     <string name="retry">重试</string>
+    <string name="restore_game">恢复游戏</string>
+    <string name="restore_game_confirm">您有一局未完成的游戏。是否继续？</string>
+    <string name="restore">恢复</string>
+    <string name="skip">跳过</string>
     <string name="about">关于</string>
     <string name="refresh">刷新</string>
     <string name="game_hash_format">游戏 #%1$s…</string>

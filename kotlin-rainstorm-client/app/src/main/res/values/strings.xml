@@ -393,6 +393,10 @@
     <string name="lock">Lock</string>
     <string name="unlock">Unlock</string>
     <string name="retry">Retry</string>
+    <string name="restore_game">Restore Game</string>
+    <string name="restore_game_confirm">You have an unfinished game. Would you like to continue?</string>
+    <string name="restore">Restore</string>
+    <string name="skip">Skip</string>
     <string name="about">About</string>
     <string name="refresh">Refresh</string>
     <string name="game_hash_format">Game #%1$s…</string>

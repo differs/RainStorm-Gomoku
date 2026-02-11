@@ -5,7 +5,7 @@ import com.gomoku.client.data.dto.*
 import com.gomoku.client.domain.model.ConnectionState
 import com.gomoku.client.domain.model.ConnectionStatus
 import com.gomoku.client.util.Logger
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -37,7 +37,21 @@ class GomokuWebSocketClient @Inject constructor(
 
     private var serverUrl: String = ""
 
+    // Auto-reconnect state
+    private var reconnectJob: Job? = null
+    private var reconnectAttemptCount = 0
+    private val maxReconnectAttempts = 5
+    private val baseReconnectDelayMs = 1000L
+
+    // Callbacks for auto-reconnect
+    var onReconnectSuccess: (() -> Unit)? = null
+    var onReconnectFailed: (() -> Unit)? = null
+
     suspend fun connect(url: String): Result<Unit> = suspendCancellableCoroutine { continuation ->
+        // Cancel any pending reconnect
+        reconnectJob?.cancel()
+        reconnectAttemptCount = 0
+
         serverUrl = url
         Timber.tag("WebSocket").d("🔌🌐 connect() called, url=$url")
 
@@ -53,10 +67,13 @@ class GomokuWebSocketClient @Inject constructor(
         webSocket = okHttpClient.newWebSocket(request, object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
                 Timber.tag("WebSocket").d("🔌✅ WebSocket connected!")
+                // Reset reconnect counter on successful connection
+                reconnectAttemptCount = 0
                 // Set READY immediately on WebSocket open
                 // Note: This doesn't mean handshake is complete, just TCP connected
                 // Real READY state is set by ConnectionManager after handshake
                 _connectionState.value = ConnectionState(status = ConnectionStatus.READY, serverUrl = url)
+                onReconnectSuccess?.invoke()
                 continuation.resume(Result.success(Unit))
             }
 
@@ -73,6 +90,8 @@ class GomokuWebSocketClient @Inject constructor(
             override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
                 Timber.tag("WebSocket").d("🔌🔻 WebSocket closed: $code - $reason")
                 _connectionState.value = ConnectionState(status = ConnectionStatus.DISCONNECTED, serverUrl = serverUrl)
+                // Trigger auto-reconnect
+                scheduleReconnect()
             }
 
             override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
@@ -83,6 +102,8 @@ class GomokuWebSocketClient @Inject constructor(
                     lastError = t.message ?: "Unknown error",
                     serverUrl = serverUrl
                 )
+                // Trigger auto-reconnect
+                scheduleReconnect()
                 if (!continuation.isCompleted) {
                     continuation.resume(Result.failure(t))
                 }
@@ -92,6 +113,47 @@ class GomokuWebSocketClient @Inject constructor(
         continuation.invokeOnCancellation {
             disconnect()
         }
+    }
+
+    /**
+     * Schedule auto-reconnect with exponential backoff
+     */
+    private fun scheduleReconnect() {
+        if (reconnectJob?.isActive == true) {
+            Timber.tag("WebSocket").d("🔄 Reconnect already in progress, skipping")
+            return
+        }
+
+        if (reconnectAttemptCount >= maxReconnectAttempts) {
+            Timber.tag("WebSocket").e("🔄 Max reconnect attempts ($maxReconnectAttempts) reached, giving up")
+            onReconnectFailed?.invoke()
+            return
+        }
+
+        reconnectAttemptCount++
+        val delayMs = baseReconnectDelayMs * (1 shl (reconnectAttemptCount - 1)) // Exponential backoff: 1s, 2s, 4s, 8s...
+        Timber.tag("WebSocket").d("🔄 Scheduling reconnect attempt $reconnectAttemptCount/$maxReconnectAttempts in ${delayMs}ms")
+
+        reconnectJob = CoroutineScope(Dispatchers.IO).launch {
+            delay(delayMs)
+            if (isActive) {
+                Timber.tag("WebSocket").d("🔄 Attempting reconnect ($reconnectAttemptCount/$maxReconnectAttempts)...")
+                val result = reconnect()
+                if (result.isFailure) {
+                    Timber.tag("WebSocket").e("🔄 Reconnect attempt $reconnectAttemptCount failed: ${result.exceptionOrNull()?.message}")
+                }
+            }
+        }
+    }
+
+    /**
+     * Reset reconnect state (called when user manually disconnects)
+     */
+    fun resetReconnectState() {
+        reconnectJob?.cancel()
+        reconnectJob = null
+        reconnectAttemptCount = 0
+        Timber.tag("WebSocket").d("🔄 Reconnect state reset")
     }
 
     fun sendMessage(message: ClientMessage) {
@@ -113,6 +175,8 @@ class GomokuWebSocketClient @Inject constructor(
     }
 
     fun disconnect() {
+        // User-initiated disconnect, reset reconnect state
+        resetReconnectState()
         webSocket?.close(1000, "Client disconnect")
         webSocket = null
         _connectionState.value = ConnectionState(status = ConnectionStatus.DISCONNECTED, serverUrl = serverUrl)
@@ -125,6 +189,14 @@ class GomokuWebSocketClient @Inject constructor(
         return kotlinx.coroutines.runBlocking(Dispatchers.IO) {
             connect(serverUrl)
         }
+    }
+
+    /**
+     * Force reconnect immediately (bypass backoff)
+     */
+    fun forceReconnect() {
+        reconnectAttemptCount = 0
+        scheduleReconnect()
     }
 
     private fun parseAndEmitMessage(text: String) {

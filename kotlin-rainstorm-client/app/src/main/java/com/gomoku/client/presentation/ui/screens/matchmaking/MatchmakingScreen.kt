@@ -24,6 +24,7 @@ import com.gomoku.client.presentation.ui.components.StoneMarker
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import com.gomoku.client.presentation.viewmodel.events.UiEvent
+import com.gomoku.client.data.repository.GameStateRepository
 import com.gomoku.client.util.CountryFlags
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -36,6 +37,7 @@ private const val TAG = "MatchmakingScreen"
 fun MatchmakingScreen(
     onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
+    stateRepository: GameStateRepository = hiltViewModel(),
     onGameStart: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -49,6 +51,7 @@ fun MatchmakingScreen(
     var selectedVariant by remember { mutableStateOf(GameVariant.FREESTYLE) }
     var showPendingGamesDialog by remember { mutableStateOf(false) }
     var pendingGamesList by remember { mutableStateOf<List<PendingGameInfo>>(emptyList()) }
+    var showRestoreGameDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         onlineGameViewModel.ensureConnected()
@@ -56,6 +59,15 @@ fun MatchmakingScreen(
 
     LaunchedEffect(Unit) {
         onlineGameViewModel.refreshPlayerStats()
+    }
+
+    // Check for restore state on startup
+    LaunchedEffect(Unit) {
+        delay(500) // Small delay to ensure connection is established
+        if (stateRepository.hasRestoreState()) {
+            Timber.tag(TAG).d("🎮 Restore state detected on startup, showing dialog")
+            showRestoreGameDialog = true
+        }
     }
 
     LaunchedEffect(Unit) {
@@ -178,6 +190,42 @@ fun MatchmakingScreen(
             onStartNewGame = {
                 showPendingGamesDialog = false
                 onlineGameViewModel.quickMatch(selectedVariant)
+            }
+        )
+    }
+
+    // Restore game confirmation dialog (shown on startup)
+    if (showRestoreGameDialog) {
+        AlertDialog(
+            onDismissRequest = {
+                showRestoreGameDialog = false
+                stateRepository.clearRestoreState()
+            },
+            title = { Text(stringResource(R.string.restore_game)) },
+            text = { Text(stringResource(R.string.restore_game_confirm)) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showRestoreGameDialog = false
+                        stateRepository.getRestoreRoomId()?.let { gameId ->
+                            Timber.tag(TAG).d("🎮 User confirmed restore, reconnecting to game: $gameId")
+                            onlineGameViewModel.reconnect(gameId)
+                        }
+                    }
+                ) {
+                    Text(stringResource(R.string.restore))
+                }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreGameDialog = false
+                        stateRepository.clearRestoreState()
+                        Timber.tag(TAG).d("🎮 User declined restore, clearing state")
+                    }
+                ) {
+                    Text(stringResource(R.string.skip))
+                }
             }
         )
     }
