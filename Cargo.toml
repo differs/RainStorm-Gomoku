@@ -83,6 +83,7 @@ http = "1.0"
 loom = "0.7.2"
 
 [profile.dev-dependencies]
+inherits = "dev"
 debug = 1
 
 [features]
