@@ -1,13 +1,15 @@
 package com.gomoku.client.presentation.navigation
 
-import android.util.Log
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.NavType
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.navArgument
+import com.gomoku.client.crypto.KeyUnlockManager
+import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.presentation.ui.screens.game.GameScreen
 import com.gomoku.client.presentation.ui.screens.game.LocalGameOverScreen
 import com.gomoku.client.presentation.ui.screens.game.LocalGameScreen
@@ -19,11 +21,13 @@ import com.gomoku.client.presentation.ui.screens.home.NicknameSettingsScreen
 import com.gomoku.client.presentation.ui.screens.home.PrivacyScreen
 import com.gomoku.client.presentation.ui.screens.matchmaking.MatchmakingScreen
 import com.gomoku.client.presentation.ui.screens.mode.ModeSelectionScreen
+import com.gomoku.client.presentation.ui.screens.profile.AboutScreen
 import com.gomoku.client.presentation.ui.screens.profile.ProfileScreen
 import com.gomoku.client.presentation.ui.screens.spectator.SpectatorScreen
-import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.presentation.viewmodel.LocalGameViewModel
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
+import dagger.hilt.android.EntryPointAccessors
+import timber.log.Timber
 
 private const val TAG = "NavGraph"
 
@@ -31,8 +35,16 @@ private const val TAG = "NavGraph"
 fun NavGraph(
     navController: NavHostController
 ) {
+    val context = LocalContext.current
+    val entryPoint = EntryPointAccessors.fromActivity(
+        context as androidx.activity.ComponentActivity,
+        com.gomoku.client.di.ViewModelEntryPoint::class.java
+    )
+    val keyUnlockManager: KeyUnlockManager = entryPoint.keyUnlockManager()
+
     val onlineGameViewModel: OnlineGameViewModel = hiltViewModel()
     val localGameViewModel: LocalGameViewModel = hiltViewModel()
+    val settingsViewModel: com.gomoku.client.presentation.viewmodel.SettingsViewModel = hiltViewModel()
 
     NavHost(
         navController = navController,
@@ -41,29 +53,29 @@ fun NavGraph(
         composable(Screen.ModeSelection.route) {
             ModeSelectionScreen(
                 onPlayVsAI = {
-                    Log.d(TAG, "NAV: ModeSelection -> LocalGame (AI)")
+                    Timber.tag(TAG).d( "NAV: ModeSelection -> LocalGame (AI)")
                     localGameViewModel.clearGame()
                     navController.navigate(Screen.LocalGame.createRoute(GameMode.LOCAL_AI))
                 },
                 onPlayLocal = { gameMode ->
-                    Log.d(TAG, "NAV: ModeSelection -> LocalGame (mode=$gameMode)")
+                    Timber.tag(TAG).d( "NAV: ModeSelection -> LocalGame (mode=$gameMode)")
                     localGameViewModel.clearGame()
                     navController.navigate(Screen.LocalGame.createRoute(gameMode))
                 },
                 onPlayOnline = {
-                    Log.d(TAG, "NAV: ModeSelection -> Matchmaking")
+                    Timber.tag(TAG).d( "NAV: ModeSelection -> Matchmaking")
                     navController.navigate(Screen.Matchmaking.route)
                 },
                 onAccountSettings = {
-                    Log.d(TAG, "NAV: ModeSelection -> AccountSettings")
+                    Timber.tag(TAG).d( "NAV: ModeSelection -> AccountSettings")
                     navController.navigate(Screen.AccountSettings.route)
                 },
                 onViewHistory = {
-                    Log.d(TAG, "NAV: ModeSelection -> History")
+                    Timber.tag(TAG).d( "NAV: ModeSelection -> History")
                     navController.navigate(Screen.History.route)
                 },
                 onProfile = {
-                    Log.d(TAG, "NAV: ModeSelection -> Profile")
+                    Timber.tag(TAG).d( "NAV: ModeSelection -> Profile")
                     navController.navigate(Screen.Profile.route)
                 }
             )
@@ -72,11 +84,11 @@ fun NavGraph(
         composable(Screen.History.route) {
             HistoryScreen(
                 onBack = {
-                    Log.d(TAG, "NAV: History -> back")
+                    Timber.tag(TAG).d( "NAV: History -> back")
                     navController.popBackStack()
                 },
                 onGameDetail = { historyItem ->
-                    Log.d(TAG, "NAV: History -> HistoryDetail (id=${historyItem.id})")
+                    Timber.tag(TAG).d( "NAV: History -> HistoryDetail (id=${historyItem.id})")
                     navController.navigate(Screen.HistoryDetail.createRoute(historyItem.id))
                 }
             )
@@ -84,11 +96,11 @@ fun NavGraph(
 
         composable(Screen.HistoryDetail.route) { backStackEntry ->
             val historyId = backStackEntry.arguments?.getString("historyItemId") ?: ""
-            Log.d(TAG, "NAV: HistoryDetailScreen opened with id=$historyId")
+            Timber.tag(TAG).d( "NAV: HistoryDetailScreen opened with id=$historyId")
             HistoryDetailScreen(
                 historyId = historyId,
                 onBack = {
-                    Log.d(TAG, "NAV: HistoryDetail -> back")
+                    Timber.tag(TAG).d( "NAV: HistoryDetail -> back")
                     navController.popBackStack()
                 }
             )
@@ -97,32 +109,35 @@ fun NavGraph(
         composable(Screen.AccountSettings.route) {
             AccountSettingsScreen(
                 onBack = {
-                    Log.d(TAG, "NAV: AccountSettings -> back")
+                    Timber.tag(TAG).d("NAV: AccountSettings -> back")
                     navController.popBackStack()
                 },
                 onOnlinePlay = {
-                    Log.d(TAG, "NAV: AccountSettings -> Matchmaking")
+                    Timber.tag(TAG).d("NAV: AccountSettings -> Matchmaking")
                     navController.navigate(Screen.Matchmaking.route)
                 },
                 onPrivacy = {
-                    Log.d(TAG, "NAV: AccountSettings -> Privacy")
+                    Timber.tag(TAG).d("NAV: AccountSettings -> Privacy")
                     navController.navigate(Screen.Privacy.route)
                 },
                 onProfile = {
-                    Log.d(TAG, "NAV: AccountSettings -> Profile")
+                    Timber.tag(TAG).d("NAV: AccountSettings -> Profile")
                     navController.navigate(Screen.Profile.route)
-                }
+                },
+                settingsViewModel = settingsViewModel,
+                onlineGameViewModel = onlineGameViewModel,
+                keyUnlockManager = keyUnlockManager
             )
         }
 
         composable(Screen.Profile.route) {
             ProfileScreen(
                 onBack = {
-                    Log.d(TAG, "NAV: Profile -> back")
+                    Timber.tag(TAG).d( "NAV: Profile -> back")
                     navController.popBackStack()
                 },
                 onNavigateToNicknameSettings = {
-                    Log.d(TAG, "NAV: Profile -> NicknameSettings")
+                    Timber.tag(TAG).d( "NAV: Profile -> NicknameSettings")
                     navController.navigate(Screen.NicknameSettings.route)
                 }
             )
@@ -131,7 +146,7 @@ fun NavGraph(
         composable(Screen.Privacy.route) {
             PrivacyScreen(
                 onBack = {
-                    Log.d(TAG, "NAV: Privacy -> back")
+                    Timber.tag(TAG).d( "NAV: Privacy -> back")
                     navController.popBackStack()
                 }
             )
@@ -140,39 +155,39 @@ fun NavGraph(
         composable(Screen.NicknameSettings.route) {
             NicknameSettingsScreen(
                 onBack = {
-                    Log.d(TAG, "NAV: NicknameSettings -> back")
+                    Timber.tag(TAG).d( "NAV: NicknameSettings -> back")
                     navController.popBackStack()
                 }
             )
         }
 
         composable(Screen.Matchmaking.route) {
-            Log.d(TAG, "NAV: Entering MatchmakingScreen")
+            Timber.tag(TAG).d( "NAV: Entering MatchmakingScreen")
             MatchmakingScreen(
                 onlineGameViewModel = onlineGameViewModel,
                 onGameStart = {
-                    Log.d(TAG, "NAV: Matchmaking -> Game (onGameStart)")
+                    Timber.tag(TAG).d( "NAV: Matchmaking -> Game (onGameStart)")
                     navController.navigate(Screen.Game.route) {
                         popUpTo(Screen.Matchmaking.route) { inclusive = true }
                     }
                 },
                 onCancel = {
-                    Log.d(TAG, "NAV: Matchmaking -> back (onCancel)")
+                    Timber.tag(TAG).d( "NAV: Matchmaking -> back (onCancel)")
                     navController.popBackStack()
                 }
             )
         }
 
         composable(Screen.Game.route) {
-            Log.d(TAG, "NAV: Entering GameScreen")
+            Timber.tag(TAG).d( "NAV: Entering GameScreen")
             GameScreen(
                 onlineGameViewModel = onlineGameViewModel,
                 onGameOver = {
-                    Log.d(TAG, "NAV: Game -> OnlineGameOver (onGameOver)")
+                    Timber.tag(TAG).d( "NAV: Game -> OnlineGameOver (onGameOver)")
                     navController.navigate(Screen.OnlineGameOver.route)
                 },
                 onBackToMenu = {
-                    Log.d(TAG, "NAV: Game -> ModeSelection (onBackToMenu)")
+                    Timber.tag(TAG).d( "NAV: Game -> ModeSelection (onBackToMenu)")
                     navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )
@@ -184,7 +199,7 @@ fun NavGraph(
         ) { backStackEntry ->
             val gameModeArg = backStackEntry.arguments?.getString("gameMode") ?: GameMode.LOCAL_AI.name
             val gameMode = GameMode.valueOf(gameModeArg)
-            Log.d(TAG, "NAV: Entering LocalGame (mode=$gameMode)")
+            Timber.tag(TAG).d( "NAV: Entering LocalGame (mode=$gameMode)")
 
             // 如果是第一次进入这个模式，或者模式改变了，才开始新游戏
             // 如果是从 LocalGameOver 回来（再玩一局），状态已经被清除，不需要重复开始
@@ -194,20 +209,20 @@ fun NavGraph(
             if (!wasPlayingBefore) {
                 localGameViewModel.setGameMode(gameMode)
                 localGameViewModel.startNewGame()
-                Log.d(TAG, "Starting new game")
+                Timber.tag(TAG).d( "Starting new game")
             } else {
                 localGameViewModel.setGameMode(gameMode)
-                Log.d(TAG, "Resuming existing game")
+                Timber.tag(TAG).d( "Resuming existing game")
             }
 
             LocalGameScreen(
                 viewModel = localGameViewModel,
                 onGameOver = {
-                    Log.d(TAG, "NAV: LocalGame -> LocalGameOver (onGameOver)")
+                    Timber.tag(TAG).d( "NAV: LocalGame -> LocalGameOver (onGameOver)")
                     navController.navigate(Screen.LocalGameOver.route)
                 },
                 onBackToMenu = {
-                    Log.d(TAG, "NAV: LocalGame -> ModeSelection (onBackToMenu)")
+                    Timber.tag(TAG).d( "NAV: LocalGame -> ModeSelection (onBackToMenu)")
                     localGameViewModel.clearGame()
                     navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
@@ -215,23 +230,23 @@ fun NavGraph(
         }
 
         composable(Screen.OnlineGameOver.route) {
-            Log.d(TAG, "NAV: Entering OnlineGameOverScreen")
+            Timber.tag(TAG).d( "NAV: Entering OnlineGameOverScreen")
             OnlineGameOverScreen(
                 onPlayAgain = {
-                    Log.d(TAG, "NAV: OnlineGameOver -> Matchmaking (onPlayAgain)")
+                    Timber.tag(TAG).d( "NAV: OnlineGameOver -> Matchmaking (onPlayAgain)")
                     navController.navigate(Screen.Matchmaking.route) {
                         popUpTo(Screen.ModeSelection.route)
                     }
                 },
                 onBackToMenu = {
-                    Log.d(TAG, "NAV: OnlineGameOver -> ModeSelection (onBackToMenu)")
+                    Timber.tag(TAG).d( "NAV: OnlineGameOver -> ModeSelection (onBackToMenu)")
                     navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )
         }
 
         composable(Screen.LocalGameOver.route) {
-            Log.d(TAG, "NAV: Entering LocalGameOverScreen")
+            Timber.tag(TAG).d( "NAV: Entering LocalGameOverScreen")
             val gameMode = localGameViewModel.uiState.value.gameMode
             val aiDifficulty = localGameViewModel.uiState.value.aiDifficulty
             LocalGameOverScreen(
@@ -239,7 +254,7 @@ fun NavGraph(
                 gameMode = gameMode,
                 aiDifficulty = aiDifficulty,
                 onPlayAgain = {
-                    Log.d(TAG, "NAV: LocalGameOver -> LocalGame (onPlayAgain)")
+                    Timber.tag(TAG).d( "NAV: LocalGameOver -> LocalGame (onPlayAgain)")
                     // 先清除状态，这样进入 LocalGame 时会开始新游戏
                     localGameViewModel.clearGame()
                     navController.navigate(Screen.LocalGame.createRoute(gameMode)) {
@@ -247,7 +262,7 @@ fun NavGraph(
                     }
                 },
                 onBackToMenu = {
-                    Log.d(TAG, "NAV: LocalGameOver -> ModeSelection (onBackToMenu)")
+                    Timber.tag(TAG).d( "NAV: LocalGameOver -> ModeSelection (onBackToMenu)")
                     localGameViewModel.clearGame()
                     navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
@@ -255,10 +270,10 @@ fun NavGraph(
         }
 
         composable(Screen.Spectator.route) {
-            Log.d(TAG, "NAV: Entering SpectatorScreen")
+            Timber.tag(TAG).d( "NAV: Entering SpectatorScreen")
             SpectatorScreen(
                 onExitSpectator = {
-                    Log.d(TAG, "NAV: Spectator -> back (onExitSpectator)")
+                    Timber.tag(TAG).d( "NAV: Spectator -> back (onExitSpectator)")
                     navController.popBackStack()
                 }
             )

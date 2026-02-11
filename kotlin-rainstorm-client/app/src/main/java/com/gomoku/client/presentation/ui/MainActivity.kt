@@ -3,7 +3,6 @@ package com.gomoku.client.presentation.ui
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import android.view.WindowInsets
 import android.view.WindowInsetsController
 import androidx.activity.compose.setContent
@@ -22,12 +21,18 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.rememberNavController
 import com.gomoku.client.ads.AdManager
+import com.gomoku.client.crypto.KeyUnlockManager
+import com.gomoku.client.data.repository.GameNetworkRepository
 import com.gomoku.client.presentation.navigation.NavGraph
 import com.gomoku.client.presentation.ui.theme.AppTheme
 import com.gomoku.client.presentation.ui.theme.GomokuClientTheme
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import timber.log.Timber
+import javax.inject.Inject
 
 private const val TAG = "MainActivity"
 private const val AD_LOAD_TIMEOUT_MS = 10000L
@@ -37,12 +42,31 @@ class MainActivity : BiometricActivity() {
     private var isPaused = false
     private var isMainContentReady = false
 
+    @Inject
+    lateinit var networkRepository: GameNetworkRepository
+
+    @Inject
+    lateinit var keyUnlockManager: KeyUnlockManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
-        Timber.tag(TAG).i("⏺ onCreate")
+        Timber.tag(TAG).i("onCreate")
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         WindowCompat.setDecorFitsSystemWindows(window, false)
         enableImmersiveMode()
+
+        // 监听连接事件，需要认证时弹出认证对话框
+        CoroutineScope(Dispatchers.Main).launch {
+            networkRepository.connectionEvents.collect { event ->
+                when (event) {
+                    is GameNetworkRepository.ConnectionEvent.AuthRequired -> {
+                        Timber.tag(TAG).w("Auth required for connection, showing biometric dialog...")
+                        showBiometricAuthDialog()
+                    }
+                    else -> { /* 其他事件不需要处理 */ }
+                }
+            }
+        }
 
         setContent {
             val settingsViewModel: SettingsViewModel = hiltViewModel()
@@ -57,15 +81,34 @@ class MainActivity : BiometricActivity() {
             }
         }
 
-        Timber.tag(TAG).d("📺 Starting ad load...")
         loadAppOpenAdWithWait()
     }
 
+    private fun showBiometricAuthDialog() {
+        Timber.tag(TAG).d("Showing biometric authentication dialog")
+        authenticateWithBiometrics { result ->
+            when (result) {
+                is KeyUnlockManager.AuthResult.Success -> {
+                    Timber.tag(TAG).d("Biometric auth success from MainActivity")
+                    // 认证成功后会自动通过 keyUnlockManager.isUnlocked 状态传播
+                }
+                is KeyUnlockManager.AuthResult.Failed -> {
+                    Timber.tag(TAG).e("Biometric auth failed from MainActivity")
+                }
+                is KeyUnlockManager.AuthResult.Error -> {
+                    Timber.tag(TAG).e("Biometric auth error from MainActivity: ${result.message}")
+                }
+                is KeyUnlockManager.AuthResult.Cancelled -> {
+                    Timber.tag(TAG).d("Biometric auth cancelled from MainActivity")
+                }
+            }
+        }
+    }
+
     private fun loadAppOpenAdWithWait() {
-        Timber.tag(TAG).d("⏺ loadAppOpenAdWithWait")
         val timeoutHandler = Handler(Looper.getMainLooper())
         val timeoutRunnable = Runnable {
-            Timber.tag(TAG).w("⏰ Ad load timeout, entering main content")
+            Timber.tag(TAG).w("Ad load timeout, entering main content")
             showMainContent()
         }
         timeoutHandler.postDelayed(timeoutRunnable, AD_LOAD_TIMEOUT_MS)
@@ -78,14 +121,13 @@ class MainActivity : BiometricActivity() {
             val checkRunnable = object : Runnable {
                 override fun run() {
                     waitCount++
-                    Timber.tag(TAG).d("⏳ Waiting for AdManager init: $waitCount")
+                    Timber.tag(TAG).d("Waiting for AdManager init: $waitCount")
                     if (AdManager.isInitialized()) {
-                        Timber.tag(TAG).d("✅ AdManager initialized")
                         startAdLoad(timeoutHandler, timeoutRunnable)
                     } else if (waitCount < 10) {
                         checkHandler.postDelayed(this, 500)
                     } else {
-                        Timber.tag(TAG).w("⚠️ AdManager init timeout")
+                        Timber.tag(TAG).w("AdManager init timeout")
                         showMainContent()
                     }
                 }
@@ -95,23 +137,23 @@ class MainActivity : BiometricActivity() {
     }
 
     private fun startAdLoad(timeoutHandler: Handler, timeoutRunnable: Runnable) {
-        Timber.tag(TAG).d("⏺ startAdLoad")
+        Timber.tag(TAG).d("startAdLoad")
         AdManager.loadAppOpenAd(
             context = this,
             onAdLoaded = { success ->
-                Timber.tag(TAG).d("✅ App open ad loaded: $success")
+                Timber.tag(TAG).d("App open ad loaded: $success")
                 isMainContentReady = true
                 timeoutHandler.removeCallbacks(timeoutRunnable)
                 if (success) {
-                    Timber.tag(TAG).d("📺 Showing app open ad...")
+                    Timber.tag(TAG).d("Showing app open ad...")
                     AdManager.showAppOpenAd(
                         activity = this,
                         onAdDismissed = {
-                            Timber.tag(TAG).d("📺 App open ad dismissed")
+                            Timber.tag(TAG).d("App open ad dismissed")
                             showMainContent()
                         },
                         onAdFailed = {
-                            Timber.tag(TAG).e("📺 App open ad failed to show")
+                            Timber.tag(TAG).e("App open ad failed to show")
                             showMainContent()
                         }
                     )
@@ -123,7 +165,7 @@ class MainActivity : BiometricActivity() {
     }
 
     private fun showMainContent() {
-        Timber.tag(TAG).d("⏺ showMainContent")
+        Timber.tag(TAG).d("showMainContent")
         isMainContentReady = true
         setContent {
             val settingsViewModel: SettingsViewModel = hiltViewModel()
@@ -132,7 +174,7 @@ class MainActivity : BiometricActivity() {
             GomokuClientTheme(theme = appTheme) {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val navController = rememberNavController()
-                    Timber.tag(TAG).d("🎮 Setting up navigation...")
+                    Timber.tag(TAG).d("Setting up navigation...")
                     NavGraph(navController = navController)
                 }
             }
@@ -140,19 +182,19 @@ class MainActivity : BiometricActivity() {
     }
 
     override fun onResume() {
-        Timber.tag(TAG).d("⏺ onResume")
+        Timber.tag(TAG).d("onResume")
         super.onResume()
         isPaused = false
     }
 
     override fun onPause() {
-        Timber.tag(TAG).d("⏺ onPause")
+        Timber.tag(TAG).d("onPause")
         super.onPause()
         isPaused = true
     }
 
     private fun enableImmersiveMode() {
-        Timber.tag(TAG).d("⏺ enableImmersiveMode")
+        Timber.tag(TAG).d("enableImmersiveMode")
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
             window.insetsController?.let { controller ->
                 controller.hide(WindowInsets.Type.statusBars() or WindowInsets.Type.navigationBars())

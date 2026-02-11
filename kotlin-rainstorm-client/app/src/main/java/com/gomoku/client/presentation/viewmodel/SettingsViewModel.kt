@@ -98,24 +98,25 @@ class SettingsViewModel @Inject constructor(
      * 检查本地是否存在密钥对
      */
     fun checkExistingKey() {
-        Timber.tag(TAG).d(TAG, "🔑 checkExistingKey() called")
+        Timber.tag(TAG).d("🔑 checkExistingKey() called")
         val hasKey = cryptoService.hasKeyPair()
-        Timber.tag(TAG).d(TAG, "🔑 hasKeyPair=$hasKey")
+        Timber.tag(TAG).d("🔑 hasKeyPair=$hasKey")
         _hasKeyPair.value = hasKey
 
         if (hasKey) {
-            val publicKey = cryptoService.getPublicKey()
-            Timber.tag(TAG).d(TAG, "🔑 Public key exists: ${publicKey != null}")
+            // 有密钥，检查是否已解锁
+            val publicKey = cryptoService.getPublicKey()  // 现在返回 null 不会抛异常
             if (publicKey != null) {
                 _keyGenerationState.value = KeyGenerationState.Success(publicKey)
-                Timber.tag(TAG).d(TAG, "🔑 Key state: Success")
+                Timber.tag(TAG).d("🔑 Key exists and unlocked, state: Success")
             } else {
+                // 有密钥但未解锁
                 _keyGenerationState.value = KeyGenerationState.Idle
-                Timber.tag(TAG).d(TAG, "🔑 Key state: Idle (hasKey=true but publicKey=null)")
+                Timber.tag(TAG).d("🔑 Key exists but locked, state: Idle (needs unlock)")
             }
         } else {
             _keyGenerationState.value = KeyGenerationState.Idle
-            Timber.tag(TAG).d(TAG, "🔑 Key state: Idle (no key)")
+            Timber.tag(TAG).d("🔑 No key exists, state: Idle")
         }
     }
 
@@ -178,19 +179,17 @@ class SettingsViewModel @Inject constructor(
 
                 when (result) {
                     is KeyPairResult.Success -> {
-                        Timber.tag(TAG).d("🔑🔐✅ KeyPairResult.Success")
+                        Timber.tag(TAG).d("Key pair generated")
                         val publicKey = cryptoService.getPublicKey()
                         if (publicKey != null) {
-                            Timber.tag(TAG).d("🔑🔐✅ Public key obtained: ${publicKey.take(20)}...")
                             _keyGenerationState.value = KeyGenerationState.Success(publicKey)
                             _hasKeyPair.value = true
                         } else {
-                            Timber.tag(TAG).e("🔑🔐❌ Public key is null after success!")
                             _keyGenerationState.value = KeyGenerationState.Error("Failed to get public key")
                         }
                     }
                     is KeyPairResult.Error -> {
-                        Timber.tag(TAG).e("🔑🔐❌ KeyPairResult.Error: ${result.message}")
+                        Timber.tag(TAG).e("Key generation failed: ${result.message}")
                         _keyGenerationState.value = KeyGenerationState.Error(result.message)
                     }
                 }
@@ -310,10 +309,22 @@ class SettingsViewModel @Inject constructor(
         Timber.tag(TAG).d("🔑✅ onKeyAuthenticated() called, pending=${_pendingKeyOperation.value}")
         if (_keyGenerationState.value is KeyGenerationState.PendingAuthentication) {
             keyUnlockManager.setAuthenticated(true)
-            _keyGenerationState.value = KeyGenerationState.Idle
-            val pending = _pendingKeyOperation.value
+
+            // 修复：解锁成功后更新为 Success 状态
+            if (cryptoService.hasKeyPair()) {
+                val publicKey = cryptoService.getPublicKey()
+                if (publicKey != null) {
+                    _keyGenerationState.value = KeyGenerationState.Success(publicKey)
+                    Timber.tag(TAG).d("🔑✅ Key authenticated successfully, state: Success")
+                } else {
+                    _keyGenerationState.value = KeyGenerationState.Idle
+                    Timber.tag(TAG).d("🔑✅ Authenticated but failed to get public key, state: Idle")
+                }
+            } else {
+                _keyGenerationState.value = KeyGenerationState.Idle
+            }
+
             _pendingKeyOperation.value = null
-            Timber.tag(TAG).d("🔑✅ Key authenticated successfully for $pending")
         }
     }
 

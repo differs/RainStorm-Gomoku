@@ -1,8 +1,7 @@
 package com.gomoku.client.data.repository
 
-import android.util.Log
 import com.gomoku.client.crypto.CryptoService
-import com.gomoku.client.crypto.KeyPairResult
+import com.gomoku.client.crypto.KeyNotAuthenticatedException
 import com.gomoku.client.data.dto.*
 import com.gomoku.client.data.dto.GameStateWrapper
 import com.gomoku.client.data.websocket.GomokuWebSocketClient
@@ -44,10 +43,12 @@ class GameNetworkRepository @Inject constructor(
         data object Ready : ConnectionEvent()
         data object Disconnected : ConnectionEvent()
         data class Error(val message: String) : ConnectionEvent()
+        /** 需要用户认证 */
+        data object AuthRequired : ConnectionEvent()
     }
 
     init {
-        Timber.tag(TAG).d("⏺ init: GameNetworkRepository initialized")
+        Timber.tag(TAG).d("GameNetworkRepository initialized")
         observeServerMessages()
         observeConnectionState()
     }
@@ -55,48 +56,33 @@ class GameNetworkRepository @Inject constructor(
     // ========== 连接管理 ==========
 
     suspend fun connect(url: String = DEFAULT_SERVER_URL): Result<Unit> {
-        Timber.tag(TAG).d("🔌🌐 connect() called, url=$url")
-        Timber.tag(TAG).d("🔌🌐 State: isReady=$isReady, isConnecting=$isConnecting, playerId=$playerId")
+        Timber.tag(TAG).d("connect() called, url=$url")
 
         if (isConnecting && !isReady) {
-            Timber.tag(TAG).w("⚠️🔌 Resetting stale connecting state")
             isConnecting = false
             isReady = false
         }
 
         if (isReady) {
-            Timber.tag(TAG).d("✅🔌 Already ready, skipping connect")
             return Result.success(Unit)
         }
         if (isConnecting) {
-            Timber.tag(TAG).w("⏳🔌 Already connecting, returning failure")
             return Result.failure(IllegalStateException("Already connecting"))
         }
 
         isConnecting = true
         serverUrl = url
-        Timber.tag(TAG).d("🚀🔌 Starting WebSocket connection to $url...")
 
-        val connectResult = webSocketClient.connect(url)
-        if (connectResult.isFailure) {
-            Timber.tag(TAG).e(connectResult.exceptionOrNull(), "❌ WebSocket connect failed")
-            isConnecting = false
-            isReady = false
-            return connectResult
-        }
-        Timber.tag(TAG).d("✅ WebSocket TCP connected")
-
-        var publicKey = cryptoService.getPublicKey()
-        if (publicKey == null) {
-            Timber.tag(TAG).w("🔑 No key pair, generating new one...")
+        // 如果没有密钥对，生成新的
+        if (!cryptoService.hasKeyPair()) {
+            Timber.tag(TAG).d("No key pair, generating new one...")
             val generateResult = cryptoService.generateKeyPair()
             when (generateResult) {
-                is KeyPairResult.Success -> {
-                    Timber.tag(TAG).d("✅ Key pair generated")
-                    publicKey = cryptoService.getPublicKey()
+                is com.gomoku.client.crypto.KeyPairResult.Success -> {
+                    Timber.tag(TAG).d("Key pair generated")
                 }
-                is KeyPairResult.Error -> {
-                    Timber.tag(TAG).e(generateResult.message, "❌ Key gen failed")
+                is com.gomoku.client.crypto.KeyPairResult.Error -> {
+                    Timber.tag(TAG).e("Key generation failed: ${generateResult.message}")
                     isConnecting = false
                     isReady = false
                     return Result.failure(IllegalStateException(generateResult.message))
@@ -104,23 +90,42 @@ class GameNetworkRepository @Inject constructor(
             }
         }
 
+        // 尝试获取公钥，如果未认证会抛出异常
+        val publicKey = try {
+            cryptoService.getPublicKey()
+        } catch (e: KeyNotAuthenticatedException) {
+            Timber.tag(TAG).w("Authentication required for handshake")
+            isConnecting = false
+            isReady = false
+            _connectionEvents.tryEmit(ConnectionEvent.AuthRequired)
+            return Result.failure(IllegalStateException("Authentication required"))
+        }
+
+        // 建立 WebSocket 连接
+        val connectResult = webSocketClient.connect(url)
+        if (connectResult.isFailure) {
+            isConnecting = false
+            isReady = false
+            return connectResult
+        }
+
+        // 发送握手
         val timestamp = System.currentTimeMillis()
-        Timber.tag(TAG).d("📤 Sending handshake... timestamp=$timestamp")
+        Timber.tag(TAG).d("Sending handshake...")
         sendHandshake(publicKey!!, timestamp)
 
+        // 等待握手完成
         return withTimeoutOrNull(HANDSHAKE_TIMEOUT_MS) {
             while (playerId == null && isConnecting) {
                 delay(100)
             }
 
             if (playerId != null) {
-                Timber.tag(TAG).d("✅ Handshake SUCCESS! playerId=$playerId")
                 isReady = true
                 isConnecting = false
                 _connectionEvents.tryEmit(ConnectionEvent.Ready)
                 Result.success(Unit)
             } else {
-                Timber.tag(TAG).e("❌ Handshake TIMEOUT")
                 isReady = false
                 isConnecting = false
                 disconnect()
@@ -128,7 +133,6 @@ class GameNetworkRepository @Inject constructor(
                 Result.failure(Exception("Handshake timeout"))
             }
         } ?: run {
-            Timber.tag(TAG).e("❌ Handshake TIMEOUT (null)")
             isReady = false
             isConnecting = false
             disconnect()
@@ -138,14 +142,11 @@ class GameNetworkRepository @Inject constructor(
     }
 
     fun disconnect() {
-        Timber.tag(TAG).d("⏺ disconnect")
-        Timber.tag(TAG).d("📍 Before: isReady=$isReady, isConnecting=$isConnecting")
         isReady = false
         isConnecting = false
         playerId = null
         webSocketClient.disconnect()
         _connectionEvents.tryEmit(ConnectionEvent.Disconnected)
-        Timber.tag(TAG).d("📍 After: isReady=$isReady, isConnecting=$isConnecting")
     }
 
     suspend fun ensureConnected(): Result<Unit> {

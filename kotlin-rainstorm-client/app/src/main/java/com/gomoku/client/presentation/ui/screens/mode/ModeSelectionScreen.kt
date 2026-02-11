@@ -1,6 +1,7 @@
 package com.gomoku.client.presentation.ui.screens.mode
 
 import android.util.Log
+import timber.log.Timber
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -215,16 +216,33 @@ fun ModeSelectionScreen(
             item {
                 Card(
                     onClick = {
-                        Log.d("ModeSelection", "Online PvP clicked, hasKeyPair=$hasKeyPair")
-                        if (hasKeyPair) {
-                            Log.d("ModeSelection", "Navigating to online mode")
-                            onPlayOnline()
-                        } else {
-                            Log.d("ModeSelection", "No key pair, requesting key generation with auth")
-                            // Request key generation with biometric authentication
-                            val needsAuth = settingsViewModel.requestGenerateKeyPair()
-                            if (needsAuth) {
-                                showKeyGenerationDialog = true
+                        val hasKey = keyGenerationState is KeyGenerationState.Success
+                        val hasKeyPair = settingsViewModel.hasKeyPair.value
+                        val state = keyGenerationState
+
+                        Timber.tag("ModeSelection").d("🎯 Online clicked: hasKey=$hasKey, hasKeyPair=$hasKeyPair, state=$state")
+
+                        when {
+                            // 场景1：有密钥且已解锁 → 直接进入
+                            hasKey -> {
+                                Timber.tag("ModeSelection").d("🎯 Scenario 1: Has key and unlocked, entering online")
+                                onPlayOnline()
+                            }
+                            // 场景2：有密钥但未解锁 → 先进入PendingAuthentication，再显示对话框
+                            hasKeyPair && state is KeyGenerationState.Idle -> {
+                                Timber.tag("ModeSelection").d("🎯 Scenario 2: Has key but locked, requesting auth")
+                                val needsAuth = settingsViewModel.requestGenerateKeyPair()
+                                if (needsAuth) {
+                                    showKeyGenerationDialog = true
+                                }
+                            }
+                            // 场景3：没有密钥 → 触发生成流程
+                            else -> {
+                                Timber.tag("ModeSelection").d("🎯 Scenario 3: No key, requesting key generation")
+                                val needsAuth = settingsViewModel.requestGenerateKeyPair()
+                                if (needsAuth) {
+                                    showKeyGenerationDialog = true
+                                }
                             }
                         }
                     },
@@ -445,6 +463,8 @@ fun ModeSelectionScreen(
     }
 
     if (showKeyGenerationDialog) {
+        val hasKeyPair = settingsViewModel.hasKeyPair.value
+
         AlertDialog(
             onDismissRequest = {
                 if (keyGenerationState is KeyGenerationState.PendingAuthentication) {
@@ -453,12 +473,26 @@ fun ModeSelectionScreen(
                 }
             },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text(stringResource(R.string.generating_identity_key)) },
+            title = {
+                Text(
+                    if (hasKeyPair) {
+                        stringResource(R.string.unlock_identity_key)
+                    } else {
+                        stringResource(R.string.generating_identity_key)
+                    }
+                )
+            },
             text = {
                 when (val state = keyGenerationState) {
                     is KeyGenerationState.PendingAuthentication -> {
                         Column {
-                            Text(stringResource(R.string.biometric_auth_required))
+                            Text(
+                                if (hasKeyPair) {
+                                    stringResource(R.string.biometric_auth_required_to_unlock)
+                                } else {
+                                    stringResource(R.string.biometric_auth_required_to_generate)
+                                }
+                            )
                         }
                     }
                     is KeyGenerationState.Generating -> {
@@ -474,11 +508,19 @@ fun ModeSelectionScreen(
                         Text(stringResource(R.string.failed_to_generate_key, state.message))
                     }
                     else -> {
-                        Text(stringResource(R.string.key_generation_message))
+                        Text(
+                            if (hasKeyPair) {
+                                stringResource(R.string.key_unlock_message)
+                            } else {
+                                stringResource(R.string.key_generation_message)
+                            }
+                        )
                     }
                 }
             },
             confirmButton = {
+                val hasKeyPair = settingsViewModel.hasKeyPair.value
+
                 when (keyGenerationState) {
                     is KeyGenerationState.Success -> {
                         TextButton(onClick = {
@@ -492,15 +534,35 @@ fun ModeSelectionScreen(
                         TextButton(onClick = {
                             val activity = context as? com.gomoku.client.presentation.ui.BiometricActivity
                             activity?.authenticateWithBiometrics { result ->
-                                if (result is KeyUnlockManager.AuthResult.Success) {
-                                    settingsViewModel.onBiometricAuthenticated()
-                                } else {
-                                    settingsViewModel.cancelBiometricAuth()
-                                    showKeyGenerationDialog = false
+                                when (result) {
+                                    is KeyUnlockManager.AuthResult.Success -> {
+                                        if (hasKeyPair) {
+                                            // 场景2：已有密钥 → 解锁后直接进入在线模式
+                                            Timber.tag("ModeSelection").d("🔑 Existing key unlocked, entering online mode")
+                                            settingsViewModel.onKeyAuthenticated()
+                                            showKeyGenerationDialog = false
+                                            onPlayOnline()
+                                        } else {
+                                            // 场景3：没有密钥 → 生成新密钥
+                                            Timber.tag("ModeSelection").d("🔑 Authenticated, generating new key")
+                                            settingsViewModel.onBiometricAuthenticated()
+                                        }
+                                    }
+                                    else -> {
+                                        settingsViewModel.cancelBiometricAuth()
+                                        showKeyGenerationDialog = false
+                                    }
                                 }
                             }
                         }) {
                             Text(stringResource(R.string.authenticate))
+                        }
+                    }
+                    is KeyGenerationState.Error -> {
+                        TextButton(onClick = {
+                            showKeyGenerationDialog = false
+                        }) {
+                            Text(stringResource(R.string.ok))
                         }
                     }
                     else -> {}

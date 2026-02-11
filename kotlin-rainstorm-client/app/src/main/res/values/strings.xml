@@ -219,10 +219,13 @@
 
     <!-- Key Generation -->
     <string name="generating_identity_key">Generating Identity Key</string>
+    <string name="unlock_identity_key">Unlock Identity Key</string>
     <string name="generating_key_pair">Generating key pair…</string>
     <string name="failed_to_generate_key">Failed to generate key: %1$s</string>
     <string name="key_generation_message">Please wait while your identity key is being generated…</string>
+    <string name="key_unlock_message">Please authenticate to unlock your existing identity key.</string>
     <string name="continue_to_online">Continue to Online</string>
+    <string name="ok">OK</string>
 
     <!-- Back -->
     <string name="back">Back</string>
@@ -480,5 +483,7 @@
     <string name="game_statistics_2">Game Statistics</string>
     <string name="back_2">Back</string>
     <string name="biometric_auth_required">Biometric authentication required to generate your identity key.</string>
+    <string name="biometric_auth_required_to_unlock">Biometric authentication required to unlock your existing identity key.</string>
+    <string name="biometric_auth_required_to_generate">Biometric authentication required to generate your identity key.</string>
     <string name="authenticate">Authenticate</string>
 </resources>
