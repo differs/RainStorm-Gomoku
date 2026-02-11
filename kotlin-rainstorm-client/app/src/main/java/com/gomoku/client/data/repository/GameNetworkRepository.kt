@@ -434,6 +434,11 @@ class GameNetworkRepository @Inject constructor(
                         )
                     }
 
+                    is ListPendingGamesResponse -> {
+                        Timber.tag(TAG).d("📋 ListPendingGamesResponse: ${message.games.size} games")
+                        stateRepository.emitEvent(UiEvent.ShowPendingGames(message.games))
+                    }
+
                     is MoveOk -> {
                         Timber.tag(TAG).d("✅ MoveOk: num=${message.moveNumber}")
                     }

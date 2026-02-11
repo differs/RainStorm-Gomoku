@@ -37,7 +37,6 @@ private const val TAG = "MatchmakingScreen"
 fun MatchmakingScreen(
     onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
     settingsViewModel: SettingsViewModel = hiltViewModel(),
-    stateRepository: GameStateRepository = hiltViewModel(),
     onGameStart: () -> Unit,
     onCancel: () -> Unit
 ) {
@@ -47,6 +46,9 @@ fun MatchmakingScreen(
     val player by onlineGameViewModel.player.collectAsState()
     val gameStatus by onlineGameViewModel.gameStatus.collectAsState()
     val currentGame by onlineGameViewModel.currentGame.collectAsState()
+
+    // Access stateRepository through onlineGameViewModel
+    val stateRepository = onlineGameViewModel.stateRepository
 
     var selectedVariant by remember { mutableStateOf(GameVariant.FREESTYLE) }
     var showPendingGamesDialog by remember { mutableStateOf(false) }
