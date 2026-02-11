@@ -136,6 +136,16 @@ class LocalGameStateRepository @Inject constructor(
                 isGameOver = true,
                 gameResult = result
             )
+
+            Log.d(TAG, "=== GAME OVER ===")
+            Log.d(TAG, "result=$result")
+            Log.d(TAG, "newState.board.size=${newState.board.size}")
+            Log.d(TAG, "newState.moveHistory.size=${newState.moveHistory.size}")
+
+            // 统计非空棋子数量
+            val nonEmptyCount = newState.board.cells.flatten().count { it != Stone.EMPTY }
+            Log.d(TAG, "newState.board non-empty cells: $nonEmptyCount")
+
             scope.launch {
                 val winner = when (result) {
                     LocalGameResult.BLACK_WIN -> Stone.BLACK
@@ -143,7 +153,10 @@ class LocalGameStateRepository @Inject constructor(
                     LocalGameResult.DRAW -> Stone.EMPTY
                 }
                 _uiEvents.emit(LocalGameUiEvent.GameOver(winner))
+
+                Log.d(TAG, "Calling saveLocalGameToHistory...")
                 saveLocalGameToHistory(result, newState)
+                Log.d(TAG, "saveLocalGameToHistory completed")
             }
         }
 
@@ -226,6 +239,10 @@ class LocalGameStateRepository @Inject constructor(
     // ========== 历史保存 ==========
 
     private fun saveLocalGameToHistory(result: LocalGameResult, state: LocalGameState) {
+        Log.d(TAG, "saveLocalGameToHistory: state.board.size=${state.board.size}")
+        Log.d(TAG, "state.board.cells[0].size=${state.board.cells.getOrNull(0)?.size}")
+        Log.d(TAG, "state.board.cells.flatten().size=${state.board.cells.flatten().size}")
+
         val gameMode = _uiState.value.gameMode
         val opponentName = when (gameMode) {
             GameMode.LOCAL_AI -> "AI (${_uiState.value.aiDifficulty?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Medium"})"
@@ -259,11 +276,15 @@ class LocalGameStateRepository @Inject constructor(
             }
         }
 
+        Log.d(TAG, "boardState prepared: size=${boardState.size}")
+        Log.d(TAG, "boardState sample (first 10): ${boardState.take(10)}")
+        Log.d(TAG, "nonZero cells in boardState: ${boardState.count { it != 0 }}")
+
         val winningLineCoordinates = state.winningLine?.map { point ->
             Pair(point.x, point.y)
         }
 
-        Log.d(TAG, "Saving local game: outcome=$outcome, moveCount=${state.moveHistory.size}")
+        Log.d(TAG, "outcome=$outcome, moveCount=${state.moveHistory.size}")
 
         scope.launch {
             historyRepository.addLocalGameResult(

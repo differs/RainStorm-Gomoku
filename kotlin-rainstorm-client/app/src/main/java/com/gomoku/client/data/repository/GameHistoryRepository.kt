@@ -140,6 +140,8 @@ class GameHistoryRepository @Inject constructor(
         opponentElo: Int? = null
     ) {
         Log.d(TAG, "addLocalGameResult called: gameMode=$gameMode, outcome=$outcome, moveCount=$moveCount")
+        Log.d(TAG, "addLocalGameResult boardState: size=${boardState.size}, nonZero=${boardState.count { it != 0 }}")
+        Log.d(TAG, "addLocalGameResult winningLine: $winningLine")
 
         val historyItem = GameHistoryItemDto(
             id = "local_${System.currentTimeMillis()}",

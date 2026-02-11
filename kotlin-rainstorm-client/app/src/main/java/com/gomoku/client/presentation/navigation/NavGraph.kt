@@ -185,8 +185,21 @@ fun NavGraph(
             val gameModeArg = backStackEntry.arguments?.getString("gameMode") ?: GameMode.LOCAL_AI.name
             val gameMode = GameMode.valueOf(gameModeArg)
             Log.d(TAG, "NAV: Entering LocalGame (mode=$gameMode)")
-            localGameViewModel.setGameMode(gameMode)
-            localGameViewModel.startNewGame()
+
+            // 如果是第一次进入这个模式，或者模式改变了，才开始新游戏
+            // 如果是从 LocalGameOver 回来（再玩一局），状态已经被清除，不需要重复开始
+            val wasPlayingBefore = localGameViewModel.uiState.value.gameMode == gameMode &&
+                                   localGameViewModel.gameState.value.moveHistory.isNotEmpty()
+
+            if (!wasPlayingBefore) {
+                localGameViewModel.setGameMode(gameMode)
+                localGameViewModel.startNewGame()
+                Log.d(TAG, "Starting new game")
+            } else {
+                localGameViewModel.setGameMode(gameMode)
+                Log.d(TAG, "Resuming existing game")
+            }
+
             LocalGameScreen(
                 viewModel = localGameViewModel,
                 onGameOver = {
@@ -227,8 +240,8 @@ fun NavGraph(
                 aiDifficulty = aiDifficulty,
                 onPlayAgain = {
                     Log.d(TAG, "NAV: LocalGameOver -> LocalGame (onPlayAgain)")
+                    // 先清除状态，这样进入 LocalGame 时会开始新游戏
                     localGameViewModel.clearGame()
-                    localGameViewModel.startNewGame()
                     navController.navigate(Screen.LocalGame.createRoute(gameMode)) {
                         popUpTo(Screen.ModeSelection.route)
                     }
