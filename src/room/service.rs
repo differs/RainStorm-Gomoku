@@ -370,13 +370,13 @@ impl RoomService {
                         RoomCommand::AddPlayer { player_id, public_key: _, elo, tx } => {
                             self.handle_add_player(player_id, elo, tx).await;
 
-                            // Check if both players are connected
+                            // Check if both players are connected, auto-start game
                             let black_tx = self.black_tx.read().await.is_some();
                             let white_tx = self.white_tx.read().await.is_some();
                             if black_tx && white_tx && !both_players_connected {
                                 both_players_connected = true;
-                                // Don't auto-start - caller will send StartGame command
-                                info!("Both players connected, waiting for StartGame command");
+                                info!("Both players connected, auto-starting game...");
+                                self.handle_start_game().await;
                             }
                         },
                         RoomCommand::StartGame => {

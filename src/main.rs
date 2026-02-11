@@ -338,12 +338,7 @@ async fn handle_client_message(
                                 });
                             }
 
-                            // Only send StartGame when this event is for player1 (black)
-                            // This prevents duplicate StartGame when both players' events are processed
-                            if player1_id == pid_for_match {
-                                info!("[MatchFound] Player1 (black) processed, sending StartGame command");
-                                let _ = room_handle.send(RoomCommand::StartGame);
-                            }
+                            // StartGame will be sent by room service when both players are connected
                         },
                     }
                 }
