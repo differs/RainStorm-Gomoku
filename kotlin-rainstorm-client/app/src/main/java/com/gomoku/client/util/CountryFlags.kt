@@ -81,6 +81,11 @@ object CountryFlags {
 
     fun getFlag(countryCode: String?): String {
         if (countryCode == null) return ""
+        
+        if (countryCode == "XX") {
+            return "🪐"  // 行星图标：表示未知/局域网/Local
+        }
+        
         return FLAG_EMOJI_MAP[countryCode.uppercase()] ?: ""
     }
 }
