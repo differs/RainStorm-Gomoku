@@ -15,12 +15,14 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
+import com.gomoku.client.crypto.KeyUnlockManager
 import com.gomoku.client.domain.model.ConnectionState
 import com.gomoku.client.domain.model.ConnectionStatus
 import com.gomoku.client.presentation.viewmodel.OnlineGameViewModel
 
 @Composable
 fun ProfileScreen(
+    keyUnlockManager: KeyUnlockManager?,
     onlineGameViewModel: OnlineGameViewModel = hiltViewModel(),
     onBack: () -> Unit,
     onNavigateToNicknameSettings: () -> Unit = {}
@@ -30,18 +32,76 @@ fun ProfileScreen(
     val connectionState = onlineGameViewModel.connectionState.collectAsState().value
 
     var isConnecting by remember { mutableStateOf(false) }
+    var showAuthDialog by remember { mutableStateOf(false) }
+    var authError by remember { mutableStateOf<String?>(null) }
 
-    LaunchedEffect(connectionState.status) {
-        if (connectionState.status != ConnectionStatus.READY) {
-            Log.d("ProfileScreen", "Not connected, auto-connecting...")
-            isConnecting = true
+    // 监听解锁状态变化
+    LaunchedEffect(keyUnlockManager?.unlockState?.value) {
+        if (keyUnlockManager == null) return@LaunchedEffect
+        
+        Log.d("ProfileScreen", "Unlock state changed: ${keyUnlockManager.unlockState.value}")
+        // 如果解锁成功，尝试重新连接
+        if (keyUnlockManager.isUnlocked.value && isConnecting) {
             val result = onlineGameViewModel.ensureConnected()
             isConnecting = false
             if (result.isSuccess) {
+                Log.d("ProfileScreen", "Connected after unlock, refreshing stats...")
+                onlineGameViewModel.refreshPlayerStats()
+            }
+        }
+    }
+
+    LaunchedEffect(connectionState.status) {
+        if (connectionState.status != ConnectionStatus.READY) {
+            Log.d("ProfileScreen", "Not connected (status=${connectionState.status}), attempting connect...")
+            isConnecting = true
+            authError = null
+            
+            val result = onlineGameViewModel.ensureConnected()
+            isConnecting = false
+            
+            if (result.isFailure) {
+                val error = result.exceptionOrNull()
+                Log.e("ProfileScreen", "Connection failed: ${error?.message}")
+                
+                // 检测是否是认证失败且 keyUnlockManager 可用
+                val errorMessage = error?.message ?: ""
+                if (keyUnlockManager != null && (
+                    errorMessage.contains("Authentication") || 
+                    errorMessage.contains("authenticate") ||
+                    errorMessage.contains("Authentication required"))) {
+                    Log.d("ProfileScreen", "Auth required, showing dialog...")
+                    showAuthDialog = true
+                }
+            } else {
                 Log.d("ProfileScreen", "Connected, refreshing player stats...")
                 onlineGameViewModel.refreshPlayerStats()
             }
         }
+    }
+
+    // 解锁对话框
+    if (showAuthDialog && keyUnlockManager != null) {
+        AlertDialog(
+            onDismissRequest = { showAuthDialog = false },
+            title = { Text(stringResource(R.string.biometric_auth_required)) },
+            text = { Text(stringResource(R.string.biometric_auth_required_to_unlock)) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showAuthDialog = false
+                    isConnecting = true
+                    keyUnlockManager.clearError()
+                    keyUnlockManager.setAuthenticated(true)
+                }) {
+                    Text(stringResource(R.string.unlock))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showAuthDialog = false }) {
+                    Text(stringResource(R.string.cancel))
+                }
+            }
+        )
     }
 
     Scaffold(
