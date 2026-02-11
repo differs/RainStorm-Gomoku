@@ -241,6 +241,12 @@ class LocalGameStateRepository @Inject constructor(
     // ========== AI 相关 ==========
 
     private fun makeAiMove() {
+        // Race condition protection: check if it's AI's turn
+        if (!_uiState.value.isAiTurn) {
+            Log.d(TAG, "makeAiMove: Not AI's turn, skipping")
+            return
+        }
+
         val board = _gameState.value.board
         val aiColor = _uiState.value.selectedColor.opposite()
         val aiMove = ai.findBestMove(board, aiColor)
