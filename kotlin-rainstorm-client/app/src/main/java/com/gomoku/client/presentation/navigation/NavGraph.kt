@@ -258,6 +258,8 @@ fun NavGraph(
             OnlineGameOverScreen(
                 onPlayAgain = {
                     Timber.tag(TAG).d( "NAV: OnlineGameOver -> Matchmaking (onPlayAgain)")
+                    // Clear game state to prevent redirecting back to game screen
+                    onlineGameViewModel.clearGame()
                     navController.navigate(Screen.Matchmaking.route) {
                         popUpTo(Screen.ModeSelection.route)
                     }
