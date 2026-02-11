@@ -130,6 +130,59 @@ class GameHistoryRepository @Inject constructor(
         }
     }
 
+    suspend fun addLocalGameResult(
+        outcome: GameOutcome,
+        moveCount: Int,
+        boardState: List<Int>,
+        winningLine: List<Pair<Int, Int>>?,
+        gameMode: com.gomoku.client.domain.model.GameMode,
+        opponentName: String,
+        opponentElo: Int? = null
+    ) {
+        Log.d(TAG, "addLocalGameResult called: gameMode=$gameMode, outcome=$outcome, moveCount=$moveCount")
+
+        val historyItem = GameHistoryItemDto(
+            id = "local_${System.currentTimeMillis()}",
+            timestamp = System.currentTimeMillis(),
+            gameMode = gameMode.name,
+            variant = "Freestyle",
+            myColor = Stone.EMPTY.name,
+            opponentId = null,
+            opponentName = opponentName,
+            outcome = outcome.name.lowercase(),
+            moveCount = moveCount,
+            myElo = 1000,
+            opponentElo = opponentElo,
+            eloChange = null,
+            boardSize = 15,
+            boardState = boardState,
+            winningLine = winningLine ?: emptyList()
+        )
+
+        Log.d(TAG, "Saving local history item: $historyItem")
+
+        context.historyDataStore.edit { preferences ->
+            val currentJson = preferences[HISTORY_KEY] ?: "[]"
+            Log.d(TAG, "Current history JSON: $currentJson")
+            val currentList = try {
+                json.decodeFromString<List<GameHistoryItemDto>>(currentJson).toMutableList()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error decoding history: ${e.message}")
+                mutableListOf()
+            }
+
+            currentList.add(0, historyItem)
+
+            while (currentList.size > MAX_HISTORY_SIZE) {
+                currentList.removeAt(currentList.lastIndex)
+            }
+
+            val newJson = json.encodeToString(currentList)
+            preferences[HISTORY_KEY] = newJson
+            Log.d(TAG, "Saved new local history JSON: $newJson")
+        }
+    }
+
     suspend fun deleteItem(id: String) {
         Log.d(TAG, "deleteItem called: id=$id")
         context.historyDataStore.edit { preferences ->

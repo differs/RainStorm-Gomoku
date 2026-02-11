@@ -32,6 +32,7 @@ fun NavGraph(
     navController: NavHostController
 ) {
     val onlineGameViewModel: OnlineGameViewModel = hiltViewModel()
+    val localGameViewModel: LocalGameViewModel = hiltViewModel()
 
     NavHost(
         navController = navController,
@@ -41,10 +42,12 @@ fun NavGraph(
             ModeSelectionScreen(
                 onPlayVsAI = {
                     Log.d(TAG, "NAV: ModeSelection -> LocalGame (AI)")
+                    localGameViewModel.clearGame()
                     navController.navigate(Screen.LocalGame.createRoute(GameMode.LOCAL_AI))
                 },
                 onPlayLocal = { gameMode ->
                     Log.d(TAG, "NAV: ModeSelection -> LocalGame (mode=$gameMode)")
+                    localGameViewModel.clearGame()
                     navController.navigate(Screen.LocalGame.createRoute(gameMode))
                 },
                 onPlayOnline = {
@@ -182,16 +185,16 @@ fun NavGraph(
             val gameModeArg = backStackEntry.arguments?.getString("gameMode") ?: GameMode.LOCAL_AI.name
             val gameMode = GameMode.valueOf(gameModeArg)
             Log.d(TAG, "NAV: Entering LocalGame (mode=$gameMode)")
-            val viewModel: LocalGameViewModel = hiltViewModel()
-            viewModel.setGameMode(gameMode)
+            localGameViewModel.setGameMode(gameMode)
             LocalGameScreen(
-                viewModel = viewModel,
+                viewModel = localGameViewModel,
                 onGameOver = {
                     Log.d(TAG, "NAV: LocalGame -> LocalGameOver (onGameOver)")
                     navController.navigate(Screen.LocalGameOver.route)
                 },
                 onBackToMenu = {
                     Log.d(TAG, "NAV: LocalGame -> ModeSelection (onBackToMenu)")
+                    localGameViewModel.clearGame()
                     navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )
@@ -215,19 +218,22 @@ fun NavGraph(
 
         composable(Screen.LocalGameOver.route) {
             Log.d(TAG, "NAV: Entering LocalGameOverScreen")
-            val viewModel: LocalGameViewModel = hiltViewModel()
+            val gameMode = localGameViewModel.uiState.value.gameMode
+            val aiDifficulty = localGameViewModel.uiState.value.aiDifficulty
             LocalGameOverScreen(
-                viewModel = viewModel,
-                gameMode = com.gomoku.client.domain.model.GameMode.LOCAL_PVP,
-                aiDifficulty = null,
+                viewModel = localGameViewModel,
+                gameMode = gameMode,
+                aiDifficulty = aiDifficulty,
                 onPlayAgain = {
                     Log.d(TAG, "NAV: LocalGameOver -> LocalGame (onPlayAgain)")
-                    navController.navigate(Screen.LocalGame.route) {
+                    localGameViewModel.clearGame()
+                    navController.navigate(Screen.LocalGame.createRoute(gameMode)) {
                         popUpTo(Screen.ModeSelection.route)
                     }
                 },
                 onBackToMenu = {
                     Log.d(TAG, "NAV: LocalGameOver -> ModeSelection (onBackToMenu)")
+                    localGameViewModel.clearGame()
                     navController.popBackStack(Screen.ModeSelection.route, inclusive = false)
                 }
             )

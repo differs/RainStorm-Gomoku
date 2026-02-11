@@ -1,12 +1,15 @@
 package com.gomoku.client.presentation.viewmodel
 
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.gomoku.client.ai.GomokuAI
 import com.gomoku.client.data.preferences.PreferencesManager
+import com.gomoku.client.data.repository.GameHistoryRepository
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.Board
 import com.gomoku.client.domain.model.GameMode
+import com.gomoku.client.domain.model.GameOutcome
 import com.gomoku.client.domain.model.LocalGameResult
 import com.gomoku.client.domain.model.LocalGameState
 import com.gomoku.client.domain.model.MoveRecord
@@ -27,13 +30,16 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
+private const val TAG = "LocalGameViewModel"
+
 /**
  * 本地游戏 ViewModel
  */
 @HiltViewModel
 class LocalGameViewModel @Inject constructor(
     private val ai: GomokuAI,
-    private val preferencesManager: PreferencesManager
+    private val preferencesManager: PreferencesManager,
+    private val historyRepository: GameHistoryRepository
 ) : ViewModel() {
 
     private val _gameState = MutableStateFlow(LocalGameState())
@@ -127,6 +133,9 @@ class LocalGameViewModel @Inject constructor(
                     LocalGameResult.DRAW -> Stone.EMPTY
                 }
                 _uiEvents.emit(LocalGameUiEvent.GameOver(winner))
+
+                // 保存本地游戏到历史记录
+                saveLocalGameToHistory(result, newState)
             }
         }
 
@@ -203,6 +212,59 @@ class LocalGameViewModel @Inject constructor(
         val aiMove = ai.findBestMove(board, aiColor)
         if (aiMove != null) {
             placeStone(aiMove)
+        }
+    }
+
+    private fun saveLocalGameToHistory(result: LocalGameResult, state: LocalGameState) {
+        val gameMode = _uiState.value.gameMode
+        val opponentName = when (gameMode) {
+            GameMode.LOCAL_AI -> "AI (${_uiState.value.aiDifficulty?.name?.lowercase()?.replaceFirstChar { it.uppercase() } ?: "Medium"})"
+            else -> "Player 2"
+        }
+        val opponentElo = when (gameMode) {
+            GameMode.LOCAL_AI -> when (_uiState.value.aiDifficulty) {
+                AIDifficulty.EASY -> 800
+                AIDifficulty.MEDIUM -> 1200
+                AIDifficulty.HARD -> 1800
+                null -> 1000
+            }
+            else -> null
+        }
+
+        val outcome = when (result) {
+            LocalGameResult.BLACK_WIN -> {
+                if (_uiState.value.selectedColor == Stone.BLACK) GameOutcome.WIN else GameOutcome.LOSE
+            }
+            LocalGameResult.WHITE_WIN -> {
+                if (_uiState.value.selectedColor == Stone.WHITE) GameOutcome.WIN else GameOutcome.LOSE
+            }
+            LocalGameResult.DRAW -> GameOutcome.DRAW
+        }
+
+        val boardState = state.board.cells.flatten().map { stone ->
+            when (stone) {
+                Stone.BLACK -> 1
+                Stone.WHITE -> 2
+                else -> 0
+            }
+        }
+
+        val winningLineCoordinates = state.winningLine?.map { point ->
+            Pair(point.x, point.y)
+        }
+
+        Log.d(TAG, "Saving local game: outcome=$outcome, moveCount=${state.moveHistory.size}, opponent=$opponentName")
+
+        viewModelScope.launch {
+            historyRepository.addLocalGameResult(
+                outcome = outcome,
+                moveCount = state.moveHistory.size,
+                boardState = boardState,
+                winningLine = winningLineCoordinates,
+                gameMode = gameMode,
+                opponentName = opponentName,
+                opponentElo = opponentElo
+            )
         }
     }
 
