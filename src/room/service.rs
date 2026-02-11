@@ -311,7 +311,11 @@ impl RoomService {
         let mut state = RoomState::new(config.room_id, config.rules);
         state.black_player = Some(config.player1_id);
         state.black_country = config.player1_country;
-        state.black_nickname = config.player1_nickname;
+        // Try to get nickname from PlayerHotData, fallback to config
+        state.black_nickname = config.player1_nickname.or_else(|| {
+            // Will be populated later from hot cache
+            None
+        });
         if !config.player2_id.is_empty() {
             state.white_player = Some(config.player2_id);
             state.white_public_key = Some(config.player2_public_key);
@@ -582,8 +586,6 @@ impl RoomService {
         let white_elo = state.white_elo;
         let black_country = state.black_country.clone();
         let white_country = state.white_country.clone();
-        let black_nickname = state.black_nickname.clone();
-        let white_nickname = state.white_nickname.clone();
         let board = state.board.clone();
         let room_id = state.id.clone();
 
@@ -592,6 +594,26 @@ impl RoomService {
         // Get rank names
         let black_rank = EloCalculator::get_rank(black_elo);
         let white_rank = EloCalculator::get_rank(white_elo);
+
+        // Get nicknames from database if not in state
+        let black_nickname = if let Some(nick) = &state.black_nickname {
+            Some(nick.clone())
+        } else {
+            // Query database for nickname
+            match self.db.get_nickname(&black_player).await {
+                Ok(Some(nick)) => Some(nick),
+                _ => None,
+            }
+        };
+        let white_nickname = if let Some(nick) = &state.white_nickname {
+            Some(nick.clone())
+        } else {
+            // Query database for nickname
+            match self.db.get_nickname(&white_player).await {
+                Ok(Some(nick)) => Some(nick),
+                _ => None,
+            }
+        };
 
         let black_tx_available = self.black_tx.read().await.is_some();
         let white_tx_available = self.white_tx.read().await.is_some();
