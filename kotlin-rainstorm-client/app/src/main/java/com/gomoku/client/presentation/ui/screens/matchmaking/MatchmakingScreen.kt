@@ -54,6 +54,7 @@ fun MatchmakingScreen(
     var showPendingGamesDialog by remember { mutableStateOf(false) }
     var pendingGamesList by remember { mutableStateOf<List<PendingGameInfo>>(emptyList()) }
     var showRestoreGameDialog by remember { mutableStateOf(false) }
+    var pendingReconnectGameId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         onlineGameViewModel.ensureConnected()
@@ -85,17 +86,23 @@ fun MatchmakingScreen(
         }
     }
 
-    LaunchedEffect(currentGame, matchmakingState.status, gameStatus) {
+    LaunchedEffect(currentGame, matchmakingState.status, gameStatus, pendingReconnectGameId) {
+        // 恢复游戏或匹配成功，导航到游戏页面
         if (currentGame == null) return@LaunchedEffect
 
-        // 恢复游戏或匹配成功，导航到游戏页面
         // 添加小延迟确保状态已完全更新
         delay(50)
 
         when {
             // 重新连接恢复的游戏
-            gameStatus == GameStatus.IN_PROGRESS -> {
-                Log.d(TAG, "Game restored, navigating to game screen...")
+            gameStatus == GameStatus.IN_PROGRESS && pendingReconnectGameId != null -> {
+                Log.d(TAG, "Game restored (reconnect), navigating to game screen...")
+                pendingReconnectGameId = null
+                onGameStart()
+            }
+            // 启动时恢复游戏
+            gameStatus == GameStatus.IN_PROGRESS && currentGame?.outcome == null -> {
+                Log.d(TAG, "Game in progress (startup), navigating to game screen...")
                 onGameStart()
             }
             // 新匹配成功
@@ -188,6 +195,8 @@ fun MatchmakingScreen(
             onDismiss = { showPendingGamesDialog = false },
             onResumeGame = { gameId ->
                 showPendingGamesDialog = false
+                pendingReconnectGameId = gameId
+                Timber.tag(TAG).d("🎮 Starting reconnect for game: $gameId")
                 onlineGameViewModel.reconnect(gameId)
             },
             onStartNewGame = {
@@ -212,6 +221,7 @@ fun MatchmakingScreen(
                         showRestoreGameDialog = false
                         stateRepository.getRestoreRoomId()?.let { gameId ->
                             Timber.tag(TAG).d("🎮 User confirmed restore, reconnecting to game: $gameId")
+                            pendingReconnectGameId = gameId
                             onlineGameViewModel.reconnect(gameId)
                         }
                     }
