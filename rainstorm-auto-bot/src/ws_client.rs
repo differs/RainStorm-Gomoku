@@ -121,6 +121,8 @@ pub enum ClientMessage {
     RequestAdBonus,
     #[serde(rename = "resume_game")]
     ResumeGame,
+    #[serde(rename = "set_nickname")]
+    SetNickname { nickname: String, signature: String },
 }
 
 pub struct WebSocketClient {
@@ -369,6 +371,17 @@ impl WebSocketClient {
         let json = serde_json::to_string(&msg)?;
         self.send_raw(&json).await?;
         info!("Sent resign for room: {}", room_id);
+        Ok(())
+    }
+
+    pub async fn set_nickname(&mut self, nickname: &str, signature: &str) -> Result<()> {
+        let msg = ClientMessage::SetNickname {
+            nickname: nickname.to_string(),
+            signature: signature.to_string(),
+        };
+        let json = serde_json::to_string(&msg)?;
+        self.send_raw(&json).await?;
+        info!("Sent set_nickname: {}", nickname);
         Ok(())
     }
 

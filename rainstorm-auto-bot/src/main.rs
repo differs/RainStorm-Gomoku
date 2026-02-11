@@ -1,9 +1,11 @@
+mod bot_names;
 mod config;
 mod game_state;
 #[cfg(feature = "rapfi")]
 mod rapfi;
 mod ws_client;
 
+pub use bot_names::get_random_bot_name;
 pub use config::{
     BotConfig, PlayerColor, AD_BONUS_REQUEST_DELAY_SECS, AI_THINK_DELAY_MS, DEFAULT_BOARD_SIZE,
     DEFAULT_MOVE_TIMEOUT_MS, GAME_OVER_RESTART_DELAY_SECS, GAME_STATE_TIMEOUT_SECS,
@@ -13,7 +15,7 @@ pub use ws_client::{ClientMessage, Point, TurnInfo, WebSocketClient};
 
 use anyhow::{Context, Result};
 use clap::Parser;
-use ed25519_dalek::{SigningKey, VerifyingKey};
+use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use gomoku_ai::{Move as AiMove, Player, AI};
 use rand::rngs::OsRng;
 use rand::Rng;
@@ -382,7 +384,19 @@ impl Bot {
         self.ws.set_player_id(player_id.clone());
         info!("Registered as player: {}, Elo: {}", player_id, elo);
 
+        // Set random nickname for the bot
+        let bot_name = get_random_bot_name();
+        let signature = self.sign_nickname(bot_name);
+        self.ws.set_nickname(bot_name, &signature).await?;
+
         Ok(())
+    }
+
+    /// Sign a nickname message for nickname registration
+    fn sign_nickname(&self, nickname: &str) -> String {
+        let message = format!("nickname:{}", nickname);
+        let signature = self.keypair.sign(message.as_bytes());
+        hex::encode(signature.to_bytes())
     }
 
     async fn request_quick_match(&mut self) -> Result<()> {
