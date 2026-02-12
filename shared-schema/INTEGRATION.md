@@ -6,49 +6,67 @@ Rainstorm 游戏协议现已迁移到 **AsyncAPI 3.0.0** 格式。AsyncAPI 是�
 
 使用 AsyncAPI 可以获得以下优势：
 - 原生支持 WebSocket 协议定义
-- 自动生成多语言代码（Rust、Kotlin、TypeScript 等）
-- 内置规范验证工具
+- 规范验证工具
 - 可视化文档支持（AsyncAPI Studio）
 - 与现有 Rust/Kotlin 代码保持一致
+
+---
+
+⚠️ **重要说明**
+
+当前采用 **"手动同步 + 验证检查"** 的工作流：
+- `asyncapi.yaml` 作为协议文档和验证依据
+- Rust/Kotlin 代码需要手动维护同步
+- 验证工具用于检查一致性，而非自动生成代码
+
+---
 
 ## 目录结构
 
 ```
 shared-schema/
-├── asyncapi.yaml                    # AsyncAPI 规范主文件（单一数据源）
-├── game-protocol.json              # 原始 JSON Schema（保留用于兼容性）
-├── validate_asyncapi.py            # 协议验证工具
-├── generate_code.py                 # 代码生成脚本（可选）
-├── INTEGRATION.md                  # 本集成指南
-└── README.md                       # 快速参考
+├── asyncapi.yaml              # AsyncAPI 规范主文件（单一数据源）
+├── game-protocol.json        # 原始 JSON Schema（保留用于兼容性）
+├── validate_asyncapi.py       # 协议验证工具
+├── INTEGRATION.md            # 本集成指南
+└── README.md                 # 快速参考
 ```
 
 ## 快速开始
 
-### 1. 安装依赖（可选）
+### 安装依赖
 
 ```bash
-# 安装 AsyncAPI CLI（用于在线验证和代码生成）
-npm install -g @asyncapi/cli
-
 # 安装 PyYAML（用于本地验证脚本）
 pip3 install pyyaml
 ```
 
-### 2. 验证规范
+### 验证规范
 
 ```bash
-# 使用本地验证脚本
+# 本地验证
 python3 validate_asyncapi.py
-
-# 或使用 AsyncAPI CLI（需要先安装）
-asyncapi validate asyncapi.yaml
 ```
 
-### 3. 完整验证（包括 Rust 和 Kotlin）
+### 完整验证（包括 Rust 代码对比）
 
 ```bash
-python3 validate_asyncapi.py --all
+python3 validate_asyncapi.py --rust ../src/messages.rs
+```
+
+## 工作流程
+
+```
+1. 修改协议（例如添加新消息）
+   ↓
+2. 更新 asyncapi.yaml
+   ↓
+3. 同步更新 Rust/Kotlin 代码
+   ↓
+4. 本地运行验证
+   python3 validate_asyncapi.py --rust ../src/messages.rs
+   ↓
+5. 检查输出，确认无问题
 ```
 
 ## 消息类型总览
@@ -160,13 +178,7 @@ NewMessage:
       type: integer
 ```
 
-### 2. 运行验证
-
-```bash
-python3 validate_asyncapi.py --rust ../src/messages.rs --kotlin ../kotlin-rainstorm-client/.../dto/Messages.kt
-```
-
-### 3. 更新 Rust 代码（src/messages.rs）
+### 2. 同步更新 Rust 代码（src/messages.rs）
 
 ```rust
 #[serde(rename = "new_message_type")]
@@ -176,7 +188,7 @@ NewMessageType {
 }
 ```
 
-### 4. 更新 Kotlin 代码（dto/Messages.kt）
+### 3. 同步更新 Kotlin 代码（dto/Messages.kt）
 
 ```kotlin
 @SerialName("new_message_type")
@@ -184,6 +196,12 @@ data class NewMessageType(
     val field1: String,
     val field2: Int
 )
+```
+
+### 4. 运行验证
+
+```bash
+python3 validate_asyncapi.py --rust ../src/messages.rs
 ```
 
 ## 常见问题
@@ -215,55 +233,54 @@ data class NewMessageType(
 
 **解决**：每个消息类型在 `oneOf` 列表中只能出现一次。检查 `game-protocol.json` 和 `asyncapi.yaml` 是否都定义了相同的消息。
 
-## 工具使用
+## 验证工具
 
-### 验证脚本选项
+### 基本用法
 
 ```bash
-# 基本验证
+# 基础验证
 python3 validate_asyncapi.py
 
 # 指定文件
 python3 validate_asyncapi.py --asyncapi my-spec.yaml
 
-# 验证 Rust 代码
+# 与 Rust 代码对比
 python3 validate_asyncapi.py --rust ../src/messages.rs
-
-# 验证 Kotlin 代码
-python3 validate_asyncapi.py --kotlin ../app/src/main/java/.../dto/Messages.kt
-
-# 完整验证
-python3 validate_asyncapi.py --all
 
 # JSON 格式输出
 python3 validate_asyncapi.py --json
 ```
 
-### AsyncAPI CLI 命令
+### 输出示例
 
-```bash
-# 安装 CLI
-npm install -g @asyncapi/cli
+```
+====================================================
+AsyncAPI 协议验证报告
+生成时间：2024-01-01 12:00:00
+====================================================
 
-# 验证规范
-asyncapi validate asyncapi.yaml
+【规范概览】
+  规范版本：AsyncAPI 3.0.0
+  标题：Gomoku 游戏协议
+  版本号：1.0.0
+  定义消息数：43
+    - 客户端消息（C→S）：19 个
+    - 服务端消息（S→C）：24 个
 
-# 生成 Markdown 文档
-asyncapi generate docs asyncapi.yaml
+【验证结果】
+Rust 验证（../src/messages.rs）：
+  ✅ 所有消息定义完整
 
-# 生成 HTML 文档
-asyncapi generate html asyncapi.yaml -o docs.html
-
-# 查看规范（需要网络）
-asyncapi studio asyncapi.yaml
+【问题汇总】
+  ✅ 未发现问题，协议定义完整！
 ```
 
 ## 最佳实践
 
 1. **单一数据源**：始终以 `asyncapi.yaml` 为协议定义的核心数据源
 2. **先改规范**：添加新消息时，先更新 AsyncAPI 规范，再更新代码
-3. **运行验证**：每次修改后运行验证脚本确保一致性
-4. **使用验证工具**：在 CI/CD 中集成验证步骤
+3. **同步更新**：同时更新 Rust 和 Kotlin 代码
+4. **本地验证**：每次修改后运行验证脚本确保一致性
 5. **文档同步**：更新消息定义时，同步更新相关文档
 6. **版本控制**：规范修改时，更新版本号和变更日志
 
@@ -271,5 +288,4 @@ asyncapi studio asyncapi.yaml
 
 - **AsyncAPI 官方文档**：https://www.asyncapi.com/docs
 - **AsyncAPI Studio**：https://studio.asyncapi.com
-- **官方模板**：https://github.com/search?q=topic%3Aasyncapi+topic%3Atemplate
 - **项目源码**：https://github.com/gomoku-classic/rainstorm

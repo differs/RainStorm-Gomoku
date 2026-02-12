@@ -5,8 +5,8 @@
 | 状态 | 描述 |
 |------|------|
 | ✅ 已迁移 | 从 JSON Schema 迁移到 AsyncAPI 3.0.0 |
-| ✅ 已验证 | 所有消息定义已与 Rust/Kotlin 代码同步 |
-| ✅ 已文档化 | 提供完整的集成指南和快速参考 |
+| ✅ 已定义 | 43 个消息类型完整定义 |
+| ✅ 已验证 | 提供本地验证工具 |
 
 ## 协议版本
 
@@ -14,30 +14,24 @@
 - **规范格式**：AsyncAPI 3.0.0
 - **协议类型**：WebSocket
 
-## 快速开始
+---
 
-### 安装依赖（可选）
-
-```bash
-# 验证脚本依赖
-pip3 install pyyaml
-
-# AsyncAPI CLI（用于在线工具）
-npm install -g @asyncapi/cli
-```
-
-### 验证协议
+## 验证命令（本地）
 
 ```bash
+cd shared-schema
+
 # 基础验证
 python3 validate_asyncapi.py
 
-# 完整验证（Rust + Kotlin）
-python3 validate_asyncapi.py --all
+# 与 Rust 代码对比
+python3 validate_asyncapi.py --rust ../src/messages.rs
 
 # JSON 格式输出
 python3 validate_asyncapi.py --json
 ```
+
+---
 
 ## 客户端消息（C→S）
 
@@ -104,6 +98,8 @@ python3 validate_asyncapi.py --json
 | 消息类型 | 描述 | 必需字段 |
 |---------|------|---------|
 | `request_ad_bonus` | 请求广告加成 | （无） |
+
+---
 
 ## 服务端消息（S→C）
 
@@ -180,6 +176,8 @@ python3 validate_asyncapi.py --json
 |---------|------|---------|
 | `nickname_enabled` | 昵称启用响应 | `success`, `message` |
 | `nickname_set` | 昵称设置响应 | `success`, `nickname`, `message` |
+
+---
 
 ## 字段命名规范
 
@@ -310,15 +308,19 @@ y = 7  # 第 8 行（从上到下）
 }
 ```
 
+---
+
 ## 文件说明
 
 | 文件 | 描述 |
 |------|------|
 | `asyncapi.yaml` | AsyncAPI 规范主文件 |
 | `game-protocol.json` | 原始 JSON Schema（保留） |
-| `validate_asyncapi.py` | 协议验证工具 |
+| `validate_asyncapi.py` | 协议验证工具（本地） |
 | `INTEGRATION.md` | 详细集成指南 |
 | `README.md` | 本快速参考文档 |
+
+---
 
 ## 相关链接
 
