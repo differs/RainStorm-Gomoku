@@ -936,16 +936,21 @@ impl Bot {
             return Ok(());
         }
 
-        // Try to acquire lock - use atomic operation to prevent race
-        let _locked = {
-            let mut guard = self.making_move.lock().unwrap();
-            if *guard {
-                eprintln!("[DEBUG] make_move: another move in progress, skipping");
+        // Try to acquire lock - RAII style
+        let mut guard = match self.making_move.lock() {
+            Ok(g) => g,
+            Err(_) => {
+                eprintln!("[DEBUG] make_move: lock poisoned, skipping");
                 return Ok(());
-            }
-            *guard = true;
-            true
+            },
         };
+
+        if *guard {
+            eprintln!("[DEBUG] make_move: another move in progress, skipping");
+            return Ok(());
+        }
+        *guard = true;
+        drop(guard); // Release lock immediately, flag is set
 
         // Check game state after acquiring lock
         let room_id = {
@@ -953,7 +958,6 @@ impl Bot {
                 Some(c) => {
                     if !c.is_my_turn {
                         eprintln!("[DEBUG] make_move: not my turn, exiting");
-                        // Release lock
                         *self.making_move.lock().unwrap() = false;
                         return Ok(());
                     }
@@ -961,7 +965,6 @@ impl Bot {
                 },
                 None => {
                     eprintln!("[DEBUG] make_move: not in game state!");
-                    // Release lock
                     *self.making_move.lock().unwrap() = false;
                     return Ok(());
                 },
@@ -991,6 +994,7 @@ impl Bot {
                 if let Some(context) = self.game_context() {
                     context.move_in_flight = false;
                 }
+                *self.making_move.lock().unwrap() = false;
                 return Ok(());
             }
 
@@ -1011,6 +1015,7 @@ impl Bot {
                     if let Some(context) = self.game_context() {
                         context.move_in_flight = false;
                     }
+                    *self.making_move.lock().unwrap() = false;
                     return Ok(());
                 }
                 return Err(e);
@@ -1027,6 +1032,9 @@ impl Bot {
                 self.ws.resign(room_id).await?;
             }
         }
+
+        // Release lock at function exit
+        *self.making_move.lock().unwrap() = false;
 
         Ok(())
     }
