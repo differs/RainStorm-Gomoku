@@ -293,17 +293,62 @@ impl RedisService {
     }
 
     /// Mark that a player has claimed the ad bonus for a game
+    ///
+    /// Uses Redis Lua script for atomic operation to prevent double-claiming.
     pub async fn mark_ad_bonus_applied(
         &self,
         game_id: &str,
         player_id: &str,
     ) -> Result<(), Box<dyn std::error::Error + Send + Sync>> {
-        if let Some(mut outcome) = self.get_game_outcome(game_id).await? {
-            if !outcome.ad_bonus_claimed_by.contains(&player_id.to_string()) {
-                outcome.ad_bonus_claimed_by.push(player_id.to_string());
-                self.save_game_outcome(game_id, &outcome).await?;
-            }
-        }
+        let mut conn = self.get_connection().await?;
+
+        // Use Lua script for atomic check-and-add
+        // This prevents race conditions where a player could claim twice
+        let lua_script = r#"
+            local key = KEYS[1]
+            local player_id = ARGV[1]
+            
+            -- Get the current game outcome
+            local outcome = redis.call('GET', key)
+            if not outcome then
+                return {err = 'Game not found'}
+            end
+            
+            -- Parse the outcome to check if already claimed
+            local outcome_table = cjson.decode(outcome)
+            
+            -- Check if player already claimed
+            for _, claimed in ipairs(outcome_table.ad_bonus_claimed_by) do
+                if claimed == player_id then
+                    return {err = 'Already claimed'}
+                end
+            end
+            
+            -- Add player to claimed list
+            table.insert(outcome_table.ad_bonus_claimed_by, player_id)
+            
+            -- Save back with same TTL
+            local new_outcome = cjson.encode(outcome_table)
+            local ttl = redis.call('TTL', key)
+            if ttl > 0 then
+                redis.call('SETEX', key, ttl, new_outcome)
+            else
+                redis.call('SET', key, new_outcome)
+            end
+            
+            return {ok = 'Success'}
+        "#;
+
+        let key = format!("gomoku:game_outcome:{}", game_id);
+
+        let _: () = redis::cmd("EVAL")
+            .arg(lua_script)
+            .arg(1)
+            .arg(&key)
+            .arg(player_id)
+            .query_async(&mut conn)
+            .await?;
+
         Ok(())
     }
 

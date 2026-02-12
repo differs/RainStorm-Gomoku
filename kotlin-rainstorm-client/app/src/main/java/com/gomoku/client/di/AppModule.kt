@@ -17,6 +17,7 @@ import dagger.hilt.InstallIn
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.components.SingletonComponent
 import okhttp3.OkHttpClient
+import okhttp3.logging.HttpLoggingInterceptor
 import java.util.concurrent.TimeUnit
 import javax.inject.Singleton
 
@@ -27,11 +28,23 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient {
+        // 添加日志拦截器，用于观察 WebSocket PING/PONG 帧
+        // 注意：OkHttp 日志级别 BODY 会显示所有帧，包括 PING/PONG
+        val loggingInterceptor = HttpLoggingInterceptor { message ->
+            // 过滤 WebSocket 相关的日志
+            if (message.contains("Ping") || message.contains("Pong") || message.contains("WebSocket")) {
+                android.util.Log.d("OkHttpWebSocket", message)
+            }
+        }.apply {
+            level = HttpLoggingInterceptor.Level.HEADERS
+        }
+
         return OkHttpClient.Builder()
-            .pingInterval(30, TimeUnit.SECONDS)
+            .pingInterval(15, TimeUnit.SECONDS)
             .connectTimeout(10, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
+            .addInterceptor(loggingInterceptor)
             .build()
     }
 

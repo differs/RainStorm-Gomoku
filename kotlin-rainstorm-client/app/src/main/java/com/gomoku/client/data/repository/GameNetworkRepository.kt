@@ -110,9 +110,15 @@ class GameNetworkRepository @Inject constructor(
         }
 
         // 发送握手
+        if (publicKey == null) {
+            Timber.tag(TAG).e("❌ publicKey is null, cannot send handshake!")
+            isConnecting = false
+            isReady = false
+            return Result.failure(IllegalStateException("Public key is null"))
+        }
         val timestamp = System.currentTimeMillis()
-        Timber.tag(TAG).d("Sending handshake...")
-        sendHandshake(publicKey!!, timestamp)
+        Timber.tag(TAG).d("Sending handshake... publicKey=${publicKey.take(20)}")
+        sendHandshake(publicKey, timestamp)
 
         // 等待握手完成
         return withTimeoutOrNull(HANDSHAKE_TIMEOUT_MS) {
@@ -292,8 +298,7 @@ class GameNetworkRepository @Inject constructor(
 
                     is GameState -> {
                         Timber.tag(TAG).d("🎮 GameState: roomId=${message.roomId}, status=${message.status}, moveNumber=${message.moveNumber}")
-                        Timber.tag(TAG).d("🎮 GameState details: canMove=${message.canMove}, timeLimit=${message.timeLimit}, remainingTime=${message.remainingTime}")
-                        Timber.tag(TAG).d("🎮 GameState details: winningLine=${message.winningLine?.size ?: 0} points, boardSize=${message.board.size}, moveNumbersSize=${message.moveNumbers.size}")
+                        Timber.tag(TAG).d("🎮 GameState details: yourColor=${message.yourColor}, opponentId=${message.opponentId}, opponentNickname=${message.opponentNickname}")
                         val boardSize = kotlin.math.sqrt(message.board.size.toDouble()).toInt()
                         val board = Board.fromFlatList(message.board, boardSize)
                         val myColor = Stone.fromString(message.yourColor)
@@ -315,8 +320,16 @@ class GameNetworkRepository @Inject constructor(
                             }
                             "in_progress" -> {
                                 // Game in progress - update state
-                                if (message.moveNumbers.isNotEmpty() && moveNumbersMap.isNotEmpty()) {
+                                // 检查是否有实际着法（moveNumbers中是否有非0值）
+                                val hasMoves = message.moveNumbers.any { it > 0 }
+                                
+                                // 检查 opponentId 是否有效（不能等于自己的 playerId）
+                                val isValidOpponent = message.opponentId != playerId
+                                Timber.tag(TAG).d("🎮 in_progress: hasMoves=$hasMoves, moveNumber=${message.moveNumber}, playerId=$playerId, opponentId=${message.opponentId}, isValidOpponent=$isValidOpponent")
+                                
+                                if (hasMoves && isValidOpponent) {
                                     // Restore or initial game state
+                                    Timber.tag(TAG).d("🎮 restoreGameFromReconnect: opponentNickname=${message.opponentNickname}, opponentElo=${message.opponentElo}")
                                     stateRepository.restoreGameFromReconnect(
                                         roomId = message.roomId,
                                         board = board,
@@ -335,6 +348,7 @@ class GameNetworkRepository @Inject constructor(
                                     // New game start
                                     Timber.tag(TAG).d("🎮 New game start: roomId=${message.roomId}, myColor=${myColor}, moveNumber=${message.moveNumber}")
                                     Timber.tag(TAG).d("🎮 Timer: timeLimit=${message.timeLimit}, remainingTime=${message.remainingTime}, canMove=${message.canMove}")
+                                    Timber.tag(TAG).d("🎮 Opponent: nickname=${message.opponentNickname}, rank=${message.opponentRankName}")
                                     stateRepository.processGameStart(
                                         roomId = message.roomId,
                                         board = board,
@@ -363,6 +377,7 @@ class GameNetworkRepository @Inject constructor(
                             "game_over" -> {
                                 // Game over
                                 Timber.tag(TAG).d("🏁 Game over: winner=${message.winner}, reason=${message.reason}")
+                                Timber.tag(TAG).d("🏁 ELO: before=${message.eloBefore}, baseChange=${message.baseChange}, bonus=${message.bonus}, after=${message.eloAfter}")
                                 Timber.tag(TAG).d("🏁 Winning line: ${message.winningLine?.size ?: 0} points")
                                 val winningLine = message.winningLine?.let { calculateWinningLine(it) }
                                 stateRepository.processGameOver(
@@ -509,22 +524,24 @@ class GameNetworkRepository @Inject constructor(
                     is ErrorMessage -> {
                         Timber.tag(TAG).e("❌ ErrorMessage: code=${message.code}, msg=${message.message}")
 
-                        // 自动重连处理 - Player not found 表示需要重新 handshake
-                        if (message.message.contains("Player not found", ignoreCase = true)) {
-                            Timber.tag(TAG).w("⚠️ Player not found error, triggering full reconnect with handshake...")
-                            // 断开连接并重新握手
+                        // 自动重连处理 - Player not found 或 Not authenticated 表示需要重新 handshake
+                        if (message.message.contains("Player not found", ignoreCase = true) ||
+                            message.message.contains("Not authenticated", ignoreCase = true)) {
+                            Timber.tag(TAG).w("⚠️ Authentication error, triggering full reconnect with handshake...")
+                            // 标记为未就绪
+                            isReady = false
+                            val currentUrl = serverUrl.ifBlank { DEFAULT_SERVER_URL }
                             webSocketClient.disconnect()
+                            // 使用完整 connect 方法，包含握手流程
                             scope.launch {
                                 delay(500) // 等待断开
-                                Timber.tag(TAG).d("🔄 Reconnecting WebSocket...")
-                                webSocketClient.connect(serverUrl).fold(
-                                    onSuccess = {
-                                        Timber.tag(TAG).d("🔄 WebSocket reconnected, handshake will be triggered by ConnectionManager")
-                                    },
-                                    onFailure = { e ->
-                                        Timber.tag(TAG).e(e, "❌ Reconnect failed")
-                                    }
-                                )
+                                Timber.tag(TAG).d("🔄 Reconnecting with handshake...")
+                                val result = connect(currentUrl)
+                                if (result.isSuccess) {
+                                    Timber.tag(TAG).d("✅ Reconnected and handshake successful")
+                                } else {
+                                    Timber.tag(TAG).e("❌ Reconnect failed: ${result.exceptionOrNull()?.message}")
+                                }
                             }
                         } else {
                             stateRepository.emitEvent(UiEvent.ShowError("${message.message} (${message.code})"))

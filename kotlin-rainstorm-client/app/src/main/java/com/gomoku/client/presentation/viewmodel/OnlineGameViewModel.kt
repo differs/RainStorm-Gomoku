@@ -283,6 +283,8 @@ class OnlineGameViewModel @Inject constructor(
         // Use opponentCountry as countryCode; fallback to "XX" for LAN users
         val countryCode = game.opponentCountry ?: "XX"
 
+        Log.d(TAG, "getOpponentInfo: myColor=${game.myColor}, opponentId=${game.opponentId}, opponentNickname=${game.opponentNickname}, opponentElo=${game.opponentElo}")
+
         return OpponentInfo(
             id = game.opponentId,
             elo = game.opponentElo,

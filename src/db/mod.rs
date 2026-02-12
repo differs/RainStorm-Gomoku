@@ -198,6 +198,42 @@ impl PlayerDatabase {
         }
     }
 
+    /// Get or create a player's ELO rating atomically.
+    ///
+    /// This is an atomic operation that ensures the player exists in the
+    /// database and returns their ELO rating. If the player doesn't exist,
+    /// they will be created with the default ELO of 1000.
+    ///
+    /// Returns the player's ELO rating (always 1000 for new players).
+    pub async fn get_or_create_player_elo(
+        &self,
+        player_id: &str,
+        country: Option<&str>,
+    ) -> Result<i32, sqlx::Error> {
+        // First ensure the player exists
+        sqlx::query(
+            r#"
+            INSERT INTO player_stats (player_id, country, elo)
+            VALUES ($1, $2, 1000)
+            ON CONFLICT (player_id) DO UPDATE
+            SET country = COALESCE($2, player_stats.country),
+                updated_at = NOW()
+            "#,
+        )
+        .bind(player_id)
+        .bind(country)
+        .execute(&self.pool)
+        .await?;
+
+        // Then get the ELO (for new players it will be 1000)
+        let result = sqlx::query("SELECT elo FROM player_stats WHERE player_id = $1")
+            .bind(player_id)
+            .fetch_one(&self.pool)
+            .await?;
+
+        Ok(result.get::<i32, _>("elo"))
+    }
+
     /// Get a player's full statistics.
     ///
     /// Returns PlayerStats with all game records. If the player doesn't
@@ -250,7 +286,7 @@ impl PlayerDatabase {
 
     /// Update player statistics after a game.
     ///
-    /// Calculates new wins/losses/draws, streak, and ELO based on game result.
+    /// Uses atomic SQL operations to avoid race conditions.
     /// ELO is clamped to minimum 100.
     pub async fn update_stats(
         &self,
@@ -258,52 +294,58 @@ impl PlayerDatabase {
         result: GameResult,
         elo_change: i32,
     ) -> Result<(), sqlx::Error> {
-        let current_stats = self.get_stats(player_id).await;
-
-        let (wins, losses, draws, streak) = match result {
-            GameResult::Win => (
-                current_stats.wins + 1,
-                current_stats.losses,
-                current_stats.draws,
-                current_stats.streak + 1,
-            ),
-            GameResult::Loss => {
-                (current_stats.wins, current_stats.losses + 1, current_stats.draws, 0)
+        // Use atomic SQL operations to avoid race conditions
+        // Each operation is a single UPDATE that atomically modifies the values
+        match result {
+            GameResult::Win => {
+                sqlx::query(
+                    r#"
+                    UPDATE player_stats
+                    SET elo = GREATEST(elo + $2, 100),
+                        wins = wins + 1,
+                        streak = streak + 1,
+                        max_streak = GREATEST(max_streak, streak + 1),
+                        updated_at = NOW()
+                    WHERE player_id = $1
+                    "#,
+                )
+                .bind(player_id)
+                .bind(elo_change)
+                .execute(&self.pool)
+                .await?;
             },
-            GameResult::Draw => (
-                current_stats.wins,
-                current_stats.losses,
-                current_stats.draws + 1,
-                current_stats.streak,
-            ),
-        };
-
-        let max_streak = current_stats.max_streak.max(streak);
-        let new_elo = (current_stats.elo + elo_change).max(100);
-
-        sqlx::query(
-            r#"
-            INSERT INTO player_stats (player_id, elo, wins, losses, draws, streak, max_streak)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
-            ON CONFLICT (player_id) DO UPDATE
-            SET elo = $2,
-                wins = $3,
-                losses = $4,
-                draws = $5,
-                streak = $6,
-                max_streak = $7,
-                updated_at = NOW()
-            "#,
-        )
-        .bind(player_id)
-        .bind(new_elo)
-        .bind(wins)
-        .bind(losses)
-        .bind(draws)
-        .bind(streak)
-        .bind(max_streak)
-        .execute(&self.pool)
-        .await?;
+            GameResult::Loss => {
+                sqlx::query(
+                    r#"
+                    UPDATE player_stats
+                    SET elo = GREATEST(elo + $2, 100),
+                        losses = losses + 1,
+                        streak = 0,
+                        updated_at = NOW()
+                    WHERE player_id = $1
+                    "#,
+                )
+                .bind(player_id)
+                .bind(elo_change)
+                .execute(&self.pool)
+                .await?;
+            },
+            GameResult::Draw => {
+                sqlx::query(
+                    r#"
+                    UPDATE player_stats
+                    SET elo = GREATEST(elo + $2, 100),
+                        draws = draws + 1,
+                        updated_at = NOW()
+                    WHERE player_id = $1
+                    "#,
+                )
+                .bind(player_id)
+                .bind(elo_change)
+                .execute(&self.pool)
+                .await?;
+            },
+        }
 
         Ok(())
     }

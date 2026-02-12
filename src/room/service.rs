@@ -669,6 +669,10 @@ impl RoomService {
 
         // Send game_state to black player
         if let Some(black_tx) = &*self.black_tx.read().await {
+            info!(
+                "[StartGame] Sending to BLACK: room={}, black_player={}, white_player={}, opponent_id={}",
+                room_id, black_player, white_player, white_player
+            );
             let msg = ServerMessage::GameState {
                 room_id: room_id.clone(),
                 status: "in_progress".to_string(),
@@ -703,6 +707,10 @@ impl RoomService {
 
         // Send game_state to white player
         if let Some(white_tx) = &*self.white_tx.read().await {
+            info!(
+                "[StartGame] Sending to WHITE: room={}, black_player={}, white_player={}, opponent_id={}",
+                room_id, black_player, white_player, black_player
+            );
             let msg = ServerMessage::GameState {
                 room_id: room_id.clone(),
                 status: "in_progress".to_string(),
@@ -776,11 +784,15 @@ impl RoomService {
 
         let move_numbers: Vec<u32> = state.move_numbers.iter().map(|&n| n as u32).collect();
 
+        // Get player IDs for potential nickname lookup
+        let black_player_id = state.black_player.clone().unwrap_or_default();
+        let white_player_id = state.white_player.clone().unwrap_or_default();
+
         // Get opponent info
         let (opponent_id, opponent_elo, opponent_country, opponent_nickname, opponent_rank) =
             if your_color == "black" {
                 (
-                    state.white_player.clone().unwrap_or_default(),
+                    white_player_id.clone(),
                     state.white_elo,
                     state.white_country.clone(),
                     state.white_nickname.clone(),
@@ -788,13 +800,38 @@ impl RoomService {
                 )
             } else {
                 (
-                    state.black_player.clone().unwrap_or_default(),
+                    black_player_id.clone(),
                     state.black_elo,
                     state.black_country.clone(),
                     state.black_nickname.clone(),
                     EloCalculator::get_rank(state.black_elo),
                 )
             };
+
+        // If nickname is None in state, try to get from database
+        let opponent_nickname = if opponent_nickname.is_none() {
+            info!(
+                "[NotifyTurn] Nickname not in state, querying DB for opponent_id={}",
+                opponent_id
+            );
+            match self.db.get_nickname(&opponent_id).await {
+                Ok(Some(nick)) => {
+                    info!("[NotifyTurn] Found nickname in DB: {} for player {}", nick, opponent_id);
+                    Some(nick)
+                },
+                Ok(None) => {
+                    info!("[NotifyTurn] No nickname in DB for player {}", opponent_id);
+                    None
+                },
+                Err(e) => {
+                    info!("[NotifyTurn] Error getting nickname: {:?}", e);
+                    None
+                },
+            }
+        } else {
+            info!("[NotifyTurn] Nickname found in state: {:?}", opponent_nickname);
+            opponent_nickname
+        };
 
         let msg = ServerMessage::GameState {
             room_id: state.id.clone(),
@@ -879,6 +916,16 @@ impl RoomService {
 
         let move_numbers: Vec<u32> = state.move_numbers.iter().map(|&n| n as u32).collect();
         let opponent_rank = EloCalculator::get_rank(opponent_elo);
+
+        // Get opponent nickname from DB if not in state
+        let opponent_nickname = if opponent_nickname.is_none() {
+            match self.db.get_nickname(&opponent_id).await {
+                Ok(Some(nick)) => Some(nick),
+                _ => None,
+            }
+        } else {
+            opponent_nickname
+        };
 
         // Check if game is over
         if state.game_over {
@@ -1131,8 +1178,52 @@ impl RoomService {
         }
 
         // 释放读锁，获取写锁
+        // 注意：这里存在 TOCTOU 风险，需要在获取写锁后重新检查
         drop(state);
         let mut state = self.state.write().await;
+
+        // 重新检查游戏是否已结束（防止 TOCTOU 竞态）
+        if state.game_over {
+            let now = chrono::Utc::now().timestamp_millis();
+            warn!(
+                "[{}] Game {} ended while player {} was attempting to move",
+                now, state.id, player_id
+            );
+            // 获取 tx 发送错误（需要重新获取，因为锁已变化）
+            let player_tx = if is_black {
+                self.black_tx.read().await.clone()
+            } else {
+                self.white_tx.read().await.clone()
+            };
+            if let Some(tx) = player_tx {
+                let _ = tx.send(ServerMessage::Error {
+                    code: 403,
+                    message: "Game is already over".to_string(),
+                    hint: Some("The game has ended".to_string()),
+                });
+            }
+            return;
+        }
+
+        // 重新检查是否轮到该玩家（防止对手超时后抢先落子）
+        let expected_player =
+            if state.next_player == 1 { &state.black_player } else { &state.white_player };
+        if expected_player.as_ref().map(|s| s.as_str()) != Some(player_id.as_str()) {
+            warn!("Player {} attempted to move out of turn after lock acquisition", player_id);
+            let player_tx = if is_black {
+                self.black_tx.read().await.clone()
+            } else {
+                self.white_tx.read().await.clone()
+            };
+            if let Some(tx) = player_tx {
+                let _ = tx.send(ServerMessage::Error {
+                    code: 403,
+                    message: "Not your turn".to_string(),
+                    hint: Some("Wait for your opponent to move".to_string()),
+                });
+            }
+            return;
+        }
 
         let mover_color = if is_black { "black" } else { "white" };
         let mover_id =
@@ -1185,7 +1276,38 @@ impl RoomService {
                 )
             };
 
+        // Store opponent_id for potential nickname lookup after state is dropped
+        let opponent_id_for_nickname = opponent_id.clone();
+
         drop(state);
+
+        // If nickname is None in state, try to get from database
+        let opponent_nickname = if opponent_nickname.is_none() {
+            info!(
+                "[MakeMove] Nickname not in state, querying DB for opponent_id={}",
+                opponent_id_for_nickname
+            );
+            match self.db.get_nickname(&opponent_id_for_nickname).await {
+                Ok(Some(nick)) => {
+                    info!(
+                        "[MakeMove] Found nickname in DB: {} for player {}",
+                        nick, opponent_id_for_nickname
+                    );
+                    Some(nick)
+                },
+                Ok(None) => {
+                    info!("[MakeMove] No nickname in DB for player {}", opponent_id_for_nickname);
+                    None
+                },
+                Err(e) => {
+                    info!("[MakeMove] Error getting nickname: {:?}", e);
+                    None
+                },
+            }
+        } else {
+            info!("[MakeMove] Nickname found in state: {:?}", opponent_nickname);
+            opponent_nickname
+        };
 
         info!(
             "[MakeMove] Player {} ({}) moved to ({}, {}), move_time={:.1}s, next_turn: {}",
@@ -1195,6 +1317,9 @@ impl RoomService {
         let time_limit_i32 = time_limit as i32;
         let winner_str =
             winner.map(|w| if w == 1 { "black".to_string() } else { "white".to_string() });
+
+        // Save opponent_id for logging before moving into message
+        let opponent_id_for_log = opponent_id.clone();
 
         // ========== UNIFIED GAME STATE PROTOCOL ==========
         // Send game_state to the opponent
@@ -1233,6 +1358,10 @@ impl RoomService {
         info!("[MakeMove] black_tx: {}, white_tx: {}", black_tx_available, white_tx_available);
         if is_black {
             // Black moved, send to white
+            info!(
+                "[MakeMove] BLACK moved, sending to WHITE: room={}, mover=black, opponent_id={}",
+                room_id, opponent_id_for_log
+            );
             if let Some(white_tx) = &*self.white_tx.read().await {
                 let _ = white_tx.send(opponent_msg.clone());
                 info!("[MakeMove] Sent game_state to white");
@@ -1241,6 +1370,10 @@ impl RoomService {
             }
         } else {
             // White moved, send to black
+            info!(
+                "[MakeMove] WHITE moved, sending to BLACK: room={}, mover=white, opponent_id={}",
+                room_id, opponent_id_for_log
+            );
             if let Some(black_tx) = &*self.black_tx.read().await {
                 let _ = black_tx.send(opponent_msg.clone());
                 info!("[MakeMove] Sent game_state to black");
@@ -1277,14 +1410,7 @@ impl RoomService {
             // Get opponent info for next player
             let (opponent_id, opponent_elo, opponent_country, opponent_nickname, opponent_rank) =
                 if next_player_is_black {
-                    (
-                        state.black_player.clone().unwrap_or_default(),
-                        state.black_elo,
-                        state.black_country.clone(),
-                        state.black_nickname.clone(),
-                        EloCalculator::get_rank(state.black_elo),
-                    )
-                } else {
+                    // 下一个是黑方，对手是白方
                     (
                         state.white_player.clone().unwrap_or_default(),
                         state.white_elo,
@@ -1292,7 +1418,19 @@ impl RoomService {
                         state.white_nickname.clone(),
                         EloCalculator::get_rank(state.white_elo),
                     )
+                } else {
+                    // 下一个是白方，对手是黑方
+                    (
+                        state.black_player.clone().unwrap_or_default(),
+                        state.black_elo,
+                        state.black_country.clone(),
+                        state.black_nickname.clone(),
+                        EloCalculator::get_rank(state.black_elo),
+                    )
                 };
+
+            // Save for logging before moving into message
+            let opponent_id_for_log = opponent_id.clone();
 
             let your_turn_msg = ServerMessage::GameState {
                 room_id: room_id.clone(),
@@ -1330,10 +1468,18 @@ impl RoomService {
             };
 
             if next_player_is_black {
+                info!(
+                    "[NotifyTurn] Sending to BLACK: room={}, next_player=black, opponent_id={}",
+                    room_id, opponent_id_for_log
+                );
                 if let Some(black_tx) = &*self.black_tx.read().await {
                     let _ = black_tx.send(your_turn_msg);
                 }
             } else if let Some(white_tx) = &*self.white_tx.read().await {
+                info!(
+                    "[NotifyTurn] Sending to WHITE: room={}, next_player=white, opponent_id={}",
+                    room_id, opponent_id_for_log
+                );
                 let _ = white_tx.send(your_turn_msg);
             }
         }
@@ -1597,6 +1743,18 @@ impl RoomService {
             })
         };
 
+        // Get opponent nicknames from DB
+        let white_nickname =
+            match self.db.get_nickname(&white_player.clone().unwrap_or_default()).await {
+                Ok(Some(nick)) => Some(nick),
+                _ => None,
+            };
+        let black_nickname =
+            match self.db.get_nickname(&black_player.clone().unwrap_or_default()).await {
+                Ok(Some(nick)) => Some(nick),
+                _ => None,
+            };
+
         // 黑方消息
         if let Some(black_tx) = &*self.black_tx.read().await {
             let black_msg = ServerMessage::GameState {
@@ -1607,7 +1765,7 @@ impl RoomService {
                 opponent_id: white_player.clone().unwrap_or_default(),
                 opponent_elo: white_elo as i32,
                 opponent_country: None,
-                opponent_nickname: None,
+                opponent_nickname: white_nickname.clone(),
                 opponent_rank_name: EloCalculator::get_rank(white_elo as i32).name.to_string(),
                 opponent_color: "white".to_string(),
                 next_turn: None,
@@ -1637,7 +1795,7 @@ impl RoomService {
                 opponent_id: black_player.clone().unwrap_or_default(),
                 opponent_elo: black_elo,
                 opponent_country: None,
-                opponent_nickname: None,
+                opponent_nickname: black_nickname.clone(),
                 opponent_rank_name: EloCalculator::get_rank(black_elo).name.to_string(),
                 opponent_color: "black".to_string(),
                 next_turn: None,
@@ -1662,6 +1820,18 @@ impl RoomService {
         // 获取 move_numbers
         let move_numbers: Vec<u32> =
             self.state.read().await.move_numbers.iter().map(|&n| n as u32).collect();
+
+        // Get opponent nicknames from DB
+        let white_nickname2 =
+            match self.db.get_nickname(&white_player.clone().unwrap_or_default()).await {
+                Ok(Some(nick)) => Some(nick),
+                _ => None,
+            };
+        let black_nickname2 =
+            match self.db.get_nickname(&black_player.clone().unwrap_or_default()).await {
+                Ok(Some(nick)) => Some(nick),
+                _ => None,
+            };
 
         // 获取胜利连线坐标
         let winning_line_coords = if winner.is_empty() {
@@ -1688,7 +1858,7 @@ impl RoomService {
                 opponent_id: white_player.clone().unwrap_or_default(),
                 opponent_elo: white_elo as i32,
                 opponent_country: None,
-                opponent_nickname: None,
+                opponent_nickname: white_nickname2.clone(),
                 opponent_rank_name: EloCalculator::get_rank(white_elo as i32).name.to_string(),
                 opponent_color: "white".to_string(),
                 next_turn: None,
@@ -1718,7 +1888,7 @@ impl RoomService {
                 opponent_id: black_player.clone().unwrap_or_default(),
                 opponent_elo: black_elo,
                 opponent_country: None,
-                opponent_nickname: None,
+                opponent_nickname: black_nickname2.clone(),
                 opponent_rank_name: EloCalculator::get_rank(black_elo).name.to_string(),
                 opponent_color: "black".to_string(),
                 next_turn: None,
@@ -1822,6 +1992,16 @@ impl RoomService {
         let white_opponent_elo = state.black_elo as i32;
         let white_rank_name = EloCalculator::get_rank(state.black_elo as i32).name.to_string();
 
+        // Get opponent nicknames from DB
+        let black_opponent_nickname = match self.db.get_nickname(&black_opponent_id).await {
+            Ok(Some(nick)) => Some(nick),
+            _ => None,
+        };
+        let white_opponent_nickname = match self.db.get_nickname(&white_opponent_id).await {
+            Ok(Some(nick)) => Some(nick),
+            _ => None,
+        };
+
         // Determine next turn and can_move for black player
         let next_turn_for_black = if state.game_over {
             None
@@ -1869,7 +2049,7 @@ impl RoomService {
             opponent_id: black_opponent_id,
             opponent_elo: black_opponent_elo,
             opponent_country: None,
-            opponent_nickname: None,
+            opponent_nickname: black_opponent_nickname,
             opponent_rank_name: black_rank_name,
             opponent_color: "white".to_string(),
             next_turn: next_turn_for_black,
@@ -1897,7 +2077,7 @@ impl RoomService {
             opponent_id: white_opponent_id,
             opponent_elo: white_opponent_elo,
             opponent_country: None,
-            opponent_nickname: None,
+            opponent_nickname: white_opponent_nickname,
             opponent_rank_name: white_rank_name,
             opponent_color: "black".to_string(),
             next_turn: next_turn_for_white,

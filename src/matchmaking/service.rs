@@ -119,13 +119,20 @@ impl MatchmakingService {
         rules: Ruleset,
         tx: Option<mpsc::UnboundedSender<ServerMessage>>,
     ) {
-        // Check if player already in queue
-        if let Some(queue) = self.queues.get(&rules) {
-            if queue.iter().any(|p| p.player_id == player_id) {
-                warn!("Player {} already in queue for {:?}", player_id, rules);
-                return;
-            }
-        }
+        // Use entry API to atomically check and insert
+        // This avoids race conditions where a player could be added twice
+        let mut queue = match self.queues.entry(rules.clone()) {
+            dashmap::Entry::Occupied(entry) => {
+                let queue_ref = entry.get();
+                // Check if player already in queue
+                if queue_ref.iter().any(|p| p.player_id == player_id) {
+                    warn!("Player {} already in queue for {:?}", player_id, rules);
+                    return;
+                }
+                entry.into_ref()
+            },
+            dashmap::Entry::Vacant(entry) => entry.insert(Vec::new()),
+        };
 
         let player = MatchmakingPlayer::new(
             player_id.clone(),
@@ -137,14 +144,15 @@ impl MatchmakingService {
             tx,
         );
 
-        // Get or create queue
-        let mut queue = self.queues.entry(rules.clone()).or_default();
+        // Add to queue
         queue.push(player);
 
         info!("Player {} joined queue for {:?}, queue size: {}", player_id, rules, queue.len());
 
-        // Try to process match immediately
+        // Drop the mutable reference before calling process_queue_for_rules
         drop(queue);
+
+        // Try to process match immediately
         self.process_queue_for_rules(&rules).await;
     }
 

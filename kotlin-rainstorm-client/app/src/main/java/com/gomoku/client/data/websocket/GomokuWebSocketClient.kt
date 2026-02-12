@@ -79,6 +79,10 @@ class GomokuWebSocketClient @Inject constructor(
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 Timber.tag("WebSocket").d("🔌📩 RAW WS MESSAGE: $text")
+                // 特别记录 game_state 消息的详细信息
+                if (text.contains("\"type\":\"game_state\"")) {
+                    Timber.tag("WebSocket").d("🔌📩 GAME_STATE RAW: $text")
+                }
                 parseAndEmitMessage(text)
             }
 
@@ -108,6 +112,10 @@ class GomokuWebSocketClient @Inject constructor(
                     continuation.resume(Result.failure(t))
                 }
             }
+
+            // 注意：OkHttp 4.x 的 WebSocketListener 没有 onPing/onPong 回调
+            // pingInterval 会在底层自动发送 PING 帧，但无法通过回调验证
+            // 如果需要验证，可以使用 OkHttp 的日志拦截器或手动发送应用层 Ping
         })
 
         continuation.invokeOnCancellation {

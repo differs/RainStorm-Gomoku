@@ -46,7 +46,10 @@ fun GameScreen(
     LaunchedEffect(gameStatus) {
         android.util.Log.d("GameScreen", "gameStatus changed to: $gameStatus")
         if (gameStatus == GameStatus.GAME_OVER) {
-            android.util.Log.d("GameScreen", "Game over! Navigating to OnlineGameOverScreen...")
+            android.util.Log.d("GameScreen", "Game over! Waiting for render...")
+            // 延迟跳转，让最后一个棋子有时间渲染
+            delay(500)
+            android.util.Log.d("GameScreen", "Navigating to OnlineGameOverScreen...")
             onGameOver()
         }
     }

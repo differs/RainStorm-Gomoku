@@ -201,7 +201,7 @@ class GameStateRepository @Inject constructor(
         variant: GameVariant,
         moveNumbers: Map<Point, Int> = emptyMap()
     ) {
-        Timber.tag(TAG).d("🎮 processGameStart: roomId=$roomId, myColor=$myColor, nextPlayer=$nextPlayer, moveNumbers=${moveNumbers.size}")
+        Timber.tag(TAG).d("🎮 processGameStart: roomId=$roomId, myColor=$myColor, nextPlayer=$nextPlayer, opponentId=$opponentId, opponentNickname=$opponentNickname")
 
         val current = _currentGame.value
 
@@ -210,7 +210,13 @@ class GameStateRepository @Inject constructor(
             _currentGame.value = current.copy(
                 board = board,
                 myColor = myColor,
-                nextPlayer = nextPlayer
+                nextPlayer = nextPlayer,
+                opponentId = opponentId,
+                opponentElo = opponentElo,
+                opponentNickname = opponentNickname,
+                opponentRankName = opponentRankName,
+                opponentCountry = opponentCountry,
+                moveNumbers = moveNumbers
             )
         } else {
             val gameRoom = GameRoom(
@@ -324,12 +330,40 @@ class GameStateRepository @Inject constructor(
         eloAfter: Int,
         winningLine: List<Point>?
     ) {
-        Timber.tag(TAG).d("🏁 processGameOver: winner=$winner, eloChange=$baseChange")
+        Timber.tag(TAG).d("🏁 processGameOver: winner=$winner, eloChange=$baseChange, eloBefore=$eloBefore, eloAfter=$eloAfter")
         stopTurnTimer()
 
         val currentGame = _currentGame.value ?: return
+
+        // 如果已经处理过，检查是否需要更新 ELO 数据
         if (currentGame.outcome != null) {
-            Timber.tag(TAG).d("🔁 processGameOver: already processed")
+            // 如果之前的 baseChange 是 0，但新数据有有效的 ELO 变化，则更新
+            val previousBaseChange = currentGame.eloChange ?: 0
+            if (previousBaseChange == 0 && baseChange != 0) {
+                Timber.tag(TAG).d("🔄 Updating game over with valid ELO data: baseChange=$baseChange")
+                val totalChange = baseChange + bonusChange
+                val updatedGame = currentGame.copy(
+                    board = finalBoard,
+                    finalEloChanges = Pair(eloBefore, eloAfter),
+                    eloChange = totalChange,
+                    adBonusUsed = bonusChange > 0,
+                    adBonus = bonusChange,
+                    winningLine = winningLine
+                )
+                _currentGame.value = updatedGame
+                val currentPlayer = _player.value
+                if (currentPlayer != null) {
+                    _player.value = currentPlayer.copy(elo = eloAfter)
+                }
+                // 重新发送事件
+                emitEvent(OnlineGameEvent.GameOverWithHistory(
+                    gameRoom = updatedGame,
+                    outcome = currentGame.outcome,
+                    eloChange = totalChange
+                ))
+                return
+            }
+            Timber.tag(TAG).d("🔁 processGameOver: already processed, skipping")
             return
         }
 
@@ -510,8 +544,8 @@ class GameStateRepository @Inject constructor(
         _turnTimeRemaining.value = remainingMs
         _turnTimeLimit.value = timeLimit
 
-        // 如果是我方回合且还有时间，启动倒计时
-        if (isMyTurn && remainingMs > 0) {
+        // 无论是否自己的回合，只要有时间就启动倒计时（显示对手剩余时间）
+        if (remainingMs > 0) {
             val job = scope.launch {
                 var remaining = remainingMs
                 while (remaining > 0 && isActive) {

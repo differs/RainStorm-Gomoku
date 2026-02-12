@@ -308,14 +308,14 @@ async fn handle_client_message(
 
             let country_code = rainstorm::geo::get_country_from_ip(ip).0;
 
-            let db = state.db.clone();
-            let pid_clone = pid.clone();
-            let country_for_db = country_code.clone();
-            tokio::spawn(async move {
-                let _ = db.ensure_player_exists(&pid_clone, Some(&country_for_db)).await;
-            });
-
-            let elo = state.db.get_elo(&pid).await;
+            // Atomically ensure player exists and get their ELO
+            let elo = match state.db.get_or_create_player_elo(&pid, Some(&country_code)).await {
+                Ok(rating) => rating,
+                Err(e) => {
+                    error!("Failed to get/create player {}: {}", pid, e);
+                    1000 // Fallback to default
+                },
+            };
 
             let nickname = state.db.get_nickname(&pid).await.unwrap_or(None);
 

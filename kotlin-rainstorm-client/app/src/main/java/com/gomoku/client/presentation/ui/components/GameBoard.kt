@@ -401,8 +401,22 @@ fun TurnIndicator(
         else -> OnBackground
     }
 
-    // Convert milliseconds to seconds for display
+    // Convert milliseconds to seconds for display - 用 remember 缓存避免重组时重新计算
     val timeRemainingSeconds = timeRemaining?.let { it / 1000f }
+
+    // 缓存时间文本，只在 timeRemaining 变化时更新
+    val timeText = remember(timeRemaining) {
+        if (timeRemaining != null) {
+            val totalSeconds = timeRemaining / 1000
+            val minutes = (totalSeconds / 60).toInt()
+            val seconds = (totalSeconds % 60).toInt()
+            if (minutes > 0) {
+                String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
+            } else {
+                String.format(Locale.getDefault(), "0:%02d", seconds)
+            }
+        } else null
+    }
 
     // Timer color: green > 30s, yellow > 10s, red ≤ 10s
     val timerColor by animateColorAsState(
@@ -430,49 +444,42 @@ fun TurnIndicator(
             )
             StoneMarker(color = if (isMyTurn) Stone.BLACK else Stone.WHITE, theme = theme)
 
-            // Show countdown timer if available
-            if (timeRemaining != null) {
-                val totalSeconds = timeRemaining / 1000
-                val minutes = (totalSeconds / 60).toInt()
-                val seconds = (totalSeconds % 60).toInt()
-                val timeText = if (minutes > 0) {
-                    String.format(Locale.getDefault(), "%d:%02d", minutes, seconds)
-                } else {
-                    String.format(Locale.getDefault(), "0:%02d", seconds)
-                }
-
-                Spacer(modifier = Modifier.width(4.dp))
-                Box(
-                    modifier = Modifier
-                        .background(
-                            color = timerColor.copy(alpha = 0.15f),
-                            shape = RoundedCornerShape(12.dp)
-                        )
-                        .padding(horizontal = 10.dp, vertical = 4.dp)
-                ) {
-                    androidx.compose.material3.Text(
-                        text = timeText,
-                        color = timerColor,
-                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
-                        fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
-                        modifier = Modifier.width(56.dp),  // Fixed width to prevent jitter
-                        textAlign = TextAlign.Center  // Center text for consistent appearance
+            // 始终显示计时器容器，避免布局抖动
+            Spacer(modifier = Modifier.width(4.dp))
+            Box(
+                modifier = Modifier
+                    .background(
+                        color = timerColor.copy(alpha = 0.15f),
+                        shape = RoundedCornerShape(12.dp)
                     )
-                }
+                    .padding(horizontal = 10.dp, vertical = 4.dp)
+            ) {
+                androidx.compose.material3.Text(
+                    text = timeText ?: "--:--",
+                    color = timerColor,
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+                    modifier = Modifier.width(56.dp),
+                    textAlign = TextAlign.Center
+                )
             }
         }
 
-        // Progress bar under the turn indicator
-        if (timeRemaining != null && timeLimit != null && timeLimit > 0) {
-            Spacer(modifier = Modifier.height(4.dp))
-            LinearProgressIndicator(
-                progress = { (timeRemaining / timeLimit.toFloat()).coerceIn(0f, 1f) },
-                modifier = Modifier
-                    .fillMaxWidth(0.6f)
-                    .height(4.dp),
-                color = timerColor,
-                trackColor = timerColor.copy(alpha = 0.15f)
-            )
-        }
+        // 始终显示进度条容器
+        Spacer(modifier = Modifier.height(4.dp))
+        LinearProgressIndicator(
+            progress = { 
+                if (timeRemaining != null && timeLimit != null && timeLimit > 0) {
+                    (timeRemaining / timeLimit.toFloat()).coerceIn(0f, 1f)
+                } else {
+                    1f // 默认满进度
+                }
+            },
+            modifier = Modifier
+                .fillMaxWidth(0.6f)
+                .height(4.dp),
+            color = timerColor,
+            trackColor = timerColor.copy(alpha = 0.15f)
+        )
     }
 }
