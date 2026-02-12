@@ -20,6 +20,7 @@ pub mod redis;
 pub mod room;
 pub mod room_manager;
 pub mod state;
+pub mod state_machine;
 
 // Loom concurrency tests (only available with loom feature)
 #[cfg(feature = "loom")]

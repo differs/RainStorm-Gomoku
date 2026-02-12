@@ -4,9 +4,8 @@
 //! player country codes based on IP addresses. Uses a built-in
 //! country mapping for common IP ranges.
 
-use std::path::Path;
-use std::sync::{Arc, Mutex, OnceLock};
-use tracing::{error, warn};
+use std::sync::OnceLock;
+use tracing::warn;
 
 // 嵌入 IPv4 和 IPv6 数据库文件
 static IPV4_DB: &[u8] = include_bytes!("ip2_v4.xdb");

@@ -1,7 +1,6 @@
 use serde::{Deserialize, Serialize};
 use std::time::Duration;
 
-pub const DEFAULT_SERVER_URL: &str = "ws://localhost:8765";
 pub const DEFAULT_BOARD_SIZE: u8 = 15;
 pub const DEFAULT_MOVE_TIMEOUT_MS: u64 = 5000;
 pub const DEFAULT_CHECK_INTERVAL_MS: u64 = 1000;
@@ -21,6 +20,14 @@ pub struct BotConfig {
     pub player_color: PlayerColor,
     pub move_timeout_ms: u64,
     pub verbose: bool,
+    // Gomoku-specific fields
+    pub variant: String,
+    pub board_size: u8,
+    pub join_room_id: Option<String>,
+    pub create_room: bool,
+    pub quick_match: bool,
+    pub timeout_ms: u64,
+    pub auto_reconnect: bool,
 }
 
 impl BotConfig {
@@ -41,8 +48,9 @@ impl BotConfig {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 pub enum PlayerColor {
+    #[default]
     Black,
     White,
 }
@@ -79,11 +87,5 @@ impl std::str::FromStr for PlayerColor {
             "white" | "w" => Ok(PlayerColor::White),
             _ => Err(format!("Invalid player color: {}", s)),
         }
-    }
-}
-
-impl Default for PlayerColor {
-    fn default() -> Self {
-        PlayerColor::Black
     }
 }

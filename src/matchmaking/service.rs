@@ -108,6 +108,7 @@ impl MatchmakingService {
     }
 
     /// Handle player joining queue
+    #[allow(clippy::too_many_arguments)]
     async fn handle_join_queue(
         &mut self,
         player_id: String,
@@ -137,7 +138,7 @@ impl MatchmakingService {
         );
 
         // Get or create queue
-        let mut queue = self.queues.entry(rules.clone()).or_insert_with(Vec::new);
+        let mut queue = self.queues.entry(rules.clone()).or_default();
         queue.push(player);
 
         info!("Player {} joined queue for {:?}, queue size: {}", player_id, rules, queue.len());

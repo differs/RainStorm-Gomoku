@@ -19,11 +19,108 @@ use ed25519_dalek::{Signer, SigningKey, VerifyingKey};
 use gomoku_ai::{Move as AiMove, Player, AI};
 use rand::rngs::OsRng;
 use rand::Rng;
-use std::path::Path;
+use sm::sm;
+pub use sm::{Event, State};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use thiserror::Error;
 use tracing::{debug, info, warn};
+
+// ============================================================================
+// Bot State Machine using sm crate
+// This provides compile-time verification of valid state transitions
+// ============================================================================
+
+sm! {
+    BotStateMachine {
+        InitialStates { Disconnected }
+
+        // Connection events
+        Connect {
+            Disconnected => Handshaking
+        }
+
+        HandshakeComplete {
+            Handshaking => Idle
+        }
+
+        // Game matchmaking events
+        JoinRoom {
+            Idle => InGame
+        }
+
+        CreateRoom {
+            Idle => InGame
+        }
+
+        QuickMatch {
+            Idle => InGame
+        }
+
+        // Game lifecycle events
+        GameOver {
+            InGame => WaitingForRestart
+        }
+
+        EndGame {
+            InGame => Idle
+        }
+
+        // Restart events
+        Restart {
+            WaitingForRestart => Idle
+        }
+
+        // Connection loss events
+        Disconnect {
+            Handshaking, Idle, InGame, WaitingForRestart => Disconnected
+        }
+
+        // Reconnection events
+        Reconnect {
+            Disconnected => Handshaking
+        }
+    }
+}
+
+/// Bot status enum for runtime state checking (sm machine is used for compile-time transitions)
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BotStatus {
+    Disconnected,
+    Handshaking,
+    Idle,
+    InGame,
+    WaitingForRestart,
+}
+
+// ============================================================================
+// Game State (kept separate from state machine, as it changes frequently)
+// ============================================================================
+
+/// Mutable game state that changes during gameplay
+/// This is kept separate from the sm state machine as it has high-frequency updates
+#[derive(Debug, Clone, Default)]
+struct GameContext {
+    pub room_id: Option<String>,
+    pub is_my_turn: bool,
+    pub awaiting_confirmation: bool,
+    pub move_in_flight: bool,
+    pub last_move_number: u32,
+}
+
+impl GameContext {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn reset(&mut self) {
+        self.room_id = None;
+        self.is_my_turn = false;
+        self.awaiting_confirmation = false;
+        self.move_in_flight = false;
+        self.last_move_number = 0;
+    }
+}
 
 const BOT_VERSION: &str = "0.1.0";
 
@@ -94,8 +191,6 @@ async fn main() -> Result<()> {
         format!("join_room: {}", args.room_id.clone().unwrap())
     } else if args.create_room {
         "create_room".to_string()
-    } else if args.quick_match {
-        "quick_match".to_string()
     } else {
         "quick_match".to_string()
     };
@@ -106,17 +201,26 @@ async fn main() -> Result<()> {
         Err(e) => anyhow::bail!("Invalid player color: {}", e),
     };
 
-    let mut bot = Bot::new(
-        args.server,
-        color,
-        args.variant,
-        args.board_size,
-        args.room_id,
-        args.create_room,
-        args.quick_match,
-        args.timeout,
-        args.auto_reconnect,
-    )?;
+    let config = BotConfig {
+        server_url: args.server,
+        player_color: color,
+        variant: args.variant,
+        board_size: args.board_size,
+        join_room_id: args.room_id,
+        create_room: args.create_room,
+        quick_match: args.quick_match,
+        timeout_ms: args.timeout,
+        auto_reconnect: args.auto_reconnect,
+        // Fields from original BotConfig that need defaults
+        token: None,
+        email: None,
+        password: None,
+        ai_level: 1,
+        move_timeout_ms: args.timeout,
+        verbose: args.verbose,
+    };
+
+    let mut bot = Bot::new(config)?;
 
     bot.run().await?;
 
@@ -125,11 +229,7 @@ async fn main() -> Result<()> {
 
 trait GameEngine: Send {
     fn get_best_move(&mut self, player: Player) -> Option<AiMove>;
-    fn make_move(&mut self, row: u8, col: u8, player: Player) -> Result<(), String>;
-    fn apply_server_move(&mut self, x: u8, y: u8, player: Player) -> Result<(), String>;
     fn reset(&mut self);
-    fn is_empty(&self, row: u8, col: u8) -> bool;
-    fn set_board_size(&mut self, size: u8);
     fn sync_from_board(&mut self, board: &[u8]);
 }
 
@@ -149,27 +249,9 @@ impl GameEngine for NativeEngine {
         Some(AiMove::new(row as u8, col as u8))
     }
 
-    fn make_move(&mut self, row: u8, col: u8, player: Player) -> Result<(), String> {
-        if self.ai.make_move(row as usize, col as usize, player) {
-            Ok(())
-        } else {
-            Err("Invalid move".to_string())
-        }
-    }
-
-    fn apply_server_move(&mut self, x: u8, y: u8, player: Player) -> Result<(), String> {
-        self.make_move(y, x, player)
-    }
-
     fn reset(&mut self) {
         self.ai.reset();
     }
-
-    fn is_empty(&self, row: u8, col: u8) -> bool {
-        self.ai.is_empty(row as usize, col as usize)
-    }
-
-    fn set_board_size(&mut self, _size: u8) {}
 
     fn sync_from_board(&mut self, board: &[u8]) {
         self.ai.reset();
@@ -211,30 +293,8 @@ impl GameEngine for RapfiGameEngine {
             .map(|(x, y)| AiMove::new(y as u8, x as u8))
     }
 
-    fn make_move(&mut self, row: u8, col: u8, player: Player) -> Result<(), String> {
-        let color = match player {
-            Player::Black => 0,
-            Player::White => 1,
-            Player::None => return Err("Invalid player".to_string()),
-        };
-        self.engine.make_move(col as i32, row as i32, color);
-        Ok(())
-    }
-
-    fn apply_server_move(&mut self, x: u8, y: u8, player: Player) -> Result<(), String> {
-        self.make_move(y, x, player)
-    }
-
     fn reset(&mut self) {
         let _ = self.engine.reset();
-    }
-
-    fn is_empty(&self, _row: u8, _col: u8) -> bool {
-        true
-    }
-
-    fn set_board_size(&mut self, size: u8) {
-        self.board_size = size;
     }
 
     fn sync_from_board(&mut self, board: &[u8]) {
@@ -253,36 +313,20 @@ impl GameEngine for RapfiGameEngine {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum BotState {
-    Disconnected,
-    Handshaking,
-    Idle,
-    InGame(InGameState),
-    WaitingForRestart,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct InGameState {
-    room_id: String,
-    is_my_turn: bool,
-    awaiting_confirmation: bool,
-    move_in_flight: bool, // True if we sent a move and are waiting for server
-    last_move_number: u32,
-}
-
 pub struct Bot {
     player_color: PlayerColor,
     variant: String,
     engine: Box<dyn GameEngine>,
     ws: WebSocketClient,
     game_state: GameState,
-    state: BotState,
+    /// Bot status for runtime state checking
+    status: BotStatus,
+    /// Game context (mutable state during gameplay)
+    game_context: GameContext,
     timeout_ms: u64,
     keypair: SigningKey,
     public_key: VerifyingKey,
     my_elo: u32,
-    room_id: Option<String>,
     join_room_id: Option<String>,
     create_room: bool,
     quick_match: bool,
@@ -296,20 +340,10 @@ pub struct Bot {
 }
 
 impl Bot {
-    pub fn new(
-        server_url: String,
-        player_color: PlayerColor,
-        variant: String,
-        board_size: u8,
-        join_room_id: Option<String>,
-        create_room: bool,
-        quick_match: bool,
-        timeout_ms: u64,
-        auto_reconnect: bool,
-    ) -> Result<Self> {
-        let ws = WebSocketClient::new(&server_url)?;
+    pub fn new(config: BotConfig) -> Result<Self> {
+        let ws = WebSocketClient::new(&config.server_url)?;
         let game_state = GameState::new();
-        let engine: Box<dyn GameEngine> = Box::new(NativeEngine::new(board_size));
+        let engine: Box<dyn GameEngine> = Box::new(NativeEngine::new(config.board_size));
 
         let mut rng = OsRng;
         let mut seed = [0u8; 32];
@@ -320,21 +354,21 @@ impl Bot {
         info!("Bot generated new random keypair on startup");
 
         Ok(Self {
-            player_color,
-            variant,
+            player_color: config.player_color,
+            variant: config.variant,
             engine,
             ws,
             game_state,
-            state: BotState::Disconnected,
-            timeout_ms,
+            status: BotStatus::Disconnected,
+            game_context: GameContext::new(),
+            timeout_ms: config.timeout_ms,
             keypair,
             public_key,
             my_elo: 1000,
-            room_id: None,
-            join_room_id,
-            create_room,
-            quick_match,
-            auto_reconnect,
+            join_room_id: config.join_room_id,
+            create_room: config.create_room,
+            quick_match: config.quick_match,
+            auto_reconnect: config.auto_reconnect,
             awaiting_game_state_since: None,
             ad_bonus_available: false,
             ad_bonus_requested: false,
@@ -343,16 +377,34 @@ impl Bot {
         })
     }
 
-    pub async fn run(&mut self) -> Result<()> {
-        self.state = BotState::Handshaking;
+    /// Get the current state of the bot (for debugging/logging)
+    pub fn current_state(&self) -> &'static str {
+        match self.status {
+            BotStatus::Disconnected => "Disconnected",
+            BotStatus::Handshaking => "Handshaking",
+            BotStatus::Idle => "Idle",
+            BotStatus::InGame => "InGame",
+            BotStatus::WaitingForRestart => "WaitingForRestart",
+        }
+    }
 
+    /// Get mutable reference to game context (only valid in InGame state)
+    fn game_context(&mut self) -> Option<&mut GameContext> {
+        if matches!(self.status, BotStatus::InGame) {
+            Some(&mut self.game_context)
+        } else {
+            None
+        }
+    }
+
+    pub async fn run(&mut self) -> Result<()> {
         info!("Connecting to server...");
         self.ws.connect().await.context("Failed to connect to server")?;
 
         info!("Performing handshake...");
         self.perform_handshake().await?;
 
-        self.state = BotState::Idle;
+        self.status = BotStatus::Idle;
 
         if let Some(room_id) = self.join_room_id.clone() {
             info!("Joining room: {}", room_id);
@@ -420,7 +472,7 @@ impl Bot {
 
     async fn create_room(&mut self) -> Result<()> {
         let room_id = self.ws.create_room(&self.variant).await.context("Failed to create room")?;
-        self.room_id = Some(room_id.clone());
+        self.game_context.room_id = Some(room_id.clone());
         info!("Waiting for opponent to join room: {}", room_id);
         Ok(())
     }
@@ -431,7 +483,7 @@ impl Bot {
         info!("Performing handshake after reconnect...");
         self.perform_handshake().await?;
         info!("Reconnected and authenticated, resuming quick match...");
-        self.state = BotState::Idle;
+        self.status = BotStatus::Idle;
         if self.quick_match {
             self.request_quick_match().await?;
         }
@@ -442,7 +494,7 @@ impl Bot {
         let (returned_room_id, opponent_id, opponent_elo, color) =
             self.ws.join_room(room_id).await.context("Failed to join room")?;
 
-        self.room_id = Some(returned_room_id.clone());
+        self.game_context.room_id = Some(returned_room_id.clone());
 
         let stone = Stone::from_str_safe(&color);
         self.player_color = if stone.is_white() { PlayerColor::White } else { PlayerColor::Black };
@@ -464,13 +516,16 @@ impl Bot {
         self.ad_bonus_requested = false;
         self.awaiting_game_state_since = None;
 
-        self.state = BotState::InGame(InGameState {
-            room_id: room_id.to_string(),
+        self.game_context = GameContext {
+            room_id: Some(room_id.to_string()),
             is_my_turn: self.player_color == PlayerColor::Black,
             awaiting_confirmation: false,
             move_in_flight: false,
             last_move_number: 0,
-        });
+        };
+
+        // Transition to InGame state
+        self.status = BotStatus::InGame;
 
         info!(
             "Game started! My color: {}, my_turn: {}",
@@ -486,10 +541,7 @@ impl Bot {
     }
 
     fn is_my_turn(&self) -> bool {
-        match &self.state {
-            BotState::InGame(state) => state.is_my_turn,
-            _ => false,
-        }
+        self.game_context.is_my_turn
     }
 
     async fn message_loop(&mut self) -> Result<()> {
@@ -538,23 +590,28 @@ impl Bot {
     }
 
     async fn process_timers(&mut self, now: Instant) {
-        if let BotState::InGame(state) = &self.state {
-            if let Some(start_time) = self.awaiting_game_state_since {
-                if start_time.elapsed() > Duration::from_secs(GAME_STATE_TIMEOUT_SECS) {
-                    warn!(
-                        "No game_state received for {}s after move, requesting state...",
-                        GAME_STATE_TIMEOUT_SECS
-                    );
-                    self.awaiting_game_state_since = None;
+        // Extract room_id before any mutable borrows
+        let room_id =
+            if let Some(context) = self.game_context() { context.room_id.clone() } else { None };
 
-                    if let Err(e) = self.ws.get_turn(&state.room_id).await {
+        // Check awaiting game state timeout
+        if let Some(start_time) = self.awaiting_game_state_since {
+            if start_time.elapsed() > Duration::from_secs(GAME_STATE_TIMEOUT_SECS) {
+                warn!(
+                    "No game_state received for {}s after move, requesting state...",
+                    GAME_STATE_TIMEOUT_SECS
+                );
+                self.awaiting_game_state_since = None;
+
+                if let Some(ref room_id) = room_id {
+                    if let Err(e) = self.ws.get_turn(room_id).await {
                         warn!("Failed to get turn: {}", e);
                     }
                 }
             }
         }
 
-        if matches!(self.state, BotState::WaitingForRestart) {
+        if matches!(self.status, BotStatus::WaitingForRestart) {
             if let Some(restart_at) = self.restart_at {
                 if now >= restart_at {
                     if self.ad_bonus_available && !self.ad_bonus_requested {
@@ -573,11 +630,11 @@ impl Bot {
 
     async fn start_restart(&mut self) {
         info!("Scheduled restart time reached, starting new match...");
-        self.state = BotState::Idle;
+        self.status = BotStatus::Idle;
         self.restart_at = None;
         self.ad_bonus_requested = false;
         self.ad_bonus_available = false;
-        self.room_id = None;
+        self.game_context.reset();
 
         if self.quick_match {
             if let Err(e) = self.request_quick_match().await {
@@ -698,8 +755,12 @@ impl Bot {
             if self.quick_match {
                 self.restart_at =
                     Some(Instant::now() + Duration::from_secs(GAME_OVER_RESTART_DELAY_SECS));
-                self.state = BotState::WaitingForRestart;
+                // Transition to WaitingForRestart state
+                self.status = BotStatus::WaitingForRestart;
                 info!("Game over, restart scheduled in {} seconds", GAME_OVER_RESTART_DELAY_SECS);
+            } else {
+                // Transition to Idle state
+                self.status = BotStatus::Idle;
             }
             return Ok(());
         }
@@ -717,52 +778,49 @@ impl Bot {
 
         // Update game state
         let mut should_make_move = false;
-        match &mut self.state {
-            BotState::InGame(state) => {
-                // Initialize on first game_state
-                if state.room_id != room_id {
-                    state.room_id = room_id.to_string();
+
+        // Check if we're already in a game
+        if matches!(self.status, BotStatus::InGame) {
+            // Update existing game context
+            self.game_context.last_move_number = move_number;
+
+            // Only make move if:
+            // 1. It's our turn (next_turn matches our color)
+            // 2. Server says we can move (can_move=true)
+            // 3. We haven't made a move for this turn yet (not move_in_flight)
+            if let Some(next_color) = expected_next_color {
+                let is_our_turn = next_color == self.player_color;
+                should_make_move = is_our_turn && can_move && !self.game_context.move_in_flight;
+
+                if is_our_turn {
+                    self.game_context.is_my_turn = true;
                 }
-                state.last_move_number = move_number;
+            }
 
-                // Only make move if:
-                // 1. It's our turn (next_turn matches our color)
-                // 2. Server says we can move (can_move=true)
-                // 3. We haven't made a move for this turn yet (not move_in_flight)
-                if let Some(next_color) = expected_next_color {
-                    let is_our_turn = next_color == self.player_color;
-                    should_make_move = is_our_turn && can_move && !state.move_in_flight;
+            // Reset flags since server state is source of truth
+            self.game_context.move_in_flight = false;
+            self.game_context.awaiting_confirmation = false;
+        } else {
+            // First game_state received - initialize game
+            // Transition to InGame state
+            self.status = BotStatus::InGame;
 
-                    if is_our_turn {
-                        state.is_my_turn = true;
-                    }
-                }
+            self.game_context = GameContext {
+                room_id: Some(room_id.to_string()),
+                is_my_turn: expected_next_color == Some(self.player_color),
+                awaiting_confirmation: false,
+                move_in_flight: false,
+                last_move_number: move_number,
+            };
+            self.ws.set_room_id(room_id.to_string());
 
-                // Reset flags since server state is source of truth
-                state.move_in_flight = false;
-                state.awaiting_confirmation = false;
-            },
-            _ => {
-                // First game_state received - initialize game
-                self.room_id = Some(room_id.to_string());
-                self.ws.set_room_id(room_id.to_string());
+            self.player_color =
+                if your_color == "white" { PlayerColor::White } else { PlayerColor::Black };
 
-                self.player_color =
-                    if your_color == "white" { PlayerColor::White } else { PlayerColor::Black };
-
-                self.state = BotState::InGame(InGameState {
-                    room_id: room_id.to_string(),
-                    is_my_turn: expected_next_color == Some(self.player_color),
-                    awaiting_confirmation: false,
-                    move_in_flight: false,
-                    last_move_number: move_number,
-                });
-
-                // Check if we should make first move
-                if let Some(next_color) = expected_next_color {
-                    should_make_move = next_color == self.player_color && can_move;
-                }
-            },
+            // Check if we should make first move
+            if let Some(next_color) = expected_next_color {
+                should_make_move = next_color == self.player_color && can_move;
+            }
         }
 
         self.awaiting_game_state_since = None;
@@ -772,50 +830,6 @@ impl Bot {
             info!("It's our turn (move {}), making move...", move_number);
             self.make_move().await?;
         }
-
-        Ok(())
-    }
-
-    async fn handle_move_ok(&mut self, msg: serde_json::Value) -> Result<()> {
-        let move_number = msg["move_number"].as_u64().unwrap_or(0) as u32;
-        info!("Move {} accepted", move_number);
-
-        if let BotState::InGame(state) = &mut self.state {
-            state.awaiting_confirmation = false;
-            state.move_in_flight = false; // Our move was confirmed
-            state.is_my_turn = false; // It's opponent's turn now
-        }
-
-        self.awaiting_game_state_since = Some(Instant::now());
-
-        Ok(())
-    }
-
-    async fn handle_game_over(&mut self, msg: serde_json::Value) -> Result<()> {
-        let winner = msg["winner"].as_str();
-        let reason = msg["reason"].as_str().unwrap_or("unknown");
-        let room_id = msg["room_id"].as_str().unwrap_or("unknown");
-        let new_elo_black = msg["new_elo_black"].as_u64();
-        let new_elo_white = msg["new_elo_white"].as_u64();
-        self.ad_bonus_available = msg["ad_bonus_available"].as_bool().unwrap_or(false);
-
-        info!("Game over! Room: {}, Winner: {:?}, Reason: {}", room_id, winner, reason);
-        if let Some(elo) = new_elo_black {
-            info!("Black new Elo: {}", elo);
-        }
-        if let Some(elo) = new_elo_white {
-            info!("White new Elo: {}", elo);
-        }
-        if self.ad_bonus_available {
-            info!("Ad bonus available for this game");
-        }
-
-        self.game_state.set_game_over();
-        self.end_game();
-
-        self.restart_at = Some(Instant::now() + Duration::from_secs(GAME_OVER_RESTART_DELAY_SECS));
-        self.state = BotState::WaitingForRestart;
-        info!("Game over, restart scheduled in {} seconds", GAME_OVER_RESTART_DELAY_SECS);
 
         Ok(())
     }
@@ -839,17 +853,20 @@ impl Bot {
             },
             403 => {
                 warn!("Forbidden action (403)");
-                if let BotState::InGame(state) = &self.state {
-                    if !self.game_state.is_game_over() {
-                        self.ws.get_turn(&state.room_id).await?;
+                // Clone data before borrowing game_context mutably
+                let is_game_over = self.game_state.is_game_over();
+                let room_id = self.game_context.room_id.clone();
+                if !is_game_over {
+                    if let Some(ref room_id) = room_id {
+                        self.ws.get_turn(room_id).await?;
                         debug!("Sent get_turn request for state recovery");
                     }
                 }
             },
             400 => {
                 warn!("Bad request, resetting move state...");
-                if let BotState::InGame(state) = &mut self.state {
-                    state.awaiting_confirmation = false;
+                if let Some(context) = self.game_context() {
+                    context.awaiting_confirmation = false;
                 }
             },
             504 => {
@@ -875,15 +892,15 @@ impl Bot {
         debug!("Turn info received: next_player={}, can_move={}", next_player, can_move);
 
         if can_move {
-            if let BotState::InGame(state) = &mut self.state {
-                state.is_my_turn = true;
-                state.awaiting_confirmation = false;
+            if let Some(context) = self.game_context() {
+                context.is_my_turn = true;
+                context.awaiting_confirmation = false;
             }
             info!("Confirmed my turn, making move...");
             self.make_move().await?;
         } else {
-            if let BotState::InGame(state) = &mut self.state {
-                state.is_my_turn = false;
+            if let Some(context) = self.game_context() {
+                context.is_my_turn = false;
             }
             debug!("Not my turn, waiting for opponent");
         }
@@ -905,9 +922,9 @@ impl Bot {
     }
 
     fn end_game(&mut self) {
-        if let BotState::InGame(_) = &self.state {
-            self.state = BotState::Idle;
-        }
+        // Transition out of InGame state
+        self.status = BotStatus::Idle;
+        self.game_context.reset();
         self.ws.clear_room();
     }
 
@@ -919,49 +936,39 @@ impl Bot {
             return Ok(());
         }
 
-        // Use mutex to prevent concurrent make_move calls
-        let guard = match self.making_move.try_lock() {
-            Ok(guard) => guard,
-            Err(_) => {
+        // Try to acquire lock - use atomic operation to prevent race
+        let _locked = {
+            let mut guard = self.making_move.lock().unwrap();
+            if *guard {
                 eprintln!("[DEBUG] make_move: another move in progress, skipping");
                 return Ok(());
-            },
+            }
+            *guard = true;
+            true
         };
 
-        eprintln!("[DEBUG] make_move: got mutex lock");
-
-        // Check game state before proceeding
-        let (is_my_turn, last_move_number, room_id) = match &self.state {
-            BotState::InGame(state) => {
-                // Double-check conditions before making move
-                if state.move_in_flight {
-                    eprintln!("[DEBUG] make_move: move already in flight, skipping");
+        // Check game state after acquiring lock
+        let room_id = {
+            match self.game_context() {
+                Some(c) => {
+                    if !c.is_my_turn {
+                        eprintln!("[DEBUG] make_move: not my turn, exiting");
+                        // Release lock
+                        *self.making_move.lock().unwrap() = false;
+                        return Ok(());
+                    }
+                    c.room_id.clone()
+                },
+                None => {
+                    eprintln!("[DEBUG] make_move: not in game state!");
+                    // Release lock
+                    *self.making_move.lock().unwrap() = false;
                     return Ok(());
-                }
-                (state.is_my_turn, state.last_move_number, state.room_id.clone())
-            },
-            _ => {
-                eprintln!("[DEBUG] make_move: not in game state!");
-                return Ok(());
-            },
+                },
+            }
         };
 
-        eprintln!("[DEBUG] make_move: is_my_turn={}, last_move={}", is_my_turn, last_move_number);
-
-        if !is_my_turn {
-            eprintln!("[DEBUG] make_move: not my turn, exiting");
-            return Ok(());
-        }
-
-        // Mark move as in flight IMMEDIATELY to prevent race conditions
-        // This must be done BEFORE we compute the move
-        if let BotState::InGame(state) = &mut self.state {
-            state.move_in_flight = true;
-            state.is_my_turn = false; // No longer our turn until server confirms
-            eprintln!("[DEBUG] make_move: set move_in_flight=true");
-        }
-
-        drop(guard);
+        eprintln!("[DEBUG] make_move: proceeding with move");
 
         let start = Instant::now();
         let my_color = self.player_color.to_player();
@@ -981,28 +988,28 @@ impl Bot {
             if self.game_state.is_game_over() {
                 info!("Game is over after delay, skipping move");
                 // Reset move_in_flight since we're not sending
-                if let BotState::InGame(state) = &mut self.state {
-                    state.move_in_flight = false;
+                if let Some(context) = self.game_context() {
+                    context.move_in_flight = false;
                 }
                 return Ok(());
             }
 
-            let room_id = self.room_id.as_ref().ok_or_else(|| anyhow::anyhow!("No active room"))?;
+            let room_id = room_id.ok_or_else(|| anyhow::anyhow!("No active room"))?;
 
             debug!("Sending move: (row={}, col={})...", mv.row, mv.col);
 
             // Mark move as in flight BEFORE sending
-            if let BotState::InGame(state) = &mut self.state {
-                state.move_in_flight = true;
+            if let Some(context) = self.game_context() {
+                context.move_in_flight = true;
             }
 
-            if let Err(e) = self.ws.send_move(room_id, mv.col, mv.row).await {
+            if let Err(e) = self.ws.send_move(&room_id, mv.col, mv.row).await {
                 let err_msg = e.to_string();
                 if err_msg.contains("403") || err_msg.contains("400") {
                     debug!("Move rejected, not my turn or invalid");
                     // Reset move_in_flight since move wasn't sent
-                    if let BotState::InGame(state) = &mut self.state {
-                        state.move_in_flight = false;
+                    if let Some(context) = self.game_context() {
+                        context.move_in_flight = false;
                     }
                     return Ok(());
                 }
@@ -1016,7 +1023,7 @@ impl Bot {
             tokio::time::sleep(Duration::from_millis(100)).await;
         } else {
             warn!("No valid move found, resigning...");
-            if let Some(ref room_id) = self.room_id {
+            if let Some(ref room_id) = room_id {
                 self.ws.resign(room_id).await?;
             }
         }

@@ -1,12 +1,6 @@
-# 启用额外的 lint 集合
-warn = ["clippy::pedantic"]
-deny = [
-    "clippy::needless_bool",
-    "clippy::absurd_extreme_comparisons",
-    "clippy::infinite_loop",
-    "clippy::if_not_else",
-    "clippy::collapsible_if",
-    "clippy::nonminimal_bool",
-    "clippy::overly_complex_bool_expr",
-    "clippy::panicking_unwrap",
-]
+# Clippy Configuration
+#
+# Note: `warn` and `deny` lists are not supported in .clippy.toml
+# To enable/disable specific lints, use them in your code with:
+# #![warn(clippy::pedantic)]
+# or configure via Cargo.toml or rust-toolchain.toml

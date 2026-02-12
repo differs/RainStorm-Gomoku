@@ -46,7 +46,3 @@ pub fn get_random_bot_name() -> &'static str {
     let mut rng = thread_rng();
     CYBERPUNK_BOT_NAMES.choose(&mut rng).copied().unwrap_or("赛博棋手")
 }
-
-pub fn get_all_bot_names() -> &'static [&'static str] {
-    CYBERPUNK_BOT_NAMES
-}

@@ -44,9 +44,6 @@ impl Bitboard {
     pub fn new() -> Self {
         Self { low: 0, high: 0 }
     }
-    pub fn is_empty(&self) -> bool {
-        self.low == 0 && self.high == 0
-    }
     pub fn set(&mut self, idx: usize) {
         if idx < 128 {
             self.low |= 1u128 << idx;
@@ -69,52 +66,7 @@ impl Bitboard {
         }
     }
     pub fn union(&self, other: Bitboard) -> Bitboard {
-        Bitboard {
-            low: self.low | other.low,
-            high: self.high | other.high,
-        }
-    }
-}
-    pub fn intersect(&self, other: Bitboard) -> Bitboard {
-        Bitboard { low: self.low & other.low, high: self.high & other.high }
-    }
-
-    fn shl(&self, shift: usize) -> Bitboard {
-        if shift == 0 {
-            return *self;
-        }
-        if shift >= 128 {
-            Bitboard { low: 0, high: self.low << (shift - 128) }
-        } else if shift >= 64 {
-            Bitboard {
-                low: 0,
-                high: (self.low << (shift - 64)) | (self.high >> (128 - shift)),
-            }
-        } else {
-            Bitboard {
-                low: self.low << shift,
-                high: (self.high << shift) | (self.low >> (64 - shift)),
-            }
-        }
-    }
-
-    fn shr(&self, shift: usize) -> Bitboard {
-        if shift == 0 {
-            return *self;
-        }
-        if shift >= 128 {
-            Bitboard { low: self.high >> (shift - 128), high: 0 }
-        } else if shift >= 64 {
-            Bitboard {
-                low: (self.high >> (shift - 64)) | (self.low << (128 - shift)),
-                high: 0,
-            }
-        } else {
-            Bitboard {
-                low: (self.low >> shift) | (self.high << (64 - shift)),
-                high: self.high >> shift,
-            }
-        }
+        Bitboard { low: self.low | other.low, high: self.high | other.high }
     }
 }
 

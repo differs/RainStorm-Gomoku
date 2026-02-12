@@ -18,20 +18,15 @@ pub const WINNING_LINE: usize = 5;
 /// Game variant enumeration
 ///
 /// Defines the ruleset used for a game of Gomoku.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, Default)]
 pub enum Variant {
     /// Standard Gomoku rules - any five in a row wins, overline counts
     #[serde(rename = "freestyle")]
+    #[default]
     Freestyle,
     /// Renju rules - black has forbidden moves (overline, double-three, double-four)
     #[serde(rename = "renju")]
     Renju,
-}
-
-impl Default for Variant {
-    fn default() -> Self {
-        Variant::Freestyle
-    }
 }
 
 impl Variant {
@@ -44,7 +39,7 @@ impl Variant {
     }
 
     /// Create variant from string
-    pub fn from_str(variant: &str) -> Self {
+    pub fn parse(variant: &str) -> Self {
         match variant {
             "renju" => Variant::Renju,
             _ => Variant::Freestyle,
@@ -288,6 +283,7 @@ impl Board {
 
     /// Check for an open line of specified length
     /// Returns (start_x, start_y, end_x, end_y) if found, or (u8::MAX, 0, 0, 0) if not
+    #[allow(clippy::too_many_arguments)]
     fn check_open_line(
         &self,
         cells: &[u8],
@@ -405,8 +401,8 @@ impl Board {
             while x >= 0 && x < BOARD_SIZE as i32 && y >= 0 && y < BOARD_SIZE as i32 {
                 if self.get(x as u8, y as u8) == player {
                     count += 1;
-                    x += dx as i32;
-                    y += dy as i32;
+                    x += dx;
+                    y += dy;
                 } else {
                     break;
                 }
@@ -418,8 +414,8 @@ impl Board {
             while x >= 0 && x < BOARD_SIZE as i32 && y >= 0 && y < BOARD_SIZE as i32 {
                 if self.get(x as u8, y as u8) == player {
                     count += 1;
-                    x -= dx as i32;
-                    y -= dy as i32;
+                    x -= dx;
+                    y -= dy;
                 } else {
                     break;
                 }
@@ -512,7 +508,7 @@ impl Board {
 
     /// Find winning line from board cells (Vec<u8>) given last move position
     pub fn find_winning_line_from_board(
-        cells: &Vec<u8>,
+        cells: &[u8],
         last_x: u8,
         last_y: u8,
         player: u8,
@@ -603,10 +599,8 @@ impl GameState {
         }
 
         // Check for forbidden moves in Renju when black moves
-        if self.rules.has_forbidden_moves && player == 1 {
-            if self.board.is_forbidden_move(x, y) {
-                return Err(InvalidMoveError::ForbiddenMove);
-            }
+        if self.rules.has_forbidden_moves && player == 1 && self.board.is_forbidden_move(x, y) {
+            return Err(InvalidMoveError::ForbiddenMove);
         }
 
         self.board.make_move(x, y, player)?;

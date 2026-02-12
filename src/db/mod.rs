@@ -54,7 +54,7 @@ impl GameResult {
     /// Parse game result from string representation.
     ///
     /// Invalid strings default to `Loss`.
-    pub fn from_str(result: &str) -> Self {
+    pub fn parse(result: &str) -> Self {
         match result {
             "win" => GameResult::Win,
             "loss" => GameResult::Loss,
@@ -350,6 +350,7 @@ impl PlayerDatabase {
     /// Records game details including players, result, ELO changes, and
     /// ad bonus claim status. Uses ON CONFLICT DO NOTHING to handle
     /// potential duplicate game IDs gracefully.
+    #[allow(clippy::too_many_arguments)]
     pub async fn save_game_record(
         &self,
         game_id: &str,
@@ -603,7 +604,7 @@ impl PlayerDatabase {
         .fetch_optional(&self.pool)
         .await?;
 
-        Ok(result.map(|(nickname,)| nickname).flatten())
+        Ok(result.and_then(|(nickname,)| nickname))
     }
 }
 

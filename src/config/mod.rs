@@ -302,19 +302,19 @@ impl Config {
 
         if let Ok(config_file) = std::env::var("CONFIG_FILE") {
             if let Ok(content) = fs::read_to_string(&config_file) {
-                return Ok(config::Config::builder()
+                return config::Config::builder()
                     .add_source(config::File::from_str(&content, config::FileFormat::Yaml))
                     .build()?
-                    .try_deserialize()?);
+                    .try_deserialize();
             }
         }
 
         for path in config_paths {
             if let Ok(content) = fs::read_to_string(path) {
-                return Ok(config::Config::builder()
+                return config::Config::builder()
                     .add_source(config::File::from_str(&content, config::FileFormat::Yaml))
                     .build()?
-                    .try_deserialize()?);
+                    .try_deserialize();
             }
         }
 

@@ -617,15 +617,17 @@ mod tests {
     fn test_pending_game_info_serde() {
         let info = PendingGameInfo {
             game_id: "game-456".to_string(),
-            player_black: "player1".to_string(),
-            player_white: "player2".to_string(),
-            move_number: 10,
+            board: vec![0; 225],
             your_color: "black".to_string(),
             opponent_id: "player2".to_string(),
             opponent_elo: 1500,
+            opponent_country: Some("US".to_string()),
+            opponent_nickname: Some("Player2".to_string()),
             opponent_rank_name: "Intermediate".to_string(),
-            opponent_disconnected: false,
+            next_turn: "white".to_string(),
+            move_number: 10,
             remaining_seconds: Some(300),
+            opponent_disconnected: false,
         };
 
         let serialized = serde_json::to_string(&info).expect("Failed to serialize");

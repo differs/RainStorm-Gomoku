@@ -13,7 +13,6 @@ use tokio::sync::mpsc;
 use tokio::sync::Mutex as TokioMutex;
 use tracing::{debug, error, info, warn};
 use tracing_appender::rolling;
-use tracing_subscriber;
 use uuid::Uuid;
 
 // Import from library
@@ -55,7 +54,7 @@ async fn handle_ws_session(
     let mut player_id: Option<String> = None;
     let mut public_key: Option<String> = None;
     let mut current_room: Option<String> = None;
-    let mut watching_room: Option<String> = None;
+    let _watching_room: Option<String> = None;
     let mut hb = std::time::Instant::now();
 
     info!("WebSocket session {} started from {}", session_id, ip);
@@ -99,7 +98,7 @@ async fn handle_ws_session(
                                         match &client_msg {
                                             ClientMessage::Handshake { .. } => "Handshake",
                                             ClientMessage::SetNickname { .. } => "SetNickname",
-                                            ClientMessage::EnableNickname { .. } => "EnableNickname",
+                                            ClientMessage::EnableNickname => "EnableNickname",
                                             _ => "Other"
                                         });
                                     info!("[DEBUG] player_id before handle: {:?}", player_id);
@@ -220,8 +219,9 @@ async fn build_reconnect_from_finished_game(
         Some(ref w) if w.is_empty() => "draw".to_string(),
         Some(ref w) => w.clone(),
         None => match outcome {
-            Some(o) if o.winner.as_ref().map(|s| s.as_str()) == Some("draw") => "draw".to_string(),
+            Some(o) if o.winner.as_deref() == Some("draw") => "draw".to_string(),
             Some(o) => {
+                #[allow(clippy::option_as_ref_deref)]
                 let win = o.winner.as_ref().map(|s| s.as_str()) == Some(player_id);
                 if win {
                     "you".to_string()
@@ -246,7 +246,7 @@ async fn build_reconnect_from_finished_game(
 
     let elo_after = your_elo_before + base_change + bonus;
     let ad_bonus_available =
-        outcome.map_or(false, |o| !o.ad_bonus_claimed_by.contains(&player_id.to_string()));
+        outcome.is_some_and(|o| !o.ad_bonus_claimed_by.contains(&player_id.to_string()));
 
     info!(
         "[Reconnect] Recovered finished game {} from Redis: winner={}, you={}, ad_available={}",
@@ -348,7 +348,7 @@ async fn handle_client_message(
 
             let matchmaking_handle = state.matchmaking_handle.clone();
             let pid_for_match = pid.clone();
-            let tx_for_match = tx.clone();
+            let _tx_for_match = tx.clone();
             let rooms = state.rooms.clone();
 
             tokio::spawn(async move {
@@ -365,16 +365,16 @@ async fn handle_client_message(
                             player1_id,
                             player1_public_key,
                             player1_elo,
-                            player1_country,
-                            player1_nickname,
+                            player1_country: _,
+                            player1_nickname: _,
                             player1_tx,
                             player2_id,
                             player2_public_key,
                             player2_elo,
-                            player2_country,
-                            player2_nickname,
+                            player2_country: _,
+                            player2_nickname: _,
                             player2_tx,
-                            rules,
+                            rules: _,
                             room_id,
                             room_handle,
                         } => {
@@ -899,7 +899,7 @@ async fn handle_client_message(
                 },
                 None => None,
             }
-            .or_else(|| None);
+            .or(None);
 
             let game_id_str = match game_id_str {
                 Some(id) => id,
@@ -938,7 +938,7 @@ async fn handle_client_message(
                     None => None,
                 };
 
-            let game_outcome = match game_outcome_redis {
+            let _game_outcome = match game_outcome_redis {
                 Some(redis_outcome) => redis_outcome,
                 None => match state.db.get_game_outcome(&game_id_str).await {
                     Ok(Some(db_outcome)) => {
@@ -984,7 +984,7 @@ async fn handle_client_message(
                 },
                 None => None,
             }
-            .or_else(|| None);
+            .or(None);
 
             let game_outcome = match game_outcome {
                 Some(outcome) => outcome,
@@ -1088,7 +1088,7 @@ async fn handle_client_message(
 
             let _ = state
                 .db
-                .update_stats(pid, rainstorm::db::GameResult::from_str(result_type), total_change)
+                .update_stats(pid, rainstorm::db::GameResult::parse(result_type), total_change)
                 .await;
 
             let claimed = match state.db.claim_ad_bonus(&game_id_str, pid).await {
@@ -1145,7 +1145,7 @@ async fn handle_client_message(
             let mut pending_games = Vec::new();
 
             for entry in state.rooms.iter() {
-                let room_id = entry.key();
+                let _room_id = entry.key();
                 let room_handle = entry.value().clone();
 
                 let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
@@ -1154,48 +1154,46 @@ async fn handle_client_message(
                     respond_to: respond_tx,
                 });
 
-                match respond_rx.await {
-                    Ok(ServerMessage::GameState {
-                        room_id: game_room_id,
-                        status,
-                        board,
+                if let Ok(ServerMessage::GameState {
+                    room_id: game_room_id,
+                    status,
+                    board,
+                    your_color,
+                    opponent_id,
+                    opponent_elo: _,
+                    opponent_country: _,
+                    opponent_nickname,
+                    opponent_rank_name,
+                    opponent_color: _,
+                    next_turn,
+                    move_number,
+                    move_numbers: _,
+                    ..
+                }) = respond_rx.await
+                {
+                    // Only include in-progress games
+                    if status != "in_progress" {
+                        continue;
+                    }
+                    let next_turn_str = next_turn.unwrap_or_else(|| "black".to_string());
+                    let opponent_elo = state.db.get_elo(&opponent_id).await;
+                    let opponent_country_code =
+                        Some(rainstorm::geo::get_country_from_ip(&opponent_id).0);
+
+                    pending_games.push(rainstorm::PendingGameInfo {
+                        game_id: game_room_id,
+                        board: board.into_iter().collect(),
                         your_color,
                         opponent_id,
                         opponent_elo,
-                        opponent_country,
+                        opponent_country: opponent_country_code,
                         opponent_nickname,
                         opponent_rank_name,
-                        opponent_color: _,
-                        next_turn,
+                        next_turn: next_turn_str,
                         move_number,
-                        move_numbers: _,
-                        ..
-                    }) => {
-                        // Only include in-progress games
-                        if status != "in_progress" {
-                            continue;
-                        }
-                        let next_turn_str = next_turn.unwrap_or_else(|| "black".to_string());
-                        let opponent_elo = state.db.get_elo(&opponent_id).await;
-                        let opponent_country_code =
-                            Some(rainstorm::geo::get_country_from_ip(&opponent_id).0);
-
-                        pending_games.push(rainstorm::PendingGameInfo {
-                            game_id: game_room_id,
-                            board: board.into_iter().map(|v| v as u8).collect(),
-                            your_color,
-                            opponent_id,
-                            opponent_elo,
-                            opponent_country: opponent_country_code,
-                            opponent_nickname,
-                            opponent_rank_name,
-                            next_turn: next_turn_str,
-                            move_number,
-                            remaining_seconds: None,
-                            opponent_disconnected: false,
-                        });
-                    },
-                    _ => {},
+                        remaining_seconds: None,
+                        opponent_disconnected: false,
+                    });
                 }
             }
 
@@ -1206,7 +1204,7 @@ async fn handle_client_message(
             let pid = player_id.as_ref().ok_or("Not authenticated")?;
             info!("[Reconnect] Player {} requesting reconnect to game {}", pid, game_id);
 
-            if let Some(room_handle) = state.rooms.get(&*game_id) {
+            if let Some(room_handle) = state.rooms.get(game_id) {
                 info!("[Reconnect] Found room in memory, registering player WebSocket sender");
 
                 // First, register/update the player's WebSocket sender
@@ -1314,11 +1312,11 @@ async fn handle_client_message(
                 // 尝试从 Redis 恢复游戏状态
                 if let Some(ref redis) = state.redis {
                     let redis_guard = redis.lock().await;
-                    match redis_guard.get_game_state(&game_id).await {
+                    match redis_guard.get_game_state(game_id).await {
                         Ok(Some(snapshot)) => {
                             // Also try to get game outcome for ELO info
                             let outcome =
-                                redis_guard.get_game_outcome(&game_id).await.ok().flatten();
+                                redis_guard.get_game_outcome(game_id).await.ok().flatten();
                             drop(redis_guard);
                             info!("[Reconnect] Found game state in Redis for room {}", game_id);
                             let pid_str = pid.clone();
@@ -1326,7 +1324,7 @@ async fn handle_client_message(
                                 build_reconnect_from_finished_game(
                                     &snapshot,
                                     outcome.as_ref(),
-                                    &game_id,
+                                    game_id,
                                     &pid_str,
                                     &state.db,
                                 )
@@ -1418,14 +1416,11 @@ async fn handle_client_message(
             // Verify signature: signature should be sign("nickname:{nickname}")
             let message_to_verify = format!("nickname:{}", nickname);
             tracing::info!("[Nickname] Message to verify: '{}'", message_to_verify);
-            tracing::info!(
-                "[Nickname] Message bytes length: {}",
-                message_to_verify.as_bytes().len()
-            );
+            tracing::info!("[Nickname] Message bytes length: {}", message_to_verify.len());
 
             let is_valid = state.crypto.verify_signature(
                 message_to_verify.as_bytes(),
-                &signature,
+                signature,
                 public_key_hex,
             );
 
@@ -1652,7 +1647,7 @@ async fn main() -> std::io::Result<()> {
 
     // Create metrics
     let (metrics, _guard) = rainstorm::metrics::SharedMetrics::new();
-    let metrics_clone = metrics.clone();
+    let _metrics_clone = metrics.clone();
 
     // Create room manager
     let (room_manager_service, room_manager_tx) = RoomManagerService::new(

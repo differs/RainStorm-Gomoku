@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use futures::{SinkExt, StreamExt};
 use serde::{Deserialize, Serialize};
-use thiserror::Error;
 use tokio::net::TcpStream;
 use tokio::time::{timeout, Duration};
 use tokio_tungstenite::connect_async_with_config;
@@ -12,21 +11,7 @@ use tokio_tungstenite::WebSocketStream;
 use tracing::{debug, info, warn};
 use url::Url;
 
-use crate::config::{AI_THINK_DELAY_MS, DEFAULT_SERVER_URL, WEBSOCKET_RECEIVE_TIMEOUT_SECS};
-
-#[derive(Debug, Error, Clone)]
-pub enum WsClientError {
-    #[error("WebSocket not connected")]
-    NotConnected,
-    #[error("Connection closed by server")]
-    ConnectionClosed,
-    #[error("JSON parse error: {0}")]
-    JsonParseError(String),
-    #[error("Timeout waiting for response")]
-    Timeout,
-    #[error("Server error: code={code}, message={message}")]
-    ServerError { code: i32, message: String },
-}
+use crate::config::WEBSOCKET_RECEIVE_TIMEOUT_SECS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Point {
@@ -54,14 +39,6 @@ pub enum Stone {
 impl Stone {
     pub fn is_white(self) -> bool {
         self == Stone::White
-    }
-
-    pub fn opponent(self) -> Stone {
-        match self {
-            Stone::Empty => Stone::Empty,
-            Stone::Black => Stone::White,
-            Stone::White => Stone::Black,
-        }
     }
 
     pub fn from_str_safe(s: &str) -> Self {

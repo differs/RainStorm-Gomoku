@@ -107,6 +107,7 @@ pub struct AppState {
 
 impl AppState {
     /// Create a new application state with all required resources.
+    #[allow(clippy::too_many_arguments)]
     pub fn new(
         rooms: RoomRegistry,
         players_hot: PlayerHotRegistry,

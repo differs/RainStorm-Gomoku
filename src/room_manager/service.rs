@@ -2,15 +2,14 @@ use crate::db::PlayerDatabaseArc;
 use crate::game::Ruleset;
 use crate::metrics::SharedMetrics;
 use crate::redis::RedisService;
-use crate::room::{RoomCommand, RoomConfig, RoomHandle, RoomRegistry, RoomService};
-use crate::WsSessionTx;
-use dashmap::DashMap;
+use crate::room::{RoomConfig, RoomHandle, RoomRegistry, RoomService};
 use std::sync::Arc;
 use tokio::sync::{mpsc, Mutex as TokioMutex};
 use tracing::{info, warn};
 
 /// Commands for controlling the room manager
 #[derive(Debug)]
+#[allow(clippy::large_enum_variant)]
 pub enum RoomManagerCommand {
     /// Create a new game room
     CreateRoom {
@@ -163,6 +162,7 @@ impl RoomManagerService {
     /// Handle creating a new game room.
     ///
     /// Creates the room, registers it, and starts the room service.
+    #[allow(clippy::too_many_arguments)]
     async fn handle_create_room(
         &self,
         room_id: String,
@@ -259,6 +259,7 @@ impl RoomManagerHandle {
     }
 
     /// Create a room and wait for the result.
+    #[allow(clippy::too_many_arguments)]
     pub async fn create_room(
         &self,
         room_id: String,
