@@ -54,7 +54,6 @@ fun MatchmakingScreen(
     var showPendingGamesDialog by remember { mutableStateOf(false) }
     var pendingGamesList by remember { mutableStateOf<List<PendingGameInfo>>(emptyList()) }
     var showRestoreGameDialog by remember { mutableStateOf(false) }
-    var pendingReconnectGameId by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(Unit) {
         onlineGameViewModel.ensureConnected()
@@ -86,37 +85,23 @@ fun MatchmakingScreen(
         }
     }
 
-    LaunchedEffect(currentGame, matchmakingState.status, gameStatus, pendingReconnectGameId) {
-        Timber.tag(TAG).d("🔄 LaunchedEffect triggered: currentGame=${currentGame?.id}, gameStatus=$gameStatus, pendingReconnectGameId=$pendingReconnectGameId")
+    LaunchedEffect(currentGame, matchmakingState.status, gameStatus) {
+        if (currentGame == null) return@LaunchedEffect
 
         // 恢复游戏或匹配成功，导航到游戏页面
-        if (currentGame == null) {
-            Timber.tag(TAG).d("🔄 currentGame is null, skipping navigation")
-            return@LaunchedEffect
-        }
-
         // 添加小延迟确保状态已完全更新
-        delay(100)
+        delay(50)
 
         when {
             // 重新连接恢复的游戏
-            gameStatus == GameStatus.IN_PROGRESS && pendingReconnectGameId != null -> {
-                Timber.tag(TAG). d("🎮 Game restored (reconnect), navigating to game screen...")
-                pendingReconnectGameId = null
-                onGameStart()
-            }
-            // 启动时恢复游戏
-            gameStatus == GameStatus.IN_PROGRESS && currentGame?.outcome == null -> {
-                Timber.tag(TAG).d("🎮 Game in progress (startup), navigating to game screen...")
+            gameStatus == GameStatus.IN_PROGRESS -> {
+                Log.d(TAG, "Game restored, navigating to game screen...")
                 onGameStart()
             }
             // 新匹配成功
             matchmakingState.status == MatchmakingStatus.FOUND -> {
-                Timber.tag(TAG).d("🎮 Match found! Navigating to game screen...")
+                Log.d(TAG, "Match found! Navigating to game screen...")
                 onGameStart()
-            }
-            else -> {
-                Timber.tag(TAG).d("🔄 Navigation skipped: gameStatus=$gameStatus, pendingReconnectGameId=$pendingReconnectGameId, matchmakingStatus=${matchmakingState.status}")
             }
         }
     }
@@ -164,7 +149,6 @@ fun MatchmakingScreen(
                     },
                     onRefreshStats = { onlineGameViewModel.refreshPlayerStats() },
                     onListPendingGames = {
-                        Timber.tag(TAG).d("🔘 onListPendingGames clicked!")
                         onlineGameViewModel.listPendingGames()
                     },
                     modifier = Modifier.padding(paddingValues)
@@ -203,8 +187,6 @@ fun MatchmakingScreen(
             onDismiss = { showPendingGamesDialog = false },
             onResumeGame = { gameId ->
                 showPendingGamesDialog = false
-                pendingReconnectGameId = gameId
-                Timber.tag(TAG).d("🎮 Starting reconnect for game: $gameId")
                 onlineGameViewModel.reconnect(gameId)
             },
             onStartNewGame = {
@@ -229,7 +211,6 @@ fun MatchmakingScreen(
                         showRestoreGameDialog = false
                         stateRepository.getRestoreRoomId()?.let { gameId ->
                             Timber.tag(TAG).d("🎮 User confirmed restore, reconnecting to game: $gameId")
-                            pendingReconnectGameId = gameId
                             onlineGameViewModel.reconnect(gameId)
                         }
                     }
