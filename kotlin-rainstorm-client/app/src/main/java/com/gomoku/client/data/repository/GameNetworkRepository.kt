@@ -292,6 +292,8 @@ class GameNetworkRepository @Inject constructor(
 
                     is GameState -> {
                         Timber.tag(TAG).d("🎮 GameState: roomId=${message.roomId}, status=${message.status}, moveNumber=${message.moveNumber}")
+                        Timber.tag(TAG).d("🎮 GameState details: canMove=${message.canMove}, timeLimit=${message.timeLimit}, remainingTime=${message.remainingTime}")
+                        Timber.tag(TAG).d("🎮 GameState details: winningLine=${message.winningLine?.size ?: 0} points, boardSize=${message.board.size}, moveNumbersSize=${message.moveNumbers.size}")
                         val boardSize = kotlin.math.sqrt(message.board.size.toDouble()).toInt()
                         val board = Board.fromFlatList(message.board, boardSize)
                         val myColor = Stone.fromString(message.yourColor)
@@ -331,6 +333,8 @@ class GameNetworkRepository @Inject constructor(
                                     )
                                 } else {
                                     // New game start
+                                    Timber.tag(TAG).d("🎮 New game start: roomId=${message.roomId}, myColor=${myColor}, moveNumber=${message.moveNumber}")
+                                    Timber.tag(TAG).d("🎮 Timer: timeLimit=${message.timeLimit}, remainingTime=${message.remainingTime}, canMove=${message.canMove}")
                                     stateRepository.processGameStart(
                                         roomId = message.roomId,
                                         board = board,
@@ -347,18 +351,19 @@ class GameNetworkRepository @Inject constructor(
                                 }
 
                                 // Update turn timer if available
-                                message.timeLimit?.let { limit ->
-                                    message.remainingTime?.let { remaining ->
-                                        stateRepository.updateTurnTimer(
-                                            timeLimit = limit,
-                                            remainingMs = remaining * 1000L,
-                                            isMyTurn = message.canMove
-                                        )
-                                    }
+                                if (message.timeLimit != null && message.remainingTime != null) {
+                                    Timber.tag(TAG).d("⏱️ Timer update: limit=${message.timeLimit}s, remaining=${message.remainingTime}s, isMyTurn=${message.canMove}")
+                                    stateRepository.updateTurnTimer(
+                                        timeLimit = message.timeLimit,
+                                        remainingMs = message.remainingTime * 1000L,
+                                        isMyTurn = message.canMove
+                                    )
                                 }
                             }
                             "game_over" -> {
                                 // Game over
+                                Timber.tag(TAG).d("🏁 Game over: winner=${message.winner}, reason=${message.reason}")
+                                Timber.tag(TAG).d("🏁 Winning line: ${message.winningLine?.size ?: 0} points")
                                 val winningLine = message.winningLine?.let { calculateWinningLine(it) }
                                 stateRepository.processGameOver(
                                     winner = message.winner ?: "unknown",
@@ -412,6 +417,7 @@ class GameNetworkRepository @Inject constructor(
 
                             when (state.status) {
                                 "in_progress" -> {
+                                    Timber.tag(TAG).d("🔄 Reconnect restoreGameFromReconnect: moveNumber=${state.moveNumber}, moveNumbersSize=${state.moveNumbers.size}")
                                     stateRepository.restoreGameFromReconnect(
                                         roomId = state.roomId,
                                         board = board,
