@@ -76,3 +76,7 @@ htmlcov/
 *.orig
 *.rej
 *:
+
+# --- Generated Code ---
+shared-schema/generated/
+shared-schema/openapi.yaml

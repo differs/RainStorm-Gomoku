@@ -1,0 +1,1336 @@
+asyncapi: 3.0.0
+info:
+  title: Gomoku 游戏协议 (Rainstorm Game Protocol)
+  version: 1.0.0
+  description: |
+    五子棋在线游戏的 WebSocket 通信协议定义。
+    定义了客户端与服务器之间的所有消息格式和交互规范。
+    
+    ## 协议版本历史
+    - 1.0.0: 初始版本，从 game-protocol.json 迁移到 AsyncAPI 格式
+  
+  contact:
+    name: Rainstorm Team
+    url: https://github.com/gomoku-classic/rainstorm
+
+servers:
+  game-server:
+    host: 0.0.0.0:8080
+    protocol: websocket
+    pathname: /ws
+    description: Rainstorm 游戏服务器 WebSocket 端点
+
+defaultContentType: application/json
+
+channels:
+  game:
+    address: /ws
+    description: 游戏主通信通道，用于所有游戏相关的 WebSocket 消息
+    messages:
+      client.message:
+        $ref: '#/components/messages/ClientMessage'
+      server.message:
+        $ref: '#/components/messages/ServerMessage'
+
+operations:
+  # 客户端发送消息到服务器 (服务器接收)
+  client.send:
+    action: receive
+    channel:
+      $ref: '#/channels/game'
+    summary: 客户端发送游戏消息
+    description: 玩家通过 WebSocket 发送操作消息（落子、认输、匹配等）
+    messages:
+      - $ref: '#/components/messages/ClientMessage'
+  
+  # 服务器发送消息到客户端 (服务器发送)
+  server.send:
+    action: send
+    channel:
+      $ref: '#/channels/game'
+    summary: 服务器推送游戏消息
+    description: 服务器向玩家推送游戏状态、回合通知、游戏结果等
+    messages:
+      - $ref: '#/components/messages/ServerMessage'
+
+components:
+  messages:
+    # =========================================================================
+    # 客户端消息 (Client → Server)
+    # =========================================================================
+    
+    ClientMessage:
+      name: ClientMessage
+      title: 客户端消息
+      description: 客户端发送给服务器的所有消息类型集合
+      payload:
+        $ref: '#/components/schemas/ClientMessage'
+    
+    # =========================================================================
+    # 服务端消息 (Server → Client)
+    # =========================================================================
+    
+    ServerMessage:
+      name: ServerMessage
+      title: 服务端消息
+      description: 服务器发送给客户端的所有消息类型集合
+      payload:
+        $ref: '#/components/schemas/ServerMessage'
+
+  schemas:
+    # =========================================================================
+    # 客户端消息定义 (Client → Server)
+    # =========================================================================
+    
+    ClientMessage:
+      title: 客户端消息类型
+      description: 所有客户端可发送的消息类型，使用 oneOf 进行类型区分
+      oneOf:
+        - $ref: '#/components/schemas/Handshake'
+        - $ref: '#/components/schemas/QuickMatch'
+        - $ref: '#/components/schemas/CancelMatch'
+        - $ref: '#/components/schemas/MakeMove'
+        - $ref: '#/components/schemas/Resign'
+        - $ref: '#/components/schemas/Reconnect'
+        - $ref: '#/components/schemas/ListPendingGames'
+        - $ref: '#/components/schemas/Ping'
+        - $ref: '#/components/schemas/GetStats'
+        - $ref: '#/components/schemas/GetLeaderboard'
+        - $ref: '#/components/schemas/RequestAdBonus'
+        - $ref: '#/components/schemas/CreateRoom'
+        - $ref: '#/components/schemas/JoinRoom'
+        - $ref: '#/components/schemas/WatchRoom'
+        - $ref: '#/components/schemas/GetTurn'
+        - $ref: '#/components/schemas/ResumeGame'
+        - $ref: '#/components/schemas/GetGameHistory'
+        - $ref: '#/components/schemas/EnableNickname'
+        - $ref: '#/components/schemas/SetNickname'
+    
+    # ----------------------------------------------------------------------------
+    # 连接认证
+    # ----------------------------------------------------------------------------
+    
+    Handshake:
+      title: 初始握手
+      description: 客户端连接时的首次握手消息，包含公钥用于身份验证
+      type: object
+      additionalProperties: false
+      required: [type, public_key, timestamp]
+      properties:
+        type:
+          type: string
+          const: handshake
+          description: 消息类型标识
+        public_key:
+          type: string
+          description: 客户端 Ed25519 公钥（Base64 编码）
+        timestamp:
+          type: integer
+          format: int64
+          description: 客户端时间戳，用于防重放攻击
+    
+    # ----------------------------------------------------------------------------
+    # 匹配系统
+    # ----------------------------------------------------------------------------
+    
+    QuickMatch:
+      title: 快速匹配请求
+      description: 玩家发起快速匹配，进入匹配队列寻找对手
+      type: object
+      additionalProperties: false
+      required: [type, variant]
+      properties:
+        type:
+          type: string
+          const: quick_match
+          description: 消息类型标识
+        variant:
+          type: string
+          enum: [freestyle, renju]
+          description: |
+            游戏规则变体：
+            - freestyle: 自由规则，无禁手
+            - renju: 日连规则，黑方有禁手
+    
+    CancelMatch:
+      title: 取消匹配
+      description: 取消当前的匹配请求
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: cancel_match
+          description: 消息类型标识
+    
+    CreateRoom:
+      title: 创建私人房间
+      description: 创建一个可邀请其他玩家加入的私人游戏房间
+      type: object
+      additionalProperties: false
+      required: [type, variant]
+      properties:
+        type:
+          type: string
+          const: create_room
+          description: 消息类型标识
+        variant:
+          type: string
+          enum: [freestyle, renju]
+          description: 游戏规则变体
+    
+    JoinRoom:
+      title: 加入私人房间
+      description: 通过房间号加入已创建的私人房间
+      type: object
+      additionalProperties: false
+      required: [type, room_id]
+      properties:
+        type:
+          type: string
+          const: join_room
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 要加入的房间 ID
+    
+    # ----------------------------------------------------------------------------
+    # 游戏操作
+    # ----------------------------------------------------------------------------
+    
+    MakeMove:
+      title: 落子
+      description: 在棋盘上放置棋子
+      type: object
+      additionalProperties: false
+      required: [type, room_id, x, y]
+      properties:
+        type:
+          type: string
+          const: make_move
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        x:
+          type: integer
+          minimum: 0
+          maximum: 14
+          description: 落子横坐标（0-14，从左到右）
+        y:
+          type: integer
+          minimum: 0
+          maximum: 14
+          description: 落子纵坐标（0-14，从上到下）
+    
+    Resign:
+      title: 认输
+      description: 当前玩家认输，游戏结束
+      type: object
+      additionalProperties: false
+      required: [type, room_id]
+      properties:
+        type:
+          type: string
+          const: resign
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+    
+    GetTurn:
+      title: 查询回合信息
+      description: 查询当前轮到哪位玩家
+      type: object
+      additionalProperties: false
+      required: [type, room_id]
+      properties:
+        type:
+          type: string
+          const: get_turn
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+    
+    # ----------------------------------------------------------------------------
+    # 观战系统
+    # ----------------------------------------------------------------------------
+    
+    WatchRoom:
+      title: 观战请求
+      description: 以观众身份进入房间观看游戏
+      type: object
+      additionalProperties: false
+      required: [type, room_id]
+      properties:
+        type:
+          type: string
+          const: watch_room
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 要观看的房间 ID
+    
+    # ----------------------------------------------------------------------------
+    # 重连系统
+    # ----------------------------------------------------------------------------
+    
+    Reconnect:
+      title: 重连游戏
+      description: 重新连接到指定游戏
+      type: object
+      additionalProperties: false
+      required: [type, game_id]
+      properties:
+        type:
+          type: string
+          const: reconnect
+          description: 消息类型标识
+        game_id:
+          type: string
+          description: 要重连的游戏 ID
+    
+    ListPendingGames:
+      title: 列出待恢复游戏
+      description: 获取玩家可以重连的未完成游戏列表
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: list_pending_games
+          description: 消息类型标识
+    
+    ResumeGame:
+      title: 恢复游戏
+      description: 请求获取当前游戏状态（用于断线重连）
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: resume_game
+          description: 消息类型标识
+    
+    # ----------------------------------------------------------------------------
+    # 心跳保活
+    # ----------------------------------------------------------------------------
+    
+    Ping:
+      title: 心跳包
+      description: 客户端发送的心跳消息，用于保持连接活跃
+      type: object
+      additionalProperties: false
+      required: [type, timestamp]
+      properties:
+        type:
+          type: string
+          const: ping
+          description: 消息类型标识
+        timestamp:
+          type: integer
+          format: int64
+          description: 客户端时间戳
+    
+    # ----------------------------------------------------------------------------
+    # 信息查询
+    # ----------------------------------------------------------------------------
+    
+    GetStats:
+      title: 获取玩家统计
+      description: 获取指定玩家或自己的游戏统计信息
+      type: object
+      additionalProperties: false
+      required: [type, player_id]
+      properties:
+        type:
+          type: string
+          const: get_stats
+          description: 消息类型标识
+        player_id:
+          type: ['string', 'null']
+          description: |
+            要查询的玩家 ID
+            - null: 查询自己的统计
+            - string: 查询指定玩家的统计
+    
+    GetLeaderboard:
+      title: 获取排行榜
+      description: 获取 ELO 排行榜
+      type: object
+      additionalProperties: false
+      required: [type, limit]
+      properties:
+        type:
+          type: string
+          const: get_leaderboard
+          description: 消息类型标识
+        limit:
+          type: ['integer', 'null']
+          description: |
+            返回的最大条目数
+            - null: 使用默认数量
+            - integer: 指定数量
+    
+    GetGameHistory:
+      title: 获取游戏历史
+      description: 获取玩家或指定玩家的游戏历史记录
+      type: object
+      additionalProperties: false
+      required: [type, player_id, limit]
+      properties:
+        type:
+          type: string
+          const: get_game_history
+          description: 消息类型标识
+        player_id:
+          type: ['string', 'null']
+          description: |
+            要查询的玩家 ID
+            - null: 查询自己的历史
+            - string: 查询指定玩家的历史
+        limit:
+          type: ['integer', 'null']
+          description: |
+            返回的最大游戏数量
+            - null: 使用默认数量
+            - integer: 指定数量
+    
+    # ----------------------------------------------------------------------------
+    # 昵称系统
+    # ----------------------------------------------------------------------------
+    
+    EnableNickname:
+      title: 启用昵称功能
+      description: 请求启用昵称功能（需要先观看广告）
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: enable_nickname
+          description: 消息类型标识
+    
+    SetNickname:
+      title: 设置昵称
+      description: 设置玩家自定义昵称
+      type: object
+      additionalProperties: false
+      required: [type, nickname, signature]
+      properties:
+        type:
+          type: string
+          const: set_nickname
+          description: 消息类型标识
+        nickname:
+          type: string
+          maxLength: 50
+          description: 要设置的昵称（最多 50 字符）
+        signature:
+          type: string
+          description: 使用玩家私钥对昵称的签名
+    
+    # ----------------------------------------------------------------------------
+    # 奖励系统
+    # ----------------------------------------------------------------------------
+    
+    RequestAdBonus:
+      title: 请求广告加成
+      description: 申请观看广告以获得 ELO 加成
+      type: object
+      additionalProperties: false
+      required: [type]
+      properties:
+        type:
+          type: string
+          const: request_ad_bonus
+          description: 消息类型标识
+    
+    # =========================================================================
+    # 服务端消息定义 (Server → Client)
+    # =========================================================================
+    
+    ServerMessage:
+      title: 服务端消息类型
+      description: 所有服务器可发送的消息类型，使用 oneOf 进行类型区分
+      oneOf:
+        - $ref: '#/components/schemas/HandshakeOk'
+        - $ref: '#/components/schemas/Error'
+        - $ref: '#/components/schemas/RoomCreated'
+        - $ref: '#/components/schemas/RoomJoined'
+        - $ref: '#/components/schemas/MatchFound'
+        - $ref: '#/components/schemas/MatchmakingUpdate'
+        - $ref: '#/components/schemas/GameStart'
+        - $ref: '#/components/schemas/YourTurn'
+        - $ref: '#/components/schemas/OpponentMoved'
+        - $ref: '#/components/schemas/GameOver'
+        - $ref: '#/components/schemas/ReconnectResponse'
+        - $ref: '#/components/schemas/ListPendingGamesResponse'
+        - $ref: '#/components/schemas/MoveOk'
+        - $ref: '#/components/schemas/Pong'
+        - $ref: '#/components/schemas/StatsResponse'
+        - $ref: '#/components/schemas/LeaderboardResponse'
+        - $ref: '#/components/schemas/GameHistoryResponse'
+        - $ref: '#/components/schemas/SpectatorJoined'
+        - $ref: '#/components/schemas/SpectatorGameStart'
+        - $ref: '#/components/schemas/SpectatorGameOver'
+        - $ref: '#/components/schemas/TurnInfo'
+        - $ref: '#/components/schemas/AdBonusApplied'
+        - $ref: '#/components/schemas/NicknameEnabled'
+        - $ref: '#/components/schemas/NicknameSet'
+    
+    # ----------------------------------------------------------------------------
+    # 连接认证响应
+    # ----------------------------------------------------------------------------
+    
+    HandshakeOk:
+      title: 握手成功
+      description: 服务器接受握手连接的响应
+      type: object
+      additionalProperties: false
+      required: [type, server_public_key, your_id, your_elo, your_nickname]
+      properties:
+        type:
+          type: string
+          const: handshake_ok
+          description: 消息类型标识
+        server_public_key:
+          type: string
+          description: 服务器临时公钥（Base64 编码）
+        your_id:
+          type: string
+          description: 分配给玩家的唯一 ID
+        your_elo:
+          type: integer
+          description: 玩家当前 ELO 分数
+        your_nickname:
+          type: ['string', 'null']
+          description: 玩家昵称（未设置时为 null）
+    
+    Pong:
+      title: 心跳响应
+      description: 服务器对心跳包的响应
+      type: object
+      additionalProperties: false
+      required: [type, timestamp]
+      properties:
+        type:
+          type: string
+          const: pong
+          description: 消息类型标识
+        timestamp:
+          type: integer
+          format: int64
+          description: 客户端发送时的原始时间戳
+    
+    # ----------------------------------------------------------------------------
+    # 错误响应
+    # ----------------------------------------------------------------------------
+    
+    Error:
+      title: 错误消息
+      description: 服务器返回的错误信息
+      type: object
+      additionalProperties: false
+      required: [type, code, message]
+      properties:
+        type:
+          type: string
+          const: error
+          description: 消息类型标识
+        code:
+          type: integer
+          description: |
+            错误代码：
+            - 400: 请求格式错误
+            - 401: 未认证
+            - 403: 无权限
+            - 404: 资源不存在
+            - 409: 冲突（如重复操作）
+            - 500: 服务器内部错误
+        message:
+          type: string
+          description: 错误描述
+        hint:
+          type: ['string', 'null']
+          description: 解决问题的提示（可选）
+    
+    # ----------------------------------------------------------------------------
+    # 房间系统
+    # ----------------------------------------------------------------------------
+    
+    RoomCreated:
+      title: 房间创建成功
+      description: 私人房间创建成功的响应
+      type: object
+      additionalProperties: false
+      required: [type, room_id]
+      properties:
+        type:
+          type: string
+          const: room_created
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 新创建的房间 ID
+    
+    RoomJoined:
+      title: 加入房间成功
+      description: 成功加入私人房间的响应
+      type: object
+      additionalProperties: false
+      required: [type, room_id, opponent_id, opponent_elo, opponent_country, color]
+      properties:
+        type:
+          type: string
+          const: room_joined
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 房间 ID
+        opponent_id:
+          type: string
+          description: 对手玩家 ID
+        opponent_elo:
+          type: integer
+          description: 对手 ELO 分数
+        opponent_country:
+          type: string
+          description: 对手国家代码（ISO 3166-1 alpha-2）
+        color:
+          type: string
+          enum: [black, white]
+          description: 分配给玩家的棋子颜色
+    
+    # ----------------------------------------------------------------------------
+    # 匹配系统
+    # ----------------------------------------------------------------------------
+    
+    MatchFound:
+      title: 匹配成功
+      description: 匹配系统找到对手，游戏即将开始
+      type: object
+      additionalProperties: false
+      required: [type, room_id, player_black, player_black_elo,
+                 player_black_rank_name, player_white, player_white_elo,
+                 player_white_rank_name, rules, your_color]
+      properties:
+        type:
+          type: string
+          const: match_found
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        player_black:
+          type: string
+          description: 黑方玩家 ID
+        player_black_elo:
+          type: integer
+          description: 黑方 ELO 分数
+        player_black_country:
+          type: ['string', 'null']
+          description: 黑方国家代码
+        player_black_rank_name:
+          type: string
+          description: 黑方段位名称
+        player_white:
+          type: string
+          description: 白方玩家 ID
+        player_white_elo:
+          type: integer
+          description: 白方 ELO 分数
+        player_white_country:
+          type: ['string', 'null']
+          description: 白方国家代码
+        player_white_rank_name:
+          type: string
+          description: 白方段位名称
+        rules:
+          type: string
+          enum: [freestyle, renju]
+          description: 游戏规则变体
+        your_color:
+          type: string
+          enum: [black, white]
+          description: 当前玩家的棋子颜色
+    
+    MatchmakingUpdate:
+      title: 匹配状态更新
+      description: 匹配过程中的状态变化通知
+      type: object
+      additionalProperties: false
+      required: [type, status, queue_size]
+      properties:
+        type:
+          type: string
+          const: matchmaking_update
+          description: 消息类型标识
+        status:
+          type: string
+          enum: [searching, found, cancelled]
+          description: |
+            匹配状态：
+            - searching: 正在搜索
+            - found: 找到对手
+            - cancelled: 匹配取消
+        queue_size:
+          type: integer
+          description: 当前匹配队列中的玩家数量
+        estimated_wait:
+          type: ['integer', 'null']
+          description: 预估等待时间（秒）
+    
+    # ----------------------------------------------------------------------------
+    # 游戏进程
+    # ----------------------------------------------------------------------------
+    
+    GameStart:
+      title: 游戏开始
+      description: 游戏正式开始，发送初始棋盘状态
+      type: object
+      additionalProperties: false
+      required: [type, room_id, board, your_color, opponent_id,
+                 opponent_elo, opponent_rank_name, opponent_color, next_turn]
+      properties:
+        type:
+          type: string
+          const: game_start
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        board:
+          type: array
+          items:
+            type: integer
+          minItems: 225
+          maxItems: 225
+          description: |
+            棋盘状态数组（15x15=225 格）
+            - 0: 空位
+            - 1: 黑子
+            - 2: 白子
+        your_color:
+          type: string
+          enum: [black, white]
+          description: 当前玩家的颜色
+        opponent_id:
+          type: string
+          description: 对手玩家 ID
+        opponent_elo:
+          type: integer
+          description: 对手 ELO 分数
+        opponent_country:
+          type: ['string', 'null']
+          description: 对手国家代码（ISO 3166-1 alpha-2）
+        opponent_nickname:
+          type: ['string', 'null']
+          description: 对手昵称
+        opponent_rank_name:
+          type: string
+          description: 对手段位名称
+        opponent_color:
+          type: string
+          enum: [black, white]
+          description: 对手颜色
+        next_turn:
+          type: string
+          enum: [black, white]
+          description: 下一手轮到谁
+        move_number:
+          type: integer
+          minimum: 0
+          description: 当前回合数（从 0 开始）
+    
+    YourTurn:
+      title: 轮到己方
+      description: 通知当前玩家可以落子
+      type: object
+      additionalProperties: false
+      required: [type, room_id, move_number, your_color, remaining_time, time_limit]
+      properties:
+        type:
+          type: string
+          const: your_turn
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        move_number:
+          type: integer
+          description: 当前回合数
+        your_color:
+          type: string
+          enum: [black, white]
+          description: 当前玩家颜色
+        remaining_time:
+          type: number
+          description: 剩余时间（秒）
+        time_limit:
+          type: integer
+          description: 落子时限（秒）
+    
+    OpponentMoved:
+      title: 对手落子
+      description: 对手完成落子，更新棋盘状态
+      type: object
+      additionalProperties: false
+      required: [type, room_id, move_number, x, y, board, next_turn]
+      properties:
+        type:
+          type: string
+          const: opponent_moved
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        move_number:
+          type: integer
+          description: 当前回合数
+        x:
+          type: integer
+          description: 落子横坐标（0-14）
+        y:
+          type: integer
+          description: 落子纵坐标（0-14）
+        board:
+          type: array
+          items:
+            type: integer
+          description: 更新后的棋盘状态
+        next_turn:
+          type: string
+          enum: [black, white]
+          description: 下一手轮到谁
+        winner:
+          type: ['string', 'null']
+          description: |
+            当前获胜者（如果有）：
+            - null: 游戏继续
+            - "black": 黑方获胜
+            - "white": 白方获胜
+        move_time:
+          type: number
+          description: 对手落子用时（秒）
+    
+    GameOver:
+      title: 游戏结束
+      description: 游戏结束通知，发送最终结果和 ELO 变化
+      type: object
+      additionalProperties: false
+      required: [type, room_id, winner, reason, final_board,
+                 ad_bonus_available, elo_before, base_change, bonus, elo_after]
+      properties:
+        type:
+          type: string
+          const: game_over
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        winner:
+          type: string
+          description: |
+            获胜方：
+            - "black": 黑方获胜
+            - "white": 白方获胜
+            - "draw": 平局
+        reason:
+          type: string
+          enum: [five_in_a_row, resignation, timeout, draw]
+          description: |
+            游戏结束原因：
+            - five_in_a_row: 五子连珠获胜
+            - resignation: 对手认输
+            - timeout: 超时判负
+            - draw: 棋盘填满平局
+        final_board:
+          type: array
+          items:
+            type: integer
+          description: 最终棋盘状态
+        winning_line:
+          type: ['array', 'null']
+          items:
+            type: integer
+          description: |
+            获胜连线端点坐标 [x1, y1, x2, y2]
+            - null: 平局时
+        ad_bonus_available:
+          type: boolean
+          description: 是否可以申请广告加成
+        elo_before:
+          type: integer
+          description: 游戏前 ELO
+        base_change:
+          type: integer
+          description: 游戏本身的 ELO 变化（不含加成）
+        bonus:
+          type: integer
+          description: 广告加成 ELO
+        elo_after:
+          type: integer
+          description: 游戏后（含加成）最终 ELO
+    
+    MoveOk:
+      title: 落子确认
+      description: 服务器确认落子成功（已废弃，使用 opponent_moved）
+      type: object
+      additionalProperties: false
+      required: [type, room_id, move_number]
+      properties:
+        type:
+          type: string
+          const: move_ok
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        move_number:
+          type: integer
+          description: 当前回合数
+    
+    TurnInfo:
+      title: 回合信息响应
+      description: 对 get_turn 查询的响应
+      type: object
+      additionalProperties: false
+      required: [type, room_id, next_player, can_move]
+      properties:
+        type:
+          type: string
+          const: turn_info
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 游戏房间 ID
+        next_player:
+          type: string
+          description: 下一手玩家 ID
+        can_move:
+          type: boolean
+          description: 当前玩家是否可以移动
+    
+    # ----------------------------------------------------------------------------
+    # 观战系统
+    # ----------------------------------------------------------------------------
+    
+    SpectatorJoined:
+      title: 观众加入通知
+      description: 有新观众加入房间
+      type: object
+      additionalProperties: false
+      required: [type, room_id, spectator_id, spectator_count]
+      properties:
+        type:
+          type: string
+          const: spectator_joined
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 房间 ID
+        spectator_id:
+          type: string
+          description: 新加入观众的 ID
+        spectator_count:
+          type: integer
+          description: 当前观众总数
+    
+    SpectatorGameStart:
+      title: 观众视角游戏开始
+      description: 观众加入时收到的游戏状态
+      type: object
+      additionalProperties: false
+      required: [type, room_id, board, player_black, player_white,
+                 elo_black, elo_white, next_turn, move_number, game_over, winner]
+      properties:
+        type:
+          type: string
+          const: spectator_game_start
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 房间 ID
+        board:
+          type: array
+          items:
+            type: integer
+          description: 当前棋盘状态
+        player_black:
+          type: string
+          description: 黑方玩家 ID
+        player_white:
+          type: string
+          description: 白方玩家 ID
+        elo_black:
+          type: integer
+          description: 黑方 ELO
+        elo_white:
+          type: integer
+          description: 白方 ELO
+        next_turn:
+          type: string
+          enum: [black, white]
+          description: 下一手轮到谁
+        move_number:
+          type: integer
+          description: 当前回合数
+        game_over:
+          type: boolean
+          description: 游戏是否已结束
+        winner:
+          type: ['string', 'null']
+          description: 获胜者（游戏结束时）
+    
+    SpectatorGameOver:
+      title: 观众视角游戏结束
+      description: 观众收到的游戏结束通知
+      type: object
+      additionalProperties: false
+      required: [type, room_id, winner, reason, final_board, new_elo_black, new_elo_white]
+      properties:
+        type:
+          type: string
+          const: spectator_game_over
+          description: 消息类型标识
+        room_id:
+          type: string
+          description: 房间 ID
+        winner:
+          type: string
+          description: 获胜方（black/white/空字符串=平局）
+        reason:
+          type: string
+          description: 游戏结束原因
+        final_board:
+          type: array
+          items:
+            type: integer
+          description: 最终棋盘状态
+        winning_line:
+          type: ['array', 'null']
+          items:
+            type: integer
+          description: 获胜连线端点坐标
+        new_elo_black:
+          type: integer
+          description: 黑方新 ELO
+        new_elo_white:
+          type: integer
+          description: 白方新 ELO
+    
+    # ----------------------------------------------------------------------------
+    # 重连系统
+    # ----------------------------------------------------------------------------
+    
+    ReconnectResponse:
+      title: 重连响应
+      description: 对 reconnect 请求的响应，包含当前游戏状态
+      type: object
+      additionalProperties: false
+      required: [type, game_id, game_state]
+      properties:
+        type:
+          type: string
+          const: reconnect_response
+          description: 消息类型标识
+        game_id:
+          type: string
+          description: 游戏 ID
+        game_state:
+          type: ['object', 'null']
+          description: |
+            当前游戏状态：
+            - GameStart: 游戏进行中
+            - GameOver: 游戏已结束
+            - null: 游戏不存在或已结束
+    
+    ListPendingGamesResponse:
+      title: 待恢复游戏列表响应
+      description: 返回玩家可以重连的未完成游戏列表
+      type: object
+      additionalProperties: false
+      required: [type, games]
+      properties:
+        type:
+          type: string
+          const: list_pending_games_response
+          description: 消息类型标识
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/PendingGameInfo'
+          description: 待恢复游戏列表
+    
+    PendingGameInfo:
+      title: 待恢复游戏信息
+      description: 单个待恢复游戏的详细信息
+      type: object
+      additionalProperties: false
+      required: [game_id, player_black, player_white, move_number,
+                 your_color, opponent_id, opponent_elo, opponent_rank_name]
+      properties:
+        game_id:
+          type: string
+          description: 游戏 ID
+        player_black:
+          type: string
+          description: 黑方玩家 ID
+        player_white:
+          type: string
+          description: 白方玩家 ID
+        move_number:
+          type: integer
+          description: 当前回合数
+        your_color:
+          type: string
+          enum: [black, white]
+          description: 当前玩家颜色
+        opponent_id:
+          type: string
+          description: 对手玩家 ID
+        opponent_elo:
+          type: integer
+          description: 对手 ELO
+        opponent_rank_name:
+          type: string
+          description: 对手段位
+        opponent_disconnected:
+          type: boolean
+          default: false
+          description: 对手是否已断线
+        remaining_seconds:
+          type: ['integer', 'null']
+          description: 剩余超时时间（秒）
+    
+    # ----------------------------------------------------------------------------
+    # 统计数据
+    # ----------------------------------------------------------------------------
+    
+    StatsResponse:
+      title: 玩家统计响应
+      description: 对 get_stats 请求的响应
+      type: object
+      additionalProperties: false
+      required: [type, player_id, elo, wins, losses, draws,
+                 streak, max_streak, rank_name, country]
+      properties:
+        type:
+          type: string
+          const: stats_response
+          description: 消息类型标识
+        player_id:
+          type: string
+          description: 玩家 ID
+        elo:
+          type: integer
+          description: 当前 ELO
+        wins:
+          type: integer
+          description: 胜场数
+        losses:
+          type: integer
+          description: 负场数
+        draws:
+          type: integer
+          description: 平局数
+        streak:
+          type: integer
+          description: 当前连胜/连负
+        max_streak:
+          type: integer
+          description: 最高连胜
+        rank_name:
+          type: string
+          description: 段位名称
+        country:
+          type: ['string', 'null']
+          description: 国家代码
+    
+    LeaderboardResponse:
+      title: 排行榜响应
+      description: 对 get_leaderboard 请求的响应
+      type: object
+      additionalProperties: false
+      required: [type, players]
+      properties:
+        type:
+          type: string
+          const: leaderboard_response
+          description: 消息类型标识
+        players:
+          type: array
+          items:
+            $ref: '#/components/schemas/LeaderboardEntry'
+          description: 排行榜玩家列表
+    
+    LeaderboardEntry:
+      title: 排行榜条目
+      description: 单个玩家的排行榜信息
+      type: object
+      additionalProperties: false
+      required: [rank, player_id, elo, wins, losses, draws, country]
+      properties:
+        rank:
+          type: integer
+          minimum: 1
+          description: 排名（从 1 开始）
+        player_id:
+          type: string
+          description: 玩家 ID
+        elo:
+          type: integer
+          description: 当前 ELO
+        wins:
+          type: integer
+          description: 胜场数
+        losses:
+          type: integer
+          description: 负场数
+        draws:
+          type: integer
+          description: 平局数
+        country:
+          type: ['string', 'null']
+          description: 国家代码
+    
+    GameHistoryResponse:
+      title: 游戏历史响应
+      description: 对 get_game_history 请求的响应
+      type: object
+      additionalProperties: false
+      required: [type, games]
+      properties:
+        type:
+          type: string
+          const: game_history_response
+          description: 消息类型标识
+        games:
+          type: array
+          items:
+            $ref: '#/components/schemas/GameHistoryEntry'
+          description: 游戏历史列表
+    
+    GameHistoryEntry:
+      title: 游戏历史条目
+      description: 单场游戏的详细信息
+      type: object
+      additionalProperties: false
+      required: [game_id, opponent_id, opponent_elo, result,
+                 elo_change, rules, move_count, created_at]
+      properties:
+        game_id:
+          type: string
+          description: 游戏 ID
+        opponent_id:
+          type: string
+          description: 对手玩家 ID
+        opponent_elo:
+          type: integer
+          description: 对手当时 ELO
+        result:
+          type: string
+          enum: [win, loss, draw]
+          description: 游戏结果
+        elo_change:
+          type: integer
+          description: ELO 变化（正数为增加）
+        rules:
+          type: string
+          enum: [freestyle, renju]
+          description: 游戏规则
+        move_count:
+          type: integer
+          description: 回合数
+        created_at:
+          type: string
+          format: date-time
+          description: 游戏开始时间
+    
+    # ----------------------------------------------------------------------------
+    # 奖励系统
+    # ----------------------------------------------------------------------------
+    
+    AdBonusApplied:
+      title: 广告加成已应用
+      description: 确认广告加成已应用到玩家 ELO
+      type: object
+      additionalProperties: false
+      required: [type, game_id, multiplier, base_change,
+                 bonus, elo_before, elo_after, outcome]
+      properties:
+        type:
+          type: string
+          const: ad_bonus_applied
+          description: 消息类型标识
+        game_id:
+          type: string
+          description: 应用加成的游戏 ID
+        multiplier:
+          type: number
+          description: 应用的 ELO 乘数
+        base_change:
+          type: integer
+          description: 游戏本身的 ELO 变化
+        bonus:
+          type: integer
+          description: 额外加成 ELO
+        elo_before:
+          type: integer
+          description: 游戏前原始 ELO
+        elo_after:
+          type: integer
+          description: 应用加成后 ELO
+        outcome:
+          type: string
+          enum: [win, loss, draw]
+          description: 游戏结果
+    
+    # ----------------------------------------------------------------------------
+    # 昵称系统
+    # ----------------------------------------------------------------------------
+    
+    NicknameEnabled:
+      title: 昵称功能启用响应
+      description: 对 enable_nickname 请求的响应
+      type: object
+      additionalProperties: false
+      required: [type, success, message]
+      properties:
+        type:
+          type: string
+          const: nickname_enabled
+          description: 消息类型标识
+        success:
+          type: boolean
+          description: 是否成功
+        message:
+          type: string
+          description: 结果描述
+    
+    NicknameSet:
+      title: 昵称设置响应
+      description: 对 set_nickname 请求的响应
+      type: object
+      additionalProperties: false
+      required: [type, success, nickname, message]
+      properties:
+        type:
+          type: string
+          const: nickname_set
+          description: 消息类型标识
+        success:
+          type: boolean
+          description: 是否成功
+        nickname:
+          type: ['string', 'null']
+          description: 设置的昵称（失败时为 null）
+        message:
+          type: string
+          description: 结果描述
