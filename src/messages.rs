@@ -494,3 +494,323 @@ pub struct PendingGameInfo {
     /// Whether opponent has disconnected
     pub opponent_disconnected: bool,
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ============================================================================
+    // ServerMessage - HandshakeOk Tests
+    // ============================================================================
+
+    #[test]
+    fn test_handshake_ok_serialization() {
+        let msg = ServerMessage::HandshakeOk {
+            server_public_key: "server_pk_abc123".to_string(),
+            your_id: "player_xyz".to_string(),
+            your_elo: 1200,
+            your_nickname: Some("深蓝继承者".to_string()),
+        };
+
+        let json = serde_json::to_string(&msg).expect("Failed to serialize");
+        assert!(json.contains("handshake_ok"));
+        assert!(json.contains("player_xyz"));
+    }
+
+    #[test]
+    fn test_handshake_ok_deserialization() {
+        let json = r#"{
+            "type": "handshake_ok",
+            "server_public_key": "pk_test",
+            "your_id": "player123",
+            "your_elo": 1000,
+            "your_nickname": null
+        }"#;
+
+        let msg: ServerMessage = serde_json::from_str(json).expect("Failed to deserialize");
+        match msg {
+            ServerMessage::HandshakeOk { your_id, your_elo, your_nickname, .. } => {
+                assert_eq!(your_id, "player123");
+                assert_eq!(your_elo, 1000);
+                assert!(your_nickname.is_none());
+            },
+            _ => panic!("Expected HandshakeOk"),
+        }
+    }
+
+    // ============================================================================
+    // ServerMessage - Error Tests
+    // ============================================================================
+
+    #[test]
+    fn test_error_message_serialization() {
+        let msg = ServerMessage::Error {
+            code: 401,
+            message: "Not authenticated".to_string(),
+            hint: Some("Please login first".to_string()),
+        };
+
+        let json = serde_json::to_string(&msg).expect("Failed to serialize");
+        assert!(json.contains("error"));
+        assert!(json.contains("401"));
+    }
+
+    #[test]
+    fn test_error_message_without_hint() {
+        let msg =
+            ServerMessage::Error { code: 404, message: "Room not found".to_string(), hint: None };
+
+        let json = serde_json::to_string(&msg).expect("Failed to serialize");
+        let parsed: serde_json::Value = serde_json::from_str(&json).expect("Failed to parse");
+
+        assert!(parsed.get("hint").is_none() || parsed["hint"].is_null());
+    }
+
+    // ============================================================================
+    // ServerMessage - GameState Tests
+    // ============================================================================
+
+    #[test]
+    fn test_game_state_serialization() {
+        let msg = ServerMessage::GameState {
+            room_id: "room-123".to_string(),
+            status: "in_progress".to_string(),
+            board: vec![0u8; 225],
+            your_color: "black".to_string(),
+            opponent_id: "opponent_456".to_string(),
+            opponent_elo: 1100,
+            opponent_country: Some("CN".to_string()),
+            opponent_nickname: Some("代码之神".to_string()),
+            opponent_rank_name: "Novice".to_string(),
+            opponent_color: "white".to_string(),
+            next_turn: Some("white".to_string()),
+            can_move: false,
+            move_number: 1,
+            move_numbers: vec![0u32; 225],
+            time_limit: Some(30),
+            remaining_time: Some(25),
+            winner: None,
+            reason: None,
+            winning_line: None,
+            ad_bonus_available: Some(true),
+            elo_before: Some(1000),
+            base_change: Some(10),
+            bonus: Some(5),
+            elo_after: Some(1015),
+        };
+
+        let json = serde_json::to_string(&msg).expect("Failed to serialize");
+        assert!(json.contains("game_state"));
+        assert!(json.contains("room-123"));
+    }
+
+    #[test]
+    fn test_game_state_in_progress() {
+        let msg = ServerMessage::GameState {
+            room_id: "test-room".to_string(),
+            status: "in_progress".to_string(),
+            board: vec![0u8; 225],
+            your_color: "white".to_string(),
+            opponent_id: "black_player".to_string(),
+            opponent_elo: 1000,
+            opponent_country: None,
+            opponent_nickname: None,
+            opponent_rank_name: "Novice".to_string(),
+            opponent_color: "black".to_string(),
+            next_turn: Some("black".to_string()),
+            can_move: true,
+            move_number: 2,
+            move_numbers: vec![1, 2],
+            time_limit: Some(30),
+            remaining_time: Some(30),
+            winner: None,
+            reason: None,
+            winning_line: None,
+            ad_bonus_available: None,
+            elo_before: None,
+            base_change: None,
+            bonus: None,
+            elo_after: None,
+        };
+
+        // Use pattern matching instead of direct field access
+        match &msg {
+            ServerMessage::GameState { your_color, can_move, status, .. } => {
+                assert_eq!(your_color, "white");
+                assert!(*can_move);
+                assert_eq!(status, "in_progress");
+            },
+            _ => panic!("Expected GameState"),
+        }
+    }
+
+    #[test]
+    fn test_game_state_game_over() {
+        let msg = ServerMessage::GameState {
+            room_id: "test-room".to_string(),
+            status: "game_over".to_string(),
+            board: vec![0u8; 225],
+            your_color: "black".to_string(),
+            opponent_id: "white_player".to_string(),
+            opponent_elo: 1000,
+            opponent_country: None,
+            opponent_nickname: None,
+            opponent_rank_name: "Novice".to_string(),
+            opponent_color: "white".to_string(),
+            next_turn: None,
+            can_move: false,
+            move_number: 5,
+            move_numbers: vec![1, 2, 3, 4, 5],
+            time_limit: None,
+            remaining_time: None,
+            winner: Some("black".to_string()),
+            reason: Some("five_in_a_row".to_string()),
+            winning_line: Some(vec![3, 7, 7, 7, 7, 7]),
+            ad_bonus_available: Some(true),
+            elo_before: Some(1000),
+            base_change: Some(15),
+            bonus: Some(10),
+            elo_after: Some(1025),
+        };
+
+        match &msg {
+            ServerMessage::GameState { status, winner, can_move, .. } => {
+                assert_eq!(status, "game_over");
+                assert_eq!(winner, &Some("black".to_string()));
+                assert!(!can_move);
+            },
+            _ => panic!("Expected GameState"),
+        }
+    }
+
+    #[test]
+    fn test_game_state_draw() {
+        let msg = ServerMessage::GameState {
+            room_id: "draw-room".to_string(),
+            status: "game_over".to_string(),
+            board: vec![0u8; 225],
+            your_color: "black".to_string(),
+            opponent_id: "white_player".to_string(),
+            opponent_elo: 1000,
+            opponent_country: None,
+            opponent_nickname: None,
+            opponent_rank_name: "Novice".to_string(),
+            opponent_color: "white".to_string(),
+            next_turn: None,
+            can_move: false,
+            move_number: 225,
+            move_numbers: vec![0u32; 225],
+            time_limit: None,
+            remaining_time: None,
+            winner: None,
+            reason: Some("draw".to_string()),
+            winning_line: None,
+            ad_bonus_available: Some(false),
+            elo_before: Some(1000),
+            base_change: Some(0),
+            bonus: Some(0),
+            elo_after: Some(1000),
+        };
+
+        match &msg {
+            ServerMessage::GameState { winner, reason, .. } => {
+                assert!(winner.is_none());
+                assert_eq!(reason, &Some("draw".to_string()));
+            },
+            _ => panic!("Expected GameState"),
+        }
+    }
+
+    // ============================================================================
+    // ServerMessage - MatchFound Tests
+    // ============================================================================
+
+    #[test]
+    fn test_match_found_serialization() {
+        let msg = ServerMessage::MatchFound {
+            room_id: "match-123".to_string(),
+            player_black: "black_player".to_string(),
+            player_black_elo: 1000,
+            player_black_country: Some("CN".to_string()),
+            player_black_rank_name: "Novice".to_string(),
+            player_white: "white_player".to_string(),
+            player_white_elo: 1100,
+            player_white_country: Some("US".to_string()),
+            player_white_rank_name: "Intermediate".to_string(),
+            rules: "freestyle".to_string(),
+            your_color: "black".to_string(),
+        };
+
+        let json = serde_json::to_string(&msg).expect("Failed to serialize");
+        assert!(json.contains("match_found"));
+    }
+
+    // ============================================================================
+    // ClientMessage Tests
+    // ============================================================================
+
+    #[test]
+    fn test_client_message_make_move() {
+        let json = r#"{
+            "type": "make_move",
+            "room_id": "room-123",
+            "x": 7,
+            "y": 7
+        }"#;
+
+        let msg: ClientMessage = serde_json::from_str(json).expect("Failed to deserialize");
+        match msg {
+            ClientMessage::MakeMove { room_id, x, y } => {
+                assert_eq!(room_id, "room-123");
+                assert_eq!(x, 7);
+                assert_eq!(y, 7);
+            },
+            _ => panic!("Expected MakeMove"),
+        }
+    }
+
+    #[test]
+    fn test_client_message_resign() {
+        let json = r#"{
+            "type": "resign",
+            "room_id": "room-456"
+        }"#;
+
+        let msg: ClientMessage = serde_json::from_str(json).expect("Failed to deserialize");
+        match msg {
+            ClientMessage::Resign { room_id } => {
+                assert_eq!(room_id, "room-456");
+            },
+            _ => panic!("Expected Resign"),
+        }
+    }
+
+    #[test]
+    fn test_client_message_quick_match() {
+        let json = r#"{
+            "type": "quick_match",
+            "variant": "freestyle"
+        }"#;
+
+        let msg: ClientMessage = serde_json::from_str(json).expect("Failed to deserialize");
+        match msg {
+            ClientMessage::QuickMatch { variant } => {
+                assert_eq!(variant, "freestyle");
+            },
+            _ => panic!("Expected QuickMatch"),
+        }
+    }
+
+    // ============================================================================
+    // Message Type Discrimination Tests
+    // ============================================================================
+
+    #[test]
+    fn test_message_type_can_be_extracted() {
+        let json = r#"{"type": "error", "code": 500, "message": "test"}"#;
+        let value: serde_json::Value = serde_json::from_str(json).expect("Failed to parse");
+
+        let msg_type = value.get("type").and_then(|v| v.as_str());
+        assert_eq!(msg_type, Some("error"));
+    }
+}

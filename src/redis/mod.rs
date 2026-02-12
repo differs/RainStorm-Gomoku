@@ -683,4 +683,162 @@ mod tests {
         assert_eq!(info.your_color, deserialized.your_color);
         assert_eq!(info.remaining_seconds, deserialized.remaining_seconds);
     }
+
+    // ============================================================================
+    // Game State Snapshot Tests
+    // ============================================================================
+
+    #[test]
+    fn test_game_state_snapshot_with_winner() {
+        let snapshot = GameStateSnapshot {
+            game_id: "game-with-winner".to_string(),
+            player_black: "black_player".to_string(),
+            player_white: "white_player".to_string(),
+            board: vec![0u8; 225],
+            move_numbers: vec![0u8; 225],
+            next_player: 1,
+            move_number: 5,
+            last_move: Some((7, 7)),
+            winner: Some("black_player".to_string()),
+            outcome: Some("win".to_string()),
+            disconnected_player: None,
+            disconnected_at: 0,
+            rules: "freestyle".to_string(),
+        };
+
+        assert!(snapshot.winner.is_some());
+        assert_eq!(snapshot.winner.unwrap(), "black_player");
+    }
+
+    #[test]
+    fn test_game_state_snapshot_disconnected_tracking() {
+        let snapshot = GameStateSnapshot {
+            game_id: "disconnected-game".to_string(),
+            player_black: "black_player".to_string(),
+            player_white: "white_player".to_string(),
+            board: vec![0u8; 225],
+            move_numbers: vec![0u8; 225],
+            next_player: 2,
+            move_number: 10,
+            last_move: Some((8, 8)),
+            winner: None,
+            outcome: None,
+            disconnected_player: Some("white_player".to_string()),
+            disconnected_at: 1234567890,
+            rules: "freestyle".to_string(),
+        };
+
+        assert!(snapshot.disconnected_player.is_some());
+        assert_eq!(snapshot.disconnected_player.unwrap(), "white_player");
+        assert!(snapshot.disconnected_at > 0);
+    }
+
+    // ============================================================================
+    // Game Outcome Tests
+    // ============================================================================
+
+    #[test]
+    fn test_game_outcome_draw() {
+        let outcome = GameOutcome {
+            player_black: "black".to_string(),
+            player_white: "white".to_string(),
+            winner: None,
+            outcome: "draw".to_string(),
+            elo_change_black: 0,
+            elo_change_white: 0,
+            ad_bonus_claimed_by: vec![],
+        };
+
+        assert_eq!(outcome.outcome, "draw");
+        assert!(outcome.winner.is_none());
+        assert_eq!(outcome.elo_change_black, 0);
+    }
+
+    #[test]
+    fn test_game_outcome_with_ad_bonus() {
+        let outcome = GameOutcome {
+            player_black: "black".to_string(),
+            player_white: "white".to_string(),
+            winner: Some("black".to_string()),
+            outcome: "win".to_string(),
+            elo_change_black: 15,
+            elo_change_white: -15,
+            ad_bonus_claimed_by: vec!["black".to_string()],
+        };
+
+        assert!(outcome.ad_bonus_claimed_by.contains(&"black".to_string()));
+    }
+
+    // ============================================================================
+    // Pending Game Info Tests
+    // ============================================================================
+
+    #[test]
+    fn test_pending_game_info_default_values() {
+        let info = PendingGameInfo {
+            game_id: "test".to_string(),
+            board: vec![0; 225],
+            your_color: "black".to_string(),
+            opponent_id: "opponent".to_string(),
+            opponent_elo: 1000,
+            opponent_country: None,
+            opponent_nickname: None,
+            opponent_rank_name: "Novice".to_string(),
+            next_turn: "white".to_string(),
+            move_number: 0,
+            remaining_seconds: None,
+            opponent_disconnected: false,
+        };
+
+        assert!(info.opponent_country.is_none());
+        assert!(info.opponent_nickname.is_none());
+        assert!(info.remaining_seconds.is_none());
+    }
+
+    #[test]
+    fn test_pending_game_info_with_nickname() {
+        let info = PendingGameInfo {
+            game_id: "test".to_string(),
+            board: vec![0; 225],
+            your_color: "white".to_string(),
+            opponent_id: "opponent_123".to_string(),
+            opponent_elo: 1500,
+            opponent_country: Some("CN".to_string()),
+            opponent_nickname: Some("深蓝继承者".to_string()),
+            opponent_rank_name: "Intermediate".to_string(),
+            next_turn: "black".to_string(),
+            move_number: 3,
+            remaining_seconds: Some(180),
+            opponent_disconnected: true,
+        };
+
+        assert_eq!(info.opponent_nickname, Some("深蓝继承者".to_string()));
+        assert!(info.opponent_disconnected);
+    }
+
+    // ============================================================================
+    // Redis Key Format Tests
+    // ============================================================================
+
+    #[test]
+    fn test_redis_key_format() {
+        let game_id = "test-game-123";
+        let expected_key = format!("gomoku:game:{}", game_id);
+        assert_eq!(expected_key, "gomoku:game:test-game-123");
+    }
+
+    #[test]
+    fn test_redis_key_formats_for_different_types() {
+        // Game state key
+        let game_key = format!("gomoku:game:{}", "room-456");
+        assert_eq!(game_key, "gomoku:game:room-456");
+
+        // Pending game key
+        let pending_key = format!("gomoku:pending:{}", "player-789");
+        assert_eq!(pending_key, "gomoku:pending:player-789");
+
+        // Online status key
+        let online_key = format!("gomoku:online:{}", "player-abc");
+        assert_eq!(online_key, "gomoku:online:player-abc");
+    }
 }

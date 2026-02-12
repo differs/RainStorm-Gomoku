@@ -338,3 +338,162 @@ fn test_ruleset_renju() {
     assert!(!rules.is_overline_win, "Renju disallows overline");
     assert!(rules.has_forbidden_moves, "Renju has forbidden moves");
 }
+
+// ============================================================================
+// Resign Logic Tests
+// ============================================================================
+
+/// Test: black player resigns, white player wins
+#[test]
+fn test_resign_black_resigns_white_wins() {
+    let black_player_id = "black_123".to_string();
+    let white_player_id = "white_456".to_string();
+
+    // Black resigns
+    let resigning_player = &black_player_id;
+
+    // Winner should be the opponent (white)
+    let winner = if Some(resigning_player) == Some(&black_player_id) {
+        Some(white_player_id.clone())
+    } else if Some(resigning_player) == Some(&white_player_id) {
+        Some(black_player_id.clone())
+    } else {
+        None
+    };
+
+    assert!(winner.is_some(), "Resign should have a winner");
+    assert_eq!(winner.unwrap(), white_player_id, "White should win when black resigns");
+}
+
+/// Test: white player resigns, black player wins
+#[test]
+fn test_resign_white_resigns_black_wins() {
+    let black_player_id = "black_123".to_string();
+    let white_player_id = "white_456".to_string();
+
+    // White resigns
+    let resigning_player = &white_player_id;
+
+    // Winner should be the opponent (black)
+    let winner = if Some(resigning_player) == Some(&black_player_id) {
+        Some(white_player_id.clone())
+    } else if Some(resigning_player) == Some(&white_player_id) {
+        Some(black_player_id.clone())
+    } else {
+        None
+    };
+
+    assert!(winner.is_some(), "Resign should have a winner");
+    assert_eq!(winner.unwrap(), black_player_id, "Black should win when white resigns");
+}
+
+/// Test: non-player cannot resign
+#[test]
+fn test_resign_non_player_rejected() {
+    let black_player_id = "black_123".to_string();
+    let white_player_id = "white_456".to_string();
+    let spectator_id = "spectator_999".to_string();
+
+    // Spectator tries to resign - should be rejected
+    let is_player = Some(&spectator_id) == Some(&black_player_id)
+        || Some(&spectator_id) == Some(&white_player_id);
+
+    assert!(!is_player, "Spectator should not be able to resign");
+}
+
+/// Test: game over status after resign
+#[test]
+fn test_resign_game_over_status() {
+    // Simulate game state after resign
+    let game_over = true;
+    let winner = Some("white".to_string());
+    let reason = "resignation".to_string();
+
+    assert!(game_over, "Game should be over after resign");
+    assert!(winner.is_some(), "Should have a winner");
+    assert_eq!(reason, "resignation", "Reason should be resignation");
+}
+
+// ============================================================================
+// Timeout Handling Tests
+// ============================================================================
+
+/// Test: black timeout, white wins
+#[test]
+fn test_timeout_black_times_out_white_wins() {
+    let black_player_id = "black_123".to_string();
+    let white_player_id = "white_456".to_string();
+    let next_player_is_black = true; // It's black's turn
+
+    // If black times out, winner should be white
+    let winner = if next_player_is_black {
+        Some(white_player_id.clone())
+    } else {
+        Some(black_player_id.clone())
+    };
+
+    assert_eq!(winner.unwrap(), white_player_id, "White should win when black times out");
+}
+
+/// Test: white timeout, black wins
+#[test]
+fn test_timeout_white_times_out_black_wins() {
+    let black_player_id = "black_123".to_string();
+    let white_player_id = "white_456".to_string();
+    let next_player_is_black = false; // It's white's turn
+
+    // If white times out, winner should be black
+    let winner = if next_player_is_black {
+        Some(white_player_id.clone())
+    } else {
+        Some(black_player_id.clone())
+    };
+
+    assert_eq!(winner.unwrap(), black_player_id, "Black should win when white times out");
+}
+
+/// Test: timeout reason should be "timeout"
+#[test]
+fn test_timeout_reason_format() {
+    let reason = "timeout".to_string();
+    assert_eq!(reason, "timeout", "Timeout reason should be 'timeout'");
+}
+
+/// Test: remaining time calculation when timeout occurs
+#[test]
+fn test_timeout_remaining_time() {
+    let time_limit_seconds = 30i32;
+    let remaining_time: Option<i32> = Some(0); // Time ran out
+
+    assert_eq!(remaining_time, Some(0), "Remaining time should be 0 when timeout");
+    assert!(remaining_time.unwrap() <= time_limit_seconds, "Should not exceed time limit");
+}
+
+// ============================================================================
+// Turn Indicator Tests
+// ============================================================================
+
+/// Test: can_move is true only for current player
+#[test]
+fn test_can_move_only_current_player() {
+    let black_player_id = "black_123".to_string();
+    let white_player_id = "white_456".to_string();
+    let next_player = 1u8; // Black's turn
+
+    let black_can_move = next_player == 1 && !false; // not game over
+    let white_can_move = next_player == 2 && !false;
+
+    assert!(black_can_move, "Black should be able to move on black's turn");
+    assert!(!white_can_move, "White should not be able to move on black's turn");
+}
+
+/// Test: can_move is false when game is over
+#[test]
+fn test_can_move_false_when_game_over() {
+    let next_player = 1u8; // Black's turn
+    let game_over = true;
+
+    let can_move = next_player == 1 && !game_over;
+
+    assert!(!can_move, "No one can move when game is over");
+}

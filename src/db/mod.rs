@@ -651,7 +651,7 @@ impl PlayerDatabase {
 }
 
 /// A single game record from the database.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct GameHistory {
     /// Unique game identifier
     pub id: String,
@@ -673,4 +673,241 @@ pub struct GameHistory {
     pub move_count: i32,
     /// When the game was created
     pub created_at: chrono::DateTime<chrono::Utc>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // ============================================================================
+    // PlayerStats Tests
+    // ============================================================================
+
+    #[test]
+    fn test_player_stats_default() {
+        let stats = PlayerStats {
+            player_id: "test_player".to_string(),
+            elo: 1000,
+            wins: 10,
+            losses: 5,
+            draws: 2,
+            streak: 3,
+            max_streak: 5,
+            country: Some("CN".to_string()),
+            nickname: None,
+            nickname_set: false,
+        };
+
+        assert_eq!(stats.elo, 1000);
+        assert_eq!(stats.wins, 10);
+        assert!(!stats.nickname_set);
+    }
+
+    #[test]
+    fn test_player_stats_with_nickname() {
+        let stats = PlayerStats {
+            player_id: "test_player".to_string(),
+            elo: 1500,
+            wins: 20,
+            losses: 10,
+            draws: 3,
+            streak: 5,
+            max_streak: 8,
+            country: Some("US".to_string()),
+            nickname: Some("深蓝继承者".to_string()),
+            nickname_set: true,
+        };
+
+        assert_eq!(stats.nickname, Some("深蓝继承者".to_string()));
+        assert!(stats.nickname_set);
+    }
+
+    #[test]
+    fn test_player_stats_serialization() {
+        let stats = PlayerStats {
+            player_id: "abc123".to_string(),
+            elo: 1200,
+            wins: 15,
+            losses: 8,
+            draws: 1,
+            streak: 2,
+            max_streak: 6,
+            country: Some("JP".to_string()),
+            nickname: Some("棋王".to_string()),
+            nickname_set: true,
+        };
+
+        let serialized = serde_json::to_string(&stats).expect("Failed to serialize");
+        let deserialized: PlayerStats =
+            serde_json::from_str(&serialized).expect("Failed to deserialize");
+
+        assert_eq!(stats.player_id, deserialized.player_id);
+        assert_eq!(stats.elo, deserialized.elo);
+        assert_eq!(stats.nickname, deserialized.nickname);
+    }
+
+    // ============================================================================
+    // GameResult Tests
+    // ============================================================================
+
+    #[test]
+    fn test_game_result_parse_win() {
+        assert_eq!(GameResult::parse("win"), GameResult::Win);
+    }
+
+    #[test]
+    fn test_game_result_parse_loss() {
+        assert_eq!(GameResult::parse("loss"), GameResult::Loss);
+    }
+
+    #[test]
+    fn test_game_result_parse_draw() {
+        assert_eq!(GameResult::parse("draw"), GameResult::Draw);
+    }
+
+    #[test]
+    fn test_game_result_parse_invalid_defaults_to_loss() {
+        assert_eq!(GameResult::parse("invalid"), GameResult::Loss);
+        assert_eq!(GameResult::parse(""), GameResult::Loss);
+    }
+
+    #[test]
+    fn test_game_result_case_sensitivity() {
+        // GameResult::parse should be case sensitive based on current implementation
+        assert_eq!(GameResult::parse("WIN"), GameResult::Loss); // Not "win"
+        assert_eq!(GameResult::parse("LOSS"), GameResult::Loss); // Not "loss"
+    }
+
+    // ============================================================================
+    // GameHistory Tests
+    // ============================================================================
+
+    #[test]
+    fn test_game_history_black_wins() {
+        let history = GameHistory {
+            id: "game-123".to_string(),
+            player_black: "black_player".to_string(),
+            player_white: "white_player".to_string(),
+            winner: Some("black_player".to_string()),
+            result: "win".to_string(),
+            elo_change_black: 15,
+            elo_change_white: -15,
+            rules: "freestyle".to_string(),
+            move_count: 42,
+            created_at: chrono::Utc::now(),
+        };
+
+        assert_eq!(history.winner, Some("black_player".to_string()));
+        assert_eq!(history.elo_change_black, 15);
+    }
+
+    #[test]
+    fn test_game_history_white_wins() {
+        let history = GameHistory {
+            id: "game-456".to_string(),
+            player_black: "black_player".to_string(),
+            player_white: "white_player".to_string(),
+            winner: Some("white_player".to_string()),
+            result: "win".to_string(),
+            elo_change_black: -12,
+            elo_change_white: 12,
+            rules: "renju".to_string(),
+            move_count: 38,
+            created_at: chrono::Utc::now(),
+        };
+
+        assert_eq!(history.winner, Some("white_player".to_string()));
+        assert_eq!(history.elo_change_white, 12);
+    }
+
+    #[test]
+    fn test_game_history_draw() {
+        let history = GameHistory {
+            id: "game-789".to_string(),
+            player_black: "black_player".to_string(),
+            player_white: "white_player".to_string(),
+            winner: None,
+            result: "draw".to_string(),
+            elo_change_black: 0,
+            elo_change_white: 0,
+            rules: "freestyle".to_string(),
+            move_count: 225, // Full board
+            created_at: chrono::Utc::now(),
+        };
+
+        assert!(history.winner.is_none());
+        assert_eq!(history.result, "draw");
+        assert_eq!(history.elo_change_black, 0);
+    }
+
+    #[test]
+    fn test_game_history_serialization() {
+        let history = GameHistory {
+            id: "game-test".to_string(),
+            player_black: "player_a".to_string(),
+            player_white: "player_b".to_string(),
+            winner: Some("player_a".to_string()),
+            result: "win".to_string(),
+            elo_change_black: 20,
+            elo_change_white: -20,
+            rules: "freestyle".to_string(),
+            move_count: 25,
+            created_at: chrono::Utc::now(),
+        };
+
+        let serialized = serde_json::to_string(&history).expect("Failed to serialize");
+        let deserialized: GameHistory =
+            serde_json::from_str(&serialized).expect("Failed to deserialize");
+
+        assert_eq!(history.id, deserialized.id);
+        assert_eq!(history.winner, deserialized.winner);
+    }
+
+    // ============================================================================
+    // Win Rate Calculation Tests
+    // ============================================================================
+
+    #[test]
+    fn test_win_rate_calculation() {
+        let stats = PlayerStats {
+            player_id: "test".to_string(),
+            elo: 1000,
+            wins: 10,
+            losses: 10,
+            draws: 0,
+            streak: 0,
+            max_streak: 0,
+            country: None,
+            nickname: None,
+            nickname_set: false,
+        };
+
+        let total_games = stats.wins + stats.losses + stats.draws;
+        let win_rate = (stats.wins as f64 / total_games as f64) * 100.0;
+
+        assert_eq!(total_games, 20);
+        assert!((win_rate - 50.0).abs() < 0.001);
+    }
+
+    #[test]
+    fn test_win_rate_with_draws() {
+        let stats = PlayerStats {
+            player_id: "test".to_string(),
+            elo: 1000,
+            wins: 6,
+            losses: 2,
+            draws: 2,
+            streak: 0,
+            max_streak: 0,
+            country: None,
+            nickname: None,
+            nickname_set: false,
+        };
+
+        let total_games = stats.wins + stats.losses + stats.draws;
+        let win_rate = (stats.wins as f64 / total_games as f64) * 100.0;
+
+        assert_eq!(total_games, 10);
+        assert!((win_rate - 60.0).abs() < 0.001);
+    }
 }
