@@ -802,6 +802,10 @@ impl Bot {
             self.game_context.awaiting_confirmation = false;
         } else {
             // First game_state received - initialize game
+            // Reset game state from previous game
+            self.game_state.reset();
+            self.engine.reset();
+
             // Transition to InGame state
             self.status = BotStatus::InGame;
 
