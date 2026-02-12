@@ -206,13 +206,15 @@ pub enum ServerMessage {
         /// Estimated wait time in seconds
         estimated_wait: Option<u64>,
     },
-    /// ========== NEW SIMPLIFIED PROTOCOL ==========
+    /// ========== NEW UNIFIED GAME STATE PROTOCOL ==========
 
-    /// Game starting - sent to both players when match begins
-    #[serde(rename = "game_start")]
-    GameStart {
+    /// Unified game state message - replaces game_start, your_turn, opponent_moved
+    #[serde(rename = "game_state")]
+    GameState {
         /// Room ID
         room_id: String,
+        /// Game status: "waiting", "in_progress", "game_over"
+        status: String,
         /// Board state (225 bytes, 0=empty, 1=black, 2=white)
         board: Vec<u8>,
         /// Your color ("black" or "white")
@@ -229,77 +231,37 @@ pub enum ServerMessage {
         opponent_rank_name: String,
         /// Opponent's color
         opponent_color: String,
-        /// Who moves first ("black" or "white")
-        next_turn: String,
+        /// Who moves next ("black", "white", or null if game over)
+        next_turn: Option<String>,
+        /// Whether current player can make a move
+        can_move: bool,
         /// Current move number (count of non-zero pieces on board)
         move_number: u32,
         /// Move numbers for each cell (0 if empty, 1-N for move order)
-        move_numbers: Vec<u16>,
-    },
-
-    /// It's your turn to make a move
-    #[serde(rename = "your_turn")]
-    YourTurn {
-        /// Room ID
-        room_id: String,
-        /// Current move number
-        move_number: u32,
-        /// Your color
-        your_color: String,
-        /// Current board state
-        board: Vec<u8>,
-        /// Time limit for this move in seconds (from server config)
-        time_limit: u32,
-        /// Remaining time in seconds (accounting for any server-side elapsed time)
-        remaining_time: f32,
-    },
-
-    /// Opponent made a move
-    #[serde(rename = "opponent_moved")]
-    OpponentMoved {
-        /// Room ID
-        room_id: String,
-        /// Move number
-        move_number: u32,
-        /// Opponent's move coordinates
-        x: u8,
-        y: u8,
-        /// Updated board state
-        board: Vec<u8>,
-        /// Who moves next ("black" or "white")
-        next_turn: String,
-        /// Winner if game ended
+        move_numbers: Vec<u32>,
+        /// Time limit for moves in seconds
+        time_limit: Option<i32>,
+        /// Remaining time in seconds
+        remaining_time: Option<i32>,
+        /// Winner if game ended ("black", "white", "draw", or null)
         winner: Option<String>,
-        /// How long the opponent took for this move (in seconds)
-        move_time: f32,
-    },
-
-    /// Game ended
-    #[serde(rename = "game_over")]
-    GameOver {
-        /// Room ID
-        room_id: String,
-        /// Winner: "black", "white", or "draw"
-        winner: String,
-        /// Reason: "five_in_a_row", "resignation", "timeout", "draw"
-        reason: String,
-        /// Final board state
-        final_board: Vec<u8>,
-        /// Winning line (start and end points) - None for draw
-        winning_line: Option<(u8, u8, u8, u8)>,
-        /// Whether ad bonus is available for this game
-        ad_bonus_available: bool,
+        /// Reason for game end if over: "five_in_a_row", "resignation", "timeout", "draw"
+        reason: Option<String>,
+        /// Winning line coordinates (all points in the line)
+        winning_line: Option<Vec<u8>>,
+        /// Whether ad bonus is available
+        ad_bonus_available: Option<bool>,
         /// Player's ELO before the game
-        elo_before: i32,
+        elo_before: Option<i32>,
         /// Base ELO change from game (without ad bonus)
-        base_change: i32,
-        /// Bonus ELO from watching ad (0 if not watched yet)
-        bonus: i32,
+        base_change: Option<i32>,
+        /// Bonus ELO from watching ad
+        bonus: Option<i32>,
         /// Final ELO after game and bonus
-        elo_after: i32,
+        elo_after: Option<i32>,
     },
 
-    /// ========== END NEW PROTOCOL ==========
+    /// ========== END UNIFIED PROTOCOL ==========
 
     /// Move accepted (deprecated, use opponent_moved instead)
     #[serde(rename = "move_ok")]
@@ -308,32 +270,6 @@ pub enum ServerMessage {
         room_id: String,
         /// Move sequence number
         move_number: u32,
-    },
-    /// Current game state (deprecated, use new protocol instead)
-    #[serde(rename = "game_state")]
-    GameState {
-        /// Room ID
-        room_id: String,
-        /// Board state (225 bytes, 0=empty, 1=black, 2=white)
-        board: Vec<u8>,
-        /// Next player to move (1=black, 2=white)
-        next_player: u8,
-        /// Last move coordinates or None
-        last_move: Option<(u8, u8)>,
-        /// Total move count
-        move_number: u32,
-        /// Black player ID
-        player_black: String,
-        /// White player ID
-        player_white: String,
-        /// Black player's ELO
-        black_elo: i32,
-        /// White player's ELO
-        white_elo: i32,
-        /// Whether game is over
-        game_over: bool,
-        /// Winner player ID or None
-        winner: Option<String>,
     },
     /// Ping response
     #[serde(rename = "pong")]

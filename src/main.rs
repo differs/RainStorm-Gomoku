@@ -1205,8 +1205,9 @@ async fn handle_client_message(
                             std::mem::discriminant(&state_msg)
                         );
                         match state_msg {
-                            ServerMessage::GameStart {
+                            ServerMessage::GameState {
                                 room_id,
+                                status,
                                 board,
                                 your_color,
                                 opponent_id,
@@ -1216,13 +1217,25 @@ async fn handle_client_message(
                                 opponent_rank_name,
                                 opponent_color,
                                 next_turn,
+                                can_move,
                                 move_number,
                                 move_numbers,
+                                time_limit,
+                                remaining_time,
+                                winner,
+                                reason,
+                                winning_line,
+                                ad_bonus_available,
+                                elo_before,
+                                base_change,
+                                bonus,
+                                elo_after,
                             } => {
-                                info!("[Reconnect] GameStart: room={}, board_len={}, your_color={}, opponent={}, move_number={}",
-                                      room_id, board.len(), your_color, opponent_id, move_number);
-                                let game_state = Box::new(ServerMessage::GameStart {
+                                info!("[Reconnect] GameState: room={}, status={}, board_len={}, your_color={}, opponent={}, move_number={}",
+                                      room_id, status, board.len(), your_color, opponent_id, move_number);
+                                let game_state = Box::new(ServerMessage::GameState {
                                     room_id,
+                                    status,
                                     board,
                                     your_color,
                                     opponent_id,
@@ -1232,35 +1245,13 @@ async fn handle_client_message(
                                     opponent_rank_name,
                                     opponent_color,
                                     next_turn,
+                                    can_move,
                                     move_number,
                                     move_numbers,
-                                });
-                                Ok(Some(ServerMessage::ReconnectResponse {
-                                    game_id: game_id.clone(),
-                                    game_state: Some(game_state),
-                                }))
-                            },
-                            ServerMessage::GameOver {
-                                room_id,
-                                winner,
-                                reason,
-                                final_board,
-                                winning_line,
-                                ad_bonus_available,
-                                elo_before,
-                                base_change,
-                                bonus,
-                                elo_after,
-                            } => {
-                                info!(
-                                    "[Reconnect] GameOver: room={}, winner={}, reason={}",
-                                    room_id, winner, reason
-                                );
-                                let game_over_msg = Box::new(ServerMessage::GameOver {
-                                    room_id,
+                                    time_limit,
+                                    remaining_time,
                                     winner,
                                     reason,
-                                    final_board,
                                     winning_line,
                                     ad_bonus_available,
                                     elo_before,
@@ -1270,7 +1261,7 @@ async fn handle_client_message(
                                 });
                                 Ok(Some(ServerMessage::ReconnectResponse {
                                     game_id: game_id.clone(),
-                                    game_state: Some(game_over_msg),
+                                    game_state: Some(game_state),
                                 }))
                             },
                             other => {

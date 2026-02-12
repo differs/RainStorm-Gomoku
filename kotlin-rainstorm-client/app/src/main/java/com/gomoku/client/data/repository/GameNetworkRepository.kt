@@ -3,7 +3,6 @@ package com.gomoku.client.data.repository
 import com.gomoku.client.crypto.CryptoService
 import com.gomoku.client.crypto.KeyNotAuthenticatedException
 import com.gomoku.client.data.dto.*
-import com.gomoku.client.data.dto.GameStateWrapper
 import com.gomoku.client.data.websocket.GomokuWebSocketClient
 import com.gomoku.client.domain.model.*
 import com.gomoku.client.domain.model.Point
@@ -290,12 +289,12 @@ class GameNetworkRepository @Inject constructor(
                         }
                     }
 
-                    is GameStart -> {
-                        Timber.tag(TAG).d("🎮 GameStart: roomId=${message.roomId}, color=${message.yourColor}, opponent=${message.opponentId}")
+                    is GameState -> {
+                        Timber.tag(TAG).d("🎮 GameState: roomId=${message.roomId}, status=${message.status}, moveNumber=${message.moveNumber}")
                         val boardSize = kotlin.math.sqrt(message.board.size.toDouble()).toInt()
                         val board = Board.fromFlatList(message.board, boardSize)
                         val myColor = Stone.fromString(message.yourColor)
-                        val nextPlayer = Stone.fromString(message.nextTurn)
+                        val nextPlayer = message.nextTurn?.let { Stone.fromString(it) }
 
                         // Convert List<Int> to Map<Point, Int>
                         val moveNumbersMap = message.moveNumbers.mapIndexedNotNull { index, moveNum ->
@@ -306,46 +305,71 @@ class GameNetworkRepository @Inject constructor(
                             } else null
                         }.toMap()
 
-                        Timber.tag(TAG).d("🎮 GameStart: received ${moveNumbersMap.size} moveNumbers")
+                        when (message.status) {
+                            "waiting" -> {
+                                // Match found, waiting for game to start
+                                Timber.tag(TAG).d("🎮 GameState: match found, waiting for start")
+                            }
+                            "in_progress" -> {
+                                // Game in progress - update state
+                                if (message.moveNumbers.isNotEmpty() && moveNumbersMap.isNotEmpty()) {
+                                    // Restore or initial game state
+                                    stateRepository.restoreGameFromReconnect(
+                                        roomId = message.roomId,
+                                        board = board,
+                                        myColor = myColor,
+                                        nextPlayer = nextPlayer!!,
+                                        opponentId = message.opponentId,
+                                        opponentColor = Stone.fromString(message.opponentColor),
+                                        moveNumber = message.moveNumber,
+                                        opponentElo = message.opponentElo,
+                                        opponentCountry = message.opponentCountry,
+                                        opponentNickname = message.opponentNickname,
+                                        opponentRankName = message.opponentRankName,
+                                        moveNumbers = moveNumbersMap
+                                    )
+                                } else {
+                                    // New game start
+                                    stateRepository.processGameStart(
+                                        roomId = message.roomId,
+                                        board = board,
+                                        myColor = myColor,
+                                        nextPlayer = nextPlayer!!,
+                                        opponentId = message.opponentId,
+                                        opponentElo = message.opponentElo,
+                                        opponentNickname = message.opponentNickname,
+                                        opponentRankName = message.opponentRankName,
+                                        opponentCountry = message.opponentCountry,
+                                        variant = GameVariant.FREESTYLE,
+                                        moveNumbers = moveNumbersMap
+                                    )
+                                }
 
-                        stateRepository.processGameStart(
-                            roomId = message.roomId,
-                            board = board,
-                            myColor = myColor,
-                            nextPlayer = nextPlayer,
-                            opponentId = message.opponentId,
-                            opponentElo = message.opponentElo,
-                            opponentNickname = message.opponentNickname,
-                            opponentRankName = message.opponentRankName,
-                            opponentCountry = message.opponentCountry,
-                            variant = GameVariant.FREESTYLE,
-                            moveNumbers = moveNumbersMap
-                        )
-                    }
-
-                    is OpponentMoved -> {
-                        Timber.tag(TAG).d("� opponentMoved: x=${message.x}, y=${message.y}, num=${message.moveNumber}")
-                        val board = Board.fromFlatList(message.board, 15)
-                        val nextPlayer = Stone.fromString(message.nextTurn)
-                        stateRepository.processOpponentMoved(
-                            board = board,
-                            x = message.x,
-                            y = message.y,
-                            moveNumber = message.moveNumber,
-                            nextTurn = nextPlayer,
-                            moveTime = message.moveTime.toInt(),
-                            winner = message.winner
-                        )
-                    }
-
-                    is YourTurn -> {
-                        Timber.tag(TAG).d("🎯 YourTurn: num=${message.moveNumber}, color=${message.yourColor}")
-                        stateRepository.processYourTurn(
-                            moveNumber = message.moveNumber,
-                            yourColor = message.yourColor,
-                            remainingTime = message.remainingTime.toLong(),
-                            timeLimit = message.timeLimit
-                        )
+                                // Update turn timer if available
+                                message.timeLimit?.let { limit ->
+                                    message.remainingTime?.let { remaining ->
+                                        stateRepository.updateTurnTimer(
+                                            timeLimit = limit,
+                                            remainingMs = remaining * 1000L,
+                                            isMyTurn = message.canMove
+                                        )
+                                    }
+                                }
+                            }
+                            "game_over" -> {
+                                // Game over
+                                val winningLine = message.winningLine?.let { calculateWinningLine(it) }
+                                stateRepository.processGameOver(
+                                    winner = message.winner ?: "unknown",
+                                    finalBoard = board,
+                                    baseChange = message.baseChange ?: 0,
+                                    bonusChange = message.bonus ?: 0,
+                                    eloBefore = message.eloBefore ?: 0,
+                                    eloAfter = message.eloAfter ?: 0,
+                                    winningLine = winningLine
+                                )
+                            }
+                        }
                     }
 
                     is GameOver -> {
@@ -371,28 +395,29 @@ class GameNetworkRepository @Inject constructor(
                     is ReconnectResponse -> {
                         Timber.tag(TAG).d("🔄 ReconnectResponse: gameId=${message.gameId}")
                         message.gameState?.let { state ->
-                            when (state) {
-                                is GameStateWrapper.GameStartState -> {
-                                    val board = Board.fromFlatList(state.board, 15)
-                                    val myColor = Stone.fromString(state.yourColor)
-                                    val nextPlayer = Stone.fromString(state.nextTurn)
-                                    val opponentColor = Stone.fromString(state.opponentColor)
-                                    // Convert List<Int> to Map<Point, Int>
-                                    val moveNumbersMap = state.moveNumbers.mapIndexedNotNull { index, moveNum ->
-                                        if (moveNum > 0) {
-                                            val x = index % 15
-                                            val y = index / 15
-                                            Point(x, y) to moveNum
-                                        } else null
-                                    }.toMap()
+                            // Process the unified GameState
+                            val boardSize = kotlin.math.sqrt(state.board.size.toDouble()).toInt()
+                            val board = Board.fromFlatList(state.board, boardSize)
+                            val myColor = Stone.fromString(state.yourColor)
+                            val nextPlayer = state.nextTurn?.let { Stone.fromString(it) }
 
+                            val moveNumbersMap = state.moveNumbers.mapIndexedNotNull { index, moveNum ->
+                                if (moveNum > 0) {
+                                    val x = index % boardSize
+                                    val y = index / boardSize
+                                    Point(x, y) to moveNum
+                                } else null
+                            }.toMap()
+
+                            when (state.status) {
+                                "in_progress" -> {
                                     stateRepository.restoreGameFromReconnect(
                                         roomId = state.roomId,
                                         board = board,
                                         myColor = myColor,
-                                        nextPlayer = nextPlayer,
+                                        nextPlayer = nextPlayer!!,
                                         opponentId = state.opponentId,
-                                        opponentColor = opponentColor,
+                                        opponentColor = Stone.fromString(state.opponentColor),
                                         moveNumber = state.moveNumber,
                                         opponentElo = state.opponentElo,
                                         opponentCountry = state.opponentCountry,
@@ -401,20 +426,19 @@ class GameNetworkRepository @Inject constructor(
                                         moveNumbers = moveNumbersMap
                                     )
                                 }
-                                is GameStateWrapper.GameOverState -> {
-                                    // Handle game over on reconnect
-                                    val finalBoard = Board.fromFlatList(state.finalBoard, 15)
+                                "game_over" -> {
                                     val winningLine = state.winningLine?.let { calculateWinningLine(it) }
                                     stateRepository.processGameOver(
-                                        winner = state.winner,
-                                        finalBoard = finalBoard,
-                                        baseChange = 0,
-                                        bonusChange = 0,
-                                        eloBefore = 0,
-                                        eloAfter = 0,
+                                        winner = state.winner ?: "unknown",
+                                        finalBoard = board,
+                                        baseChange = state.baseChange ?: 0,
+                                        bonusChange = state.bonus ?: 0,
+                                        eloBefore = state.eloBefore ?: 0,
+                                        eloAfter = state.eloAfter ?: 0,
                                         winningLine = winningLine
                                     )
                                 }
+                                else -> {}
                             }
                         }
                         stateRepository.emitEvent(OnlineGameEvent.Reconnected)

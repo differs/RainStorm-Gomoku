@@ -163,18 +163,25 @@
       }
     },
     
-    "game_start": {
+    "game_state": {
+      "description": "统一游戏状态消息，替代 game_start/your_turn/opponent_moved",
       "type": "object",
       "additionalProperties": false,
-      "required": ["type", "room_id", "board", "your_color", "opponent_id", 
-                   "opponent_elo", "opponent_rank_name", "opponent_color", "next_turn"],
+      "required": ["type", "room_id", "status", "board", "your_color",
+                   "opponent_id", "opponent_elo", "opponent_rank_name",
+                   "next_turn", "move_number", "move_numbers"],
       "properties": {
-        "type": { "const": "game_start" },
+        "type": { "const": "game_state" },
         "room_id": { "type": "string" },
-        "board": { 
-          "type": "array", 
-          "items": { "type": "integer" }, 
-          "minItems": 225, 
+        "status": {
+          "type": "string",
+          "enum": ["waiting", "in_progress", "game_over"],
+          "description": "Game status: waiting=匹配中, in_progress=进行中, game_over=已结束"
+        },
+        "board": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 225,
           "maxItems": 225,
           "description": "225 bytes, 0=empty, 1=black, 2=white"
         },
@@ -185,47 +192,80 @@
         "opponent_nickname": { "type": ["string", "null"] },
         "opponent_rank_name": { "type": "string" },
         "opponent_color": { "type": "string", "enum": ["black", "white"] },
-        "next_turn": { "type": "string", "enum": ["black", "white"] },
-        "move_number": { 
-          "type": "integer", 
+        "next_turn": { "type": "string", "enum": ["black", "white", "null"] },
+        "can_move": { "type": "boolean", "description": "Whether current player can make a move" },
+        "move_number": {
+          "type": "integer",
           "minimum": 0,
           "description": "Current move number (count of non-zero pieces)"
+        },
+        "move_numbers": {
+          "type": "array",
+          "items": { "type": "integer" },
+          "minItems": 225,
+          "maxItems": 225,
+          "description": "Move sequence numbers for each position (0=empty, >0=move order)"
+        },
+        "time_limit": { "type": ["integer", "null"], "description": "Time limit in seconds" },
+        "remaining_time": { "type": ["integer", "null"], "description": "Seconds remaining" },
+        "winner": { "type": ["string", "null"], "description": "black, white, draw, or empty" },
+        "reason": { "type": ["string", "null"], "enum": ["five_in_a_row", "resignation", "timeout", "draw"] },
+        "winning_line": {
+          "type": ["array", "null"],
+          "items": { "type": "integer" },
+          "description": "[x1, y1, x2, y2, ...] - all points in winning line"
+        },
+        "ad_bonus_available": { "type": ["boolean", "null"] },
+        "elo_before": { "type": ["integer", "null"] },
+        "base_change": { "type": ["integer", "null"], "description": "ELO change from game (without bonus)" },
+        "bonus": { "type": ["integer", "null"], "description": "Bonus ELO from watching ad" },
+        "elo_after": { "type": ["integer", "null"], "description": "Final ELO after game and bonus" }
+      }
+    },
+
+    "match_found": {
+      "description": "匹配成功通知，收到后客户端准备接收 game_state",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "player_black", "player_black_elo",
+                   "player_black_rank_name", "player_white", "player_white_elo",
+                   "player_white_rank_name", "rules", "your_color"],
+      "properties": {
+        "type": { "const": "match_found" },
+        "room_id": { "type": "string" },
+        "player_black": { "type": "string" },
+        "player_black_elo": { "type": "integer" },
+        "player_black_country": { "type": ["string", "null"] },
+        "player_black_rank_name": { "type": "string" },
+        "player_white": { "type": "string" },
+        "player_white_elo": { "type": "integer" },
+        "player_white_country": { "type": ["string", "null"] },
+        "player_white_rank_name": { "type": "string" },
+        "rules": { "type": "string" },
+        "your_color": { "type": "string", "enum": ["black", "white"] }
+      }
+    },
+
+    "reconnect_response": {
+      "description": "恢复游戏响应",
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "game_id", "game_state"],
+      "properties": {
+        "type": { "const": "reconnect_response" },
+        "game_id": { "type": "string" },
+        "game_state": {
+          "oneOf": [
+            { "$ref": "#/definitions/game_state" },
+            { "type": "null" }
+          ],
+          "description": "game_state if game found/active, null if not found"
         }
       }
     },
-    
-    "your_turn": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "room_id", "move_number", "your_color", "remaining_time", "time_limit"],
-      "properties": {
-        "type": { "const": "your_turn" },
-        "room_id": { "type": "string" },
-        "move_number": { "type": "integer" },
-        "your_color": { "type": "string" },
-        "remaining_time": { "type": "integer", "description": "Seconds remaining" },
-        "time_limit": { "type": "integer", "description": "Time limit in seconds" }
-      }
-    },
-    
-    "opponent_moved": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "room_id", "move_number", "x", "y", "board", "next_turn"],
-      "properties": {
-        "type": { "const": "opponent_moved" },
-        "room_id": { "type": "string" },
-        "move_number": { "type": "integer" },
-        "x": { "type": "integer" },
-        "y": { "type": "integer" },
-        "board": { "type": "array", "items": { "type": "integer" } },
-        "next_turn": { "type": "string" },
-        "winner": { "type": ["string", "null"] },
-        "move_time": { "type": "number", "description": "Seconds taken for this move" }
-      }
-    },
-    
+
     "game_over": {
+      "description": "游戏结束详细结果（保留，仅用于兼容）",
       "type": "object",
       "additionalProperties": false,
       "required": ["type", "room_id", "winner", "reason", "final_board",
@@ -236,8 +276,8 @@
         "winner": { "type": "string", "description": "black, white, draw, or empty" },
         "reason": { "type": "string", "enum": ["five_in_a_row", "resignation", "timeout", "draw"] },
         "final_board": { "type": "array", "items": { "type": "integer" } },
-        "winning_line": { 
-          "type": ["array", "null"], 
+        "winning_line": {
+          "type": ["array", "null"],
           "items": { "type": "integer" },
           "description": "[x1, y1, x2, y2] - start and end points"
         },
@@ -246,24 +286,6 @@
         "base_change": { "type": "integer", "description": "ELO change from game (without bonus)" },
         "bonus": { "type": "integer", "description": "Bonus ELO from watching ad" },
         "elo_after": { "type": "integer", "description": "Final ELO after game and bonus" }
-      }
-    },
-    
-    "reconnect_response": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": ["type", "game_id", "game_state"],
-      "properties": {
-        "type": { "const": "reconnect_response" },
-        "game_id": { "type": "string" },
-        "game_state": { 
-          "oneOf": [
-            { "$ref": "#/definitions/game_start" },
-            { "$ref": "#/definitions/game_over" },
-            { "type": "null" }
-          ],
-          "description": "game_start if game in progress, game_over if ended, null if not found"
-        }
       }
     },
     

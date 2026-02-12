@@ -78,9 +78,10 @@ data class MatchmakingUpdate(
 }
 
 @Serializable
-@SerialName("game_start")
-data class GameStart(
+@SerialName("game_state")
+data class GameState(
     @SerialName("room_id") val roomId: String,
+    val status: String,
     val board: List<Int>,
     @SerialName("your_color") val yourColor: String,
     @SerialName("opponent_id") val opponentId: String,
@@ -89,39 +90,22 @@ data class GameStart(
     @SerialName("opponent_nickname") val opponentNickname: String? = null,
     @SerialName("opponent_rank_name") val opponentRankName: String = "Unknown",
     @SerialName("opponent_color") val opponentColor: String,
-    @SerialName("next_turn") val nextTurn: String,
+    @SerialName("next_turn") val nextTurn: String?,
+    val canMove: Boolean = false,
     @SerialName("move_number") val moveNumber: Int,
-    @SerialName("move_numbers") val moveNumbers: List<Int> = emptyList()
-) : ServerMessage() {
-    override val type: String = "game_start"
-}
-
-@Serializable
-@SerialName("your_turn")
-data class YourTurn(
-    @SerialName("room_id") val roomId: String,
-    @SerialName("move_number") val moveNumber: Int,
-    @SerialName("your_color") val yourColor: String,
-    val board: List<Int>,
-    @SerialName("time_limit") val timeLimit: Int = 60,
-    @SerialName("remaining_time") val remainingTime: Float = 60f
-) : ServerMessage() {
-    override val type: String = "your_turn"
-}
-
-@Serializable
-@SerialName("opponent_moved")
-data class OpponentMoved(
-    @SerialName("room_id") val roomId: String,
-    @SerialName("move_number") val moveNumber: Int,
-    val x: Int,
-    val y: Int,
-    val board: List<Int>,
-    @SerialName("next_turn") val nextTurn: String,
+    @SerialName("move_numbers") val moveNumbers: List<Int>,
+    @SerialName("time_limit") val timeLimit: Int? = null,
+    @SerialName("remaining_time") val remainingTime: Int? = null,
     val winner: String? = null,
-    @SerialName("move_time") val moveTime: Float = 0f
+    val reason: String? = null,
+    @SerialName("winning_line") val winningLine: List<Int>? = null,
+    @SerialName("ad_bonus_available") val adBonusAvailable: Boolean? = null,
+    @SerialName("elo_before") val eloBefore: Int? = null,
+    @SerialName("base_change") val baseChange: Int? = null,
+    val bonus: Int? = null,
+    @SerialName("elo_after") val eloAfter: Int? = null
 ) : ServerMessage() {
-    override val type: String = "opponent_moved"
+    override val type: String = "game_state"
 }
 
 @Serializable
@@ -227,42 +211,9 @@ data class ListPendingGamesResponse(
 @SerialName("reconnect_response")
 data class ReconnectResponse(
     @SerialName("game_id") val gameId: String,
-    @SerialName("game_state") val gameState: GameStateWrapper?
+    @SerialName("game_state") val gameState: GameState?
 ) : ServerMessage() {
     override val type: String = "reconnect_response"
-}
-
-@Serializable
-sealed class GameStateWrapper {
-    @Serializable
-    @SerialName("game_start")
-    data class GameStartState(
-        @SerialName("room_id") val roomId: String,
-        val board: List<Int>,
-        @SerialName("your_color") val yourColor: String,
-        @SerialName("opponent_id") val opponentId: String,
-        @SerialName("opponent_elo") val opponentElo: Int,
-        @SerialName("opponent_country") val opponentCountry: String?,
-        @SerialName("opponent_nickname") val opponentNickname: String?,
-        @SerialName("opponent_rank_name") val opponentRankName: String,
-        @SerialName("opponent_color") val opponentColor: String,
-        @SerialName("next_turn") val nextTurn: String,
-        @SerialName("move_number") val moveNumber: Int,
-        @SerialName("move_numbers") val moveNumbers: List<Int>
-    ) : GameStateWrapper()
-
-    @Serializable
-    @SerialName("game_over")
-    data class GameOverState(
-        @SerialName("room_id") val roomId: String,
-        val winner: String,
-        val reason: String,
-        @SerialName("final_board") val finalBoard: List<Int>,
-        @SerialName("ad_bonus_available") val adBonusAvailable: Boolean,
-        @SerialName("new_elo_black") val newEloBlack: Int,
-        @SerialName("new_elo_white") val newEloWhite: Int,
-        @SerialName("winning_line") val winningLine: List<Int>? = null
-    ) : GameStateWrapper()
 }
 
 @Serializable

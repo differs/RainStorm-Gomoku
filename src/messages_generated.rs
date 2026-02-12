@@ -60,9 +60,10 @@ pub enum ServerMessage {
     },
     #[serde(rename = "matchmaking_update")]
     MatchmakingUpdate { status: String, queue_size: i32, estimated_wait: Option<i32> },
-    #[serde(rename = "game_start")]
-    GameStart {
+    #[serde(rename = "game_state")]
+    GameState {
         room_id: String,
+        status: String,
         board: Vec<u8>,
         your_color: String,
         opponent_id: String,
@@ -71,43 +72,23 @@ pub enum ServerMessage {
         opponent_nickname: Option<String>,
         opponent_rank_name: String,
         opponent_color: String,
-        next_turn: String,
+        next_turn: Option<String>,
+        can_move: bool,
         move_number: u32,
-    },
-    #[serde(rename = "your_turn")]
-    YourTurn {
-        room_id: String,
-        move_number: u32,
-        your_color: String,
-        remaining_time: i32,
-        time_limit: i32,
-    },
-    #[serde(rename = "opponent_moved")]
-    OpponentMoved {
-        room_id: String,
-        move_number: u32,
-        x: u8,
-        y: u8,
-        board: Vec<u8>,
-        next_turn: String,
+        move_numbers: Vec<u32>,
+        time_limit: Option<i32>,
+        remaining_time: Option<i32>,
         winner: Option<String>,
-        move_time: f32,
-    },
-    #[serde(rename = "game_over")]
-    GameOver {
-        room_id: String,
-        winner: String,
-        reason: String,
-        final_board: Vec<u8>,
+        reason: Option<String>,
         winning_line: Option<Vec<u8>>,
-        ad_bonus_available: bool,
-        elo_before: i32,
-        base_change: i32,
-        bonus: i32,
-        elo_after: i32,
+        ad_bonus_available: Option<bool>,
+        elo_before: Option<i32>,
+        base_change: Option<i32>,
+        bonus: Option<i32>,
+        elo_after: Option<i32>,
     },
     #[serde(rename = "reconnect_response")]
-    ReconnectResponse { game_id: String, game_state: Option<serde_json::Value> },
+    ReconnectResponse { game_id: String, game_state: Option<Box<GameState>> },
     #[serde(rename = "list_pending_games_response")]
     ListPendingGamesResponse { games: Vec<PendingGameInfo> },
     #[serde(rename = "error")]
