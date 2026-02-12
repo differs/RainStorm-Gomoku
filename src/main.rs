@@ -234,13 +234,14 @@ async fn build_reconnect_from_finished_game(
     };
 
     // Calculate ELO changes
-    let (base_change, bonus) = match outcome {
+    let (base_change, bonus, opponent_elo) = match outcome {
         Some(o) => {
             let elo_change = if player_is_black { o.elo_change_black } else { o.elo_change_white };
+            let opp_elo = if player_is_black { o.elo_change_white } else { o.elo_change_black };
             // base_change is the absolute ELO change, bonus is 0 if not claimed yet
-            (elo_change, 0)
+            (elo_change, 0, your_elo_before + opp_elo)
         },
-        None => (0, 0),
+        None => (0, 0, 1500),
     };
 
     let elo_after = your_elo_before + base_change + bonus;
@@ -257,17 +258,31 @@ async fn build_reconnect_from_finished_game(
 
     ServerMessage::ReconnectResponse {
         game_id: game_id.to_string(),
-        game_state: Some(Box::new(ServerMessage::GameOver {
+        game_state: Some(Box::new(ServerMessage::GameState {
             room_id: game_id.to_string(),
-            winner: winner_str,
-            reason: "game_over".to_string(),
-            final_board: snapshot.board.clone(),
+            status: "game_over".to_string(),
+            board: snapshot.board.clone(),
+            your_color: if player_is_black { "black".to_string() } else { "white".to_string() },
+            opponent_id,
+            opponent_elo,
+            opponent_country: None,
+            opponent_nickname: None,
+            opponent_rank_name: EloCalculator::get_rank(opponent_elo).name.to_string(),
+            opponent_color: if player_is_black { "white".to_string() } else { "black".to_string() },
+            next_turn: None,
+            can_move: false,
+            move_number: snapshot.move_number,
+            move_numbers: vec![], // Not stored in Redis snapshot
+            time_limit: None,
+            remaining_time: None,
+            winner: Some(winner_str),
+            reason: Some("game_over".to_string()),
             winning_line: None, // Winning line not stored in Redis snapshot
-            ad_bonus_available,
-            elo_before: your_elo_before,
-            base_change,
-            bonus,
-            elo_after,
+            ad_bonus_available: Some(ad_bonus_available),
+            elo_before: Some(your_elo_before),
+            base_change: Some(base_change),
+            bonus: Some(bonus),
+            elo_after: Some(elo_after),
         })),
     }
 }
@@ -809,17 +824,20 @@ async fn handle_client_message(
                     });
 
                     match respond_rx.await {
-                        Ok(ServerMessage::GameStart { room_id: found_room_id, .. }) => {
-                            // Found the room!
-                            info!("Found player {} in room {}", pid, found_room_id);
-                            room_id = Some(found_room_id);
-                            break;
-                        },
-                        Ok(ServerMessage::GameOver { room_id: found_room_id, .. }) => {
-                            // Game already ended
-                            info!("Player {} was in ended room {}", pid, found_room_id);
-                            room_id = Some(found_room_id);
-                            break;
+                        Ok(ServerMessage::GameState { room_id: found_room_id, status, .. }) => {
+                            if status == "in_progress" {
+                                // Found the room with active game!
+                                info!("Found player {} in active room {}", pid, found_room_id);
+                                room_id = Some(found_room_id);
+                                break;
+                            } else if status == "game_over" {
+                                // Game already ended
+                                info!("Player {} was in ended room {}", pid, found_room_id);
+                                room_id = Some(found_room_id);
+                                break;
+                            } else {
+                                // Not in this room, continue searching
+                            }
                         },
                         _ => {
                             // Not in this room, continue searching
@@ -1137,8 +1155,9 @@ async fn handle_client_message(
                 });
 
                 match respond_rx.await {
-                    Ok(ServerMessage::GameStart {
+                    Ok(ServerMessage::GameState {
                         room_id: game_room_id,
+                        status,
                         board,
                         your_color,
                         opponent_id,
@@ -1150,7 +1169,13 @@ async fn handle_client_message(
                         next_turn,
                         move_number,
                         move_numbers: _,
+                        ..
                     }) => {
+                        // Only include in-progress games
+                        if status != "in_progress" {
+                            continue;
+                        }
+                        let next_turn_str = next_turn.unwrap_or_else(|| "black".to_string());
                         let opponent_elo = state.db.get_elo(&opponent_id).await;
                         let opponent_country_code =
                             Some(rainstorm::geo::get_country_from_ip(&opponent_id).0);
@@ -1164,13 +1189,10 @@ async fn handle_client_message(
                             opponent_country: opponent_country_code,
                             opponent_nickname,
                             opponent_rank_name,
-                            next_turn,
+                            next_turn: next_turn_str,
                             move_number,
                             remaining_seconds: None,
                         });
-                    },
-                    Ok(ServerMessage::GameOver { .. }) => {
-                        // Skip ended games
                     },
                     _ => {},
                 }
