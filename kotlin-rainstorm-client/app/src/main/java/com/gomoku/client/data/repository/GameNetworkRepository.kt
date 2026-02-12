@@ -199,9 +199,10 @@ class GameNetworkRepository @Inject constructor(
     }
 
     fun sendMove(x: Int, y: Int) {
-        Timber.tag(TAG).d("🎳 sendMove: x=$x, y=$y")
+        val game = stateRepository.currentGame.value
+        Timber.tag(TAG).d("🎳 sendMove: x=$x, y=$y, gameId=${game?.id}, moveNumber=${game?.moveNumber}")
         webSocketClient.sendMessage(ClientMessage.MakeMove(
-            roomId = stateRepository.currentGame.value?.id ?: "",
+            roomId = game?.id ?: "",
             x = x,
             y = y
         ))
@@ -295,6 +296,18 @@ class GameNetworkRepository @Inject constructor(
                         val board = Board.fromFlatList(message.board, boardSize)
                         val myColor = Stone.fromString(message.yourColor)
                         val nextPlayer = Stone.fromString(message.nextTurn)
+
+                        // Convert List<Int> to Map<Point, Int>
+                        val moveNumbersMap = message.moveNumbers.mapIndexedNotNull { index, moveNum ->
+                            if (moveNum > 0) {
+                                val x = index % boardSize
+                                val y = index / boardSize
+                                Point(x, y) to moveNum
+                            } else null
+                        }.toMap()
+
+                        Timber.tag(TAG).d("🎮 GameStart: received ${moveNumbersMap.size} moveNumbers")
+
                         stateRepository.processGameStart(
                             roomId = message.roomId,
                             board = board,
@@ -305,7 +318,8 @@ class GameNetworkRepository @Inject constructor(
                             opponentNickname = message.opponentNickname,
                             opponentRankName = message.opponentRankName,
                             opponentCountry = message.opponentCountry,
-                            variant = GameVariant.FREESTYLE
+                            variant = GameVariant.FREESTYLE,
+                            moveNumbers = moveNumbersMap
                         )
                     }
 
@@ -458,7 +472,27 @@ class GameNetworkRepository @Inject constructor(
 
                     is ErrorMessage -> {
                         Timber.tag(TAG).e("❌ ErrorMessage: code=${message.code}, msg=${message.message}")
-                        stateRepository.emitEvent(UiEvent.ShowError("${message.message} (${message.code})"))
+
+                        // 自动重连处理 - Player not found 表示需要重新 handshake
+                        if (message.message.contains("Player not found", ignoreCase = true)) {
+                            Timber.tag(TAG).w("⚠️ Player not found error, triggering full reconnect with handshake...")
+                            // 断开连接并重新握手
+                            webSocketClient.disconnect()
+                            scope.launch {
+                                delay(500) // 等待断开
+                                Timber.tag(TAG).d("🔄 Reconnecting WebSocket...")
+                                webSocketClient.connect(serverUrl).fold(
+                                    onSuccess = {
+                                        Timber.tag(TAG).d("🔄 WebSocket reconnected, handshake will be triggered by ConnectionManager")
+                                    },
+                                    onFailure = { e ->
+                                        Timber.tag(TAG).e(e, "❌ Reconnect failed")
+                                    }
+                                )
+                            }
+                        } else {
+                            stateRepository.emitEvent(UiEvent.ShowError("${message.message} (${message.code})"))
+                        }
                     }
 
                     else -> {

@@ -95,6 +95,13 @@ pub enum RoomCommand {
     },
     /// Stop the room service
     Stop,
+    /// Reconnect a player (update their WebSocket sender)
+    Reconnect {
+        /// Player reconnecting
+        player_id: String,
+        /// New WebSocket sender
+        tx: mpsc::UnboundedSender<ServerMessage>,
+    },
 }
 
 /// Room info for listing (used by rooms_list API)
@@ -138,8 +145,8 @@ pub struct RoomState {
     pub _rules: Ruleset,
     /// Board cells (225 bytes, 0=empty, 1=black, 2=white)
     pub board: Vec<u8>,
-    /// Move numbers for each cell (0 if not played)
-    pub move_numbers: Vec<u8>,
+    /// Move numbers for each cell (0 if not played, up to 225)
+    pub move_numbers: Vec<u16>,
     /// Next player to move (1=black, 2=white)
     pub next_player: u8,
     /// Total number of moves made
@@ -185,7 +192,7 @@ impl RoomState {
             id,
             _rules: rules,
             board: vec![0u8; 225],
-            move_numbers: vec![0u8; 225],
+            move_numbers: vec![0u16; 225],
             next_player: 1,
             move_number: 0,
             last_move: None,
@@ -413,6 +420,21 @@ impl RoomService {
                             let detail = self.handle_query_room_detail().await;
                             let _ = respond_to.send(detail);
                         },
+                        RoomCommand::Reconnect { player_id, tx } => {
+                            info!("[Reconnect] Player {} reconnecting", player_id);
+                            let mut state = self.state.write().await;
+
+                            // Check if player is black or white
+                            if state.black_player.as_ref() == Some(&player_id) {
+                                *self.black_tx.write().await = Some(tx);
+                                info!("[Reconnect] Updated black player's WebSocket sender");
+                            } else if state.white_player.as_ref() == Some(&player_id) {
+                                *self.white_tx.write().await = Some(tx);
+                                info!("[Reconnect] Updated white player's WebSocket sender");
+                            } else {
+                                warn!("[Reconnect] Player {} not found in room", player_id);
+                            }
+                        },
                         RoomCommand::Stop => {
                             info!("Room {} received stop command", self.state.read().await.id);
                             self.cleanup().await;
@@ -638,7 +660,7 @@ impl RoomService {
                 opponent_color: "white".to_string(),
                 next_turn: next_turn.to_string(),
                 move_number,
-                move_numbers: state.move_numbers.clone(),
+                move_numbers: state.move_numbers.iter().map(|&n| n as u16).collect(),
             };
             let _ = black_tx.send(msg);
             info!("[StartGame] Sent game_start to black player");
@@ -661,7 +683,7 @@ impl RoomService {
                 opponent_color: "black".to_string(),
                 next_turn: next_turn.to_string(),
                 move_number,
-                move_numbers: state.move_numbers.clone(),
+                move_numbers: state.move_numbers.iter().map(|&n| n as u16).collect(),
             };
             let _ = white_tx.send(msg);
             info!("[StartGame] Sent game_start to white player");
@@ -1008,7 +1030,7 @@ impl RoomService {
         state.turn_started_at = chrono::Utc::now().timestamp_millis();
 
         state.board[idx] = state.next_player;
-        state.move_numbers[idx] = state.move_number as u8 + 1;
+        state.move_numbers[idx] = state.move_number as u16 + 1;
         state.move_number += 1;
         state.last_move = Some((x, y));
         state.next_player = if state.next_player == 1 { 2 } else { 1 };

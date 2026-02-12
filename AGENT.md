@@ -24,11 +24,24 @@ adb shell pm uninstall -k org.wedevs.gomokurainstorm && adb install -r app-debug
 ### 服务端重启
 
 ```bash
-# 杀掉旧进程
-pkill -f rainstorm-server
+# 1. 强制杀掉旧进程（确保完全关闭）
+kill -9 $(pgrep -f rainstorm-server)
 
-# 启动新进程（后台运行，日志输出到文件）
+# 2. 启动新进程（后台运行，日志输出到文件）
 nohup /home/de/works/rainstorm/target/release/rainstorm-server > /home/de/works/rainstorm/logs/server.log 2>&1 &
+
+# 3. 验证重启成功
+sleep 2 && ss -tlnp | grep 8765
+```
+
+### 检查服务端是否重启成功
+
+```bash
+# 检查端口是否监听
+ss -tlnp | grep 8765
+
+# 预期输出类似：
+# LISTEN 0 1024 *:8765 *:* users:(("rainstorm-serve",pid=XXX,fd=XX))
 ```
 
 ### 服务端日志位置

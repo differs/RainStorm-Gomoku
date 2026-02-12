@@ -89,7 +89,9 @@ data class GameStart(
     @SerialName("opponent_nickname") val opponentNickname: String? = null,
     @SerialName("opponent_rank_name") val opponentRankName: String = "Unknown",
     @SerialName("opponent_color") val opponentColor: String,
-    @SerialName("next_turn") val nextTurn: String
+    @SerialName("next_turn") val nextTurn: String,
+    @SerialName("move_number") val moveNumber: Int,
+    @SerialName("move_numbers") val moveNumbers: List<Int> = emptyList()
 ) : ServerMessage() {
     override val type: String = "game_start"
 }

@@ -64,10 +64,7 @@ class MakeMoveUseCase @Inject constructor(
         if (!game.isMyTurn) return false
         if (!game.board.isValidMove(point)) return false
 
-        // Optimistic update
-        stateRepository.optimisticMove(point)
-
-        // Send to server
+        // 只发送落子消息到服务器，完全以服务器为准
         networkRepository.sendMove(point.x, point.y)
         return true
     }

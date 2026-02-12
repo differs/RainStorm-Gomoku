@@ -214,16 +214,10 @@ class OnlineGameViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                // Optimistic update via state repository
-                stateRepository.optimisticMove(point)
-
-                // Send to server
+                // 只发送落子消息到服务器，等待服务器确认
+                // 完全以服务器为准，不做乐观更新
                 networkRepository.sendMove(point.x, point.y)
-
-                // Update UI state
-                val newMoveNumber = game.moveNumber + 1
-                _gameUiState.value = _gameUiState.value.withNewMove(point, newMoveNumber)
-                _onlineGameEvents.emit(OnlineGameEvent.MoveMade)
+                Timber.tag(TAG).d("🎳 makeMove: sent move to server, waiting for confirmation")
             } catch (e: Exception) {
                 _uiEvents.emit(UiEvent.ShowError("Move failed: ${e.message}"))
             }

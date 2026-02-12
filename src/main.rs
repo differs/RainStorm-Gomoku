@@ -1184,7 +1184,14 @@ async fn handle_client_message(
             info!("[Reconnect] Player {} requesting reconnect to game {}", pid, game_id);
 
             if let Some(room_handle) = state.rooms.get(&*game_id) {
-                info!("[Reconnect] Found room in memory, sending GetFullState command");
+                info!("[Reconnect] Found room in memory, registering player WebSocket sender");
+
+                // First, register/update the player's WebSocket sender
+                let _ = room_handle
+                    .send(RoomCommand::Reconnect { player_id: pid.clone(), tx: tx.clone() });
+
+                // Then get the full game state
+                info!("[Reconnect] Sending GetFullState command");
                 let (respond_tx, respond_rx) = tokio::sync::oneshot::channel();
                 let _ = room_handle.send(RoomCommand::GetFullState {
                     player_id: pid.clone(),

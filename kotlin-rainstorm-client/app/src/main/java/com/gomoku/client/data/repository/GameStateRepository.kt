@@ -198,9 +198,10 @@ class GameStateRepository @Inject constructor(
         opponentNickname: String?,
         opponentRankName: String,
         opponentCountry: String?,
-        variant: GameVariant
+        variant: GameVariant,
+        moveNumbers: Map<Point, Int> = emptyMap()
     ) {
-        Timber.tag(TAG).d("🎮 processGameStart: roomId=$roomId, myColor=$myColor, nextPlayer=$nextPlayer")
+        Timber.tag(TAG).d("🎮 processGameStart: roomId=$roomId, myColor=$myColor, nextPlayer=$nextPlayer, moveNumbers=${moveNumbers.size}")
 
         val current = _currentGame.value
 
@@ -227,13 +228,13 @@ class GameStateRepository @Inject constructor(
                 opponentNickname = opponentNickname,
                 opponentRankName = opponentRankName,
                 opponentCountry = opponentCountry,
-                moveNumbers = emptyMap(),
+                moveNumbers = moveNumbers,
                 lastMovesHistory = emptyList(),
                 winningLine = null
             )
             _currentGame.value = gameRoom
             _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.FOUND)
-            Timber.tag(TAG).d("✅ New game created: $roomId")
+            Timber.tag(TAG).d("✅ New game created: $roomId with ${moveNumbers.size} moveNumbers")
         }
 
         _gameStatus.value = GameStatus.IN_PROGRESS

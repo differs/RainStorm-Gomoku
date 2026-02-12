@@ -234,7 +234,7 @@ pub enum ServerMessage {
         /// Current move number (count of non-zero pieces on board)
         move_number: u32,
         /// Move numbers for each cell (0 if empty, 1-N for move order)
-        move_numbers: Vec<u8>,
+        move_numbers: Vec<u16>,
     },
 
     /// It's your turn to make a move
