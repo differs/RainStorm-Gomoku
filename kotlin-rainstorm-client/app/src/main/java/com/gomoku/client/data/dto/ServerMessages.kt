@@ -135,31 +135,6 @@ data class GameOver(
 }
 
 @Serializable
-@SerialName("game_state")
-data class GameStateMessage(
-    @SerialName("room_id") val roomId: String,
-    val board: List<Int>,
-    @SerialName("next_player") val nextPlayer: Int,
-    @SerialName("last_move") val lastMove: List<Int>? = null,
-    @SerialName("move_number") val moveNumber: Int,
-    @SerialName("player_black") val playerBlack: String,
-    @SerialName("player_white") val playerWhite: String,
-    @SerialName("black_elo") val blackElo: Int,
-    @SerialName("white_elo") val whiteElo: Int,
-    @SerialName("game_over") val gameOver: Boolean,
-    val winner: String? = null
-) : ServerMessage() {
-    override val type: String = "game_state"
-
-    // Helper to convert List<Int>? to Point?
-    fun getLastMovePoint(): Point? {
-        return lastMove?.let { coords ->
-            if (coords.size >= 2) Point(coords[0], coords[1]) else null
-        }
-    }
-}
-
-@Serializable
 @SerialName("pong")
 data class Pong(
     val timestamp: Long
