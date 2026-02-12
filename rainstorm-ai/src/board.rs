@@ -1,7 +1,5 @@
 use std::fmt;
 
-pub const BOARD_SIZE: usize = 15;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Player {
     None,
@@ -76,11 +74,9 @@ impl Bitboard {
             high: self.high | other.high,
         }
     }
+}
     pub fn intersect(&self, other: Bitboard) -> Bitboard {
-        Bitboard {
-            low: self.low & other.low,
-            high: self.high & other.high,
-        }
+        Bitboard { low: self.low & other.low, high: self.high & other.high }
     }
 
     fn shl(&self, shift: usize) -> Bitboard {
@@ -88,10 +84,7 @@ impl Bitboard {
             return *self;
         }
         if shift >= 128 {
-            Bitboard {
-                low: 0,
-                high: self.low << (shift - 128),
-            }
+            Bitboard { low: 0, high: self.low << (shift - 128) }
         } else if shift >= 64 {
             Bitboard {
                 low: 0,
@@ -110,10 +103,7 @@ impl Bitboard {
             return *self;
         }
         if shift >= 128 {
-            Bitboard {
-                low: self.high >> (shift - 128),
-                high: 0,
-            }
+            Bitboard { low: self.high >> (shift - 128), high: 0 }
         } else if shift >= 64 {
             Bitboard {
                 low: (self.high >> (shift - 64)) | (self.low << (128 - shift)),

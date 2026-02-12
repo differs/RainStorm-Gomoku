@@ -602,148 +602,15 @@ impl Bot {
                 );
             },
 
-            // ========== NEW SIMPLIFIED PROTOCOL ==========
-            "game_start" => {
-                // Game is starting, set up game state
-                let room_id = msg["room_id"].as_str().unwrap_or("");
-                let your_color = msg["your_color"].as_str().unwrap_or("black");
-                let opponent_id = msg["opponent_id"].as_str().unwrap_or("");
-                let opponent_color = msg["opponent_color"].as_str().unwrap_or("white");
-                let next_turn = msg["next_turn"].as_str().unwrap_or("black");
-
-                info!(
-                    "Game started! Room: {}, Your color: {}, Opponent: {} ({})",
-                    room_id, your_color, opponent_id, opponent_color
-                );
-
-                // Reset game state
-                self.game_state.reset();
-                self.engine.reset();
-                self.room_id = Some(room_id.to_string());
-                self.ws.set_room_id(room_id.to_string());
-
-                // Set player color
-                self.player_color =
-                    if your_color == "white" { PlayerColor::White } else { PlayerColor::Black };
-
-                // Set InGame state BEFORE calling make_move
-                self.state = BotState::InGame(InGameState {
-                    room_id: room_id.to_string(),
-                    is_my_turn: next_turn == your_color,
-                    awaiting_confirmation: false,
-                    move_in_flight: false,
-                    last_move_number: 0,
-                });
-
-                // If it's our turn, make a move
-                if next_turn == your_color {
-                    info!("It's our turn! Making move...");
-                    self.make_move().await?;
-                } else {
-                    info!("Waiting for opponent to move...");
-                }
+            // ========== UNIFIED GAME STATE PROTOCOL ==========
+            "game_state" => {
+                // Unified game state message (replaces game_start, your_turn, opponent_moved)
+                self.handle_game_state(msg).await?;
             },
 
-            "your_turn" => {
-                // It's our turn to make a move
-                let room_id = msg["room_id"].as_str().unwrap_or("");
-                let move_number = msg["move_number"].as_u64().unwrap_or(0);
-                let your_color = msg["your_color"].as_str().unwrap_or("black");
+            // ========== END UNIFIED PROTOCOL ==========
 
-                info!("It's our turn! Move #{}", move_number);
-
-                // Sync board state from server
-                if let Some(board) = msg["board"].as_array() {
-                    self.game_state.sync_from_server_board(board);
-                    let board_u8: Vec<u8> =
-                        board.iter().filter_map(|v| v.as_u64().map(|n| n as u8)).collect();
-                    self.engine.sync_from_board(&board_u8);
-                }
-
-                // Ensure we're in InGame state and it's our turn
-                if !matches!(self.state, BotState::InGame(_)) {
-                    self.state = BotState::InGame(InGameState {
-                        room_id: room_id.to_string(),
-                        is_my_turn: true,
-                        awaiting_confirmation: false,
-                        move_in_flight: false,
-                        last_move_number: move_number as u32,
-                    });
-                } else {
-                    // Update existing state
-                    if let BotState::InGame(state) = &mut self.state {
-                        state.is_my_turn = true;
-                        state.room_id = room_id.to_string();
-                        state.last_move_number = move_number as u32;
-                    }
-                }
-
-                // Make our move
-                self.make_move().await?;
-            },
-
-            "opponent_moved" => {
-                // Opponent made a move
-                let room_id = msg["room_id"].as_str().unwrap_or("");
-                let move_number = msg["move_number"].as_u64().unwrap_or(0);
-                let x = msg["x"].as_u64().unwrap_or(0);
-                let y = msg["y"].as_u64().unwrap_or(0);
-                let next_turn = msg["next_turn"].as_str().unwrap_or("black");
-                let winner = msg["winner"].as_str();
-
-                info!("Opponent made move #{} at ({}, {})", move_number, x, y);
-
-                // Sync board state
-                if let Some(board) = msg["board"].as_array() {
-                    self.game_state.sync_from_server_board(board);
-                    let board_u8: Vec<u8> =
-                        board.iter().filter_map(|v| v.as_u64().map(|n| n as u8)).collect();
-                    self.engine.sync_from_board(&board_u8);
-                }
-
-                // Check if game ended
-                if let Some(winner_id) = winner {
-                    let reason = msg["reason"].as_str().unwrap_or("unknown");
-                    info!("Game over! Winner: {}, Reason: {}", winner_id, reason);
-                    self.game_state.set_game_over();
-                    self.end_game();
-                    return Ok(());
-                }
-
-                // If it's our turn, make a move
-                if next_turn == "black" && self.player_color == PlayerColor::Black {
-                    info!("It's our turn! Making move...");
-                    self.make_move().await?;
-                } else if next_turn == "white" && self.player_color == PlayerColor::White {
-                    info!("It's our turn! Making move...");
-                    self.make_move().await?;
-                } else {
-                    info!("Waiting for opponent...");
-                }
-            },
-
-            "game_over" => {
-                // Game ended
-                let room_id = msg["room_id"].as_str().unwrap_or("");
-                let winner = msg["winner"].as_str().unwrap_or("draw");
-                let reason = msg["reason"].as_str().unwrap_or("unknown");
-
-                info!("Game over! Room: {}, Winner: {}, Reason: {}", room_id, winner, reason);
-                self.game_state.set_game_over();
-                self.end_game();
-
-                // Schedule restart if quick_match is enabled
-                if self.quick_match {
-                    self.restart_at =
-                        Some(Instant::now() + Duration::from_secs(GAME_OVER_RESTART_DELAY_SECS));
-                    self.state = BotState::WaitingForRestart;
-                    info!("Restart scheduled in {} seconds", GAME_OVER_RESTART_DELAY_SECS);
-                }
-            },
-
-            // ========== END NEW PROTOCOL ==========
-
-            // Legacy messages (for backward compatibility)
+            // Room messages
             "room_created" => {
                 let room_id = msg["room_id"].as_str().unwrap_or("unknown");
                 info!("Room created successfully: {}", room_id);
@@ -758,19 +625,13 @@ impl Bot {
                 );
             },
             "match_found" => {
-                // Legacy match_found - just log it for now
                 let room_id = msg["room_id"].as_str().unwrap_or("");
                 let your_color = msg["your_color"].as_str().unwrap_or("black");
-                info!("Match found (legacy): room={}, color={}", room_id, your_color);
-            },
-            "game_state" => {
-                // Legacy game_state - for backward compatibility
-                self.handle_game_state(msg).await?;
+                info!("Match found: room={}, color={}", room_id, your_color);
             },
             "move_ok" => {
-                // Legacy move_ok - just log it
                 let move_number = msg["move_number"].as_u64().unwrap_or(0);
-                info!("Move accepted (legacy): #{}", move_number);
+                info!("Move accepted: #{}", move_number);
             },
             "error" => {
                 self.handle_error(msg).await?;
@@ -784,6 +645,18 @@ impl Bot {
             "stats_response" | "leaderboard_response" | "game_history_response" | "pong" => {
                 debug!("Received response: {}", msg_type);
             },
+            "list_pending_games_response" => {
+                if let Some(games) = msg["games"].as_array() {
+                    info!("Pending games: {} available", games.len());
+                    for (i, game) in games.iter().enumerate() {
+                        if let Some(game_id) = game["game_id"].as_str() {
+                            info!("  [{}] Game: {}", i + 1, game_id);
+                        }
+                    }
+                } else {
+                    debug!("No games in pending_games_response");
+                }
+            },
             _ => {
                 debug!("Unknown message type: {}", msg_type);
             },
@@ -794,44 +667,110 @@ impl Bot {
 
     async fn handle_game_state(&mut self, msg: serde_json::Value) -> Result<()> {
         let room_id = msg["room_id"].as_str().unwrap_or("");
+        let status = msg["status"].as_str().unwrap_or("unknown");
+        let your_color = msg["your_color"].as_str().unwrap_or("black");
+        let next_turn = msg["next_turn"].as_str();
+        let can_move = msg["can_move"].as_bool().unwrap_or(false);
         let move_number = msg["move_number"].as_u64().unwrap_or(0) as u32;
-        let next_player = msg["next_player"].as_u64().unwrap_or(1);
-        let game_over = msg["game_over"].as_bool().unwrap_or(false);
+        let winner = msg["winner"].as_str();
+        let reason = msg["reason"].as_str();
 
-        if game_over {
-            info!("Game is over according to game_state");
-            self.game_state.set_game_over();
-            self.end_game();
-            return Ok(());
-        }
+        info!(
+            "Game state: room={}, status={}, your_color={}, next_turn={:?}, can_move={}, move={}",
+            room_id, status, your_color, next_turn, can_move, move_number
+        );
 
+        // Sync board state from server
         if let Some(board) = msg["board"].as_array() {
             self.game_state.sync_from_server_board(board);
-
             let board_u8: Vec<u8> =
                 board.iter().filter_map(|v| v.as_u64().map(|n| n as u8)).collect();
             self.engine.sync_from_board(&board_u8);
         }
 
-        debug!(
-            "Game state: room={}, move={}, next_player={}, game_over={}",
-            room_id, move_number, next_player, game_over
-        );
+        // Check if game is over
+        if status == "game_over" || winner.is_some() {
+            info!("Game over! Winner: {:?}, Reason: {:?}", winner, reason);
+            self.game_state.set_game_over();
+            self.end_game();
 
-        if let BotState::InGame(state) = &mut self.state {
-            let should_move = (next_player == 1 && self.player_color == PlayerColor::Black)
-                || (next_player == 2 && self.player_color == PlayerColor::White);
-
-            state.is_my_turn = should_move && !state.awaiting_confirmation;
-            state.last_move_number = move_number;
-            self.awaiting_game_state_since = None;
-
-            // Only make a move if:
-            // 1. It's our turn AND
-            // 2. We don't have a move already in flight
-            if state.is_my_turn && !state.move_in_flight {
-                self.make_move().await?;
+            // Handle restart if quick_match is enabled
+            if self.quick_match {
+                self.restart_at =
+                    Some(Instant::now() + Duration::from_secs(GAME_OVER_RESTART_DELAY_SECS));
+                self.state = BotState::WaitingForRestart;
+                info!("Game over, restart scheduled in {} seconds", GAME_OVER_RESTART_DELAY_SECS);
             }
+            return Ok(());
+        }
+
+        // Determine expected next player color
+        let expected_next_color = next_turn.and_then(|t| {
+            if t == "black" {
+                Some(PlayerColor::Black)
+            } else if t == "white" {
+                Some(PlayerColor::White)
+            } else {
+                None
+            }
+        });
+
+        // Update game state
+        let mut should_make_move = false;
+        match &mut self.state {
+            BotState::InGame(state) => {
+                // Initialize on first game_state
+                if state.room_id != room_id {
+                    state.room_id = room_id.to_string();
+                }
+                state.last_move_number = move_number;
+
+                // Only make move if:
+                // 1. It's our turn (next_turn matches our color)
+                // 2. Server says we can move (can_move=true)
+                // 3. We haven't made a move for this turn yet (not move_in_flight)
+                if let Some(next_color) = expected_next_color {
+                    let is_our_turn = next_color == self.player_color;
+                    should_make_move = is_our_turn && can_move && !state.move_in_flight;
+
+                    if is_our_turn {
+                        state.is_my_turn = true;
+                    }
+                }
+
+                // Reset flags since server state is source of truth
+                state.move_in_flight = false;
+                state.awaiting_confirmation = false;
+            },
+            _ => {
+                // First game_state received - initialize game
+                self.room_id = Some(room_id.to_string());
+                self.ws.set_room_id(room_id.to_string());
+
+                self.player_color =
+                    if your_color == "white" { PlayerColor::White } else { PlayerColor::Black };
+
+                self.state = BotState::InGame(InGameState {
+                    room_id: room_id.to_string(),
+                    is_my_turn: expected_next_color == Some(self.player_color),
+                    awaiting_confirmation: false,
+                    move_in_flight: false,
+                    last_move_number: move_number,
+                });
+
+                // Check if we should make first move
+                if let Some(next_color) = expected_next_color {
+                    should_make_move = next_color == self.player_color && can_move;
+                }
+            },
+        }
+
+        self.awaiting_game_state_since = None;
+
+        // Make move if conditions are met
+        if should_make_move {
+            info!("It's our turn (move {}), making move...", move_number);
+            self.make_move().await?;
         }
 
         Ok(())
@@ -991,31 +930,38 @@ impl Bot {
 
         eprintln!("[DEBUG] make_move: got mutex lock");
 
-        // Get current state
-        let is_my_turn = if let BotState::InGame(state) = &self.state {
-            state.is_my_turn
-        } else {
-            eprintln!("[DEBUG] make_move: not in game state!");
-            false
+        // Check game state before proceeding
+        let (is_my_turn, last_move_number, room_id) = match &self.state {
+            BotState::InGame(state) => {
+                // Double-check conditions before making move
+                if state.move_in_flight {
+                    eprintln!("[DEBUG] make_move: move already in flight, skipping");
+                    return Ok(());
+                }
+                (state.is_my_turn, state.last_move_number, state.room_id.clone())
+            },
+            _ => {
+                eprintln!("[DEBUG] make_move: not in game state!");
+                return Ok(());
+            },
         };
 
-        eprintln!("[DEBUG] make_move: is_my_turn={}", is_my_turn);
-
-        // Set flags if it's our turn
-        if is_my_turn {
-            if let BotState::InGame(state) = &mut self.state {
-                state.awaiting_confirmation = true;
-                state.is_my_turn = false;
-                eprintln!("[DEBUG] make_move: set awaiting_confirmation=true");
-            }
-        }
-
-        drop(guard);
+        eprintln!("[DEBUG] make_move: is_my_turn={}, last_move={}", is_my_turn, last_move_number);
 
         if !is_my_turn {
             eprintln!("[DEBUG] make_move: not my turn, exiting");
             return Ok(());
         }
+
+        // Mark move as in flight IMMEDIATELY to prevent race conditions
+        // This must be done BEFORE we compute the move
+        if let BotState::InGame(state) = &mut self.state {
+            state.move_in_flight = true;
+            state.is_my_turn = false; // No longer our turn until server confirms
+            eprintln!("[DEBUG] make_move: set move_in_flight=true");
+        }
+
+        drop(guard);
 
         let start = Instant::now();
         let my_color = self.player_color.to_player();

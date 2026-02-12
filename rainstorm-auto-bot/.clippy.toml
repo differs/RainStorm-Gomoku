@@ -1,0 +1,2 @@
+# Clippy configuration file
+# Note: Lint severity levels (warn/deny) are configured in rust-toolchain.toml or via RUSTFLAGS

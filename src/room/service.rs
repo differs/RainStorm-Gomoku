@@ -2004,7 +2004,7 @@ impl RoomService {
                     None
                 } else {
                     Board::find_winning_line_from_board(board, lx, ly, player)
-                        .map(|wl| (wl.start.0, wl.start.1, wl.end.0, wl.end.1))
+                        .map(|wl| vec![wl.start.0, wl.start.1, wl.end.0, wl.end.1])
                 }
             })
         };

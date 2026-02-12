@@ -21,6 +21,10 @@ pub mod room;
 pub mod room_manager;
 pub mod state;
 
+// Loom concurrency tests (only available with loom feature)
+#[cfg(feature = "loom")]
+pub mod loom_tests;
+
 // Re-export types from modules
 pub use self::config::Config;
 pub use self::crypto::CryptoService;

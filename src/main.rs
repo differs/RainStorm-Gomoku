@@ -1192,6 +1192,7 @@ async fn handle_client_message(
                             next_turn: next_turn_str,
                             move_number,
                             remaining_seconds: None,
+                            opponent_disconnected: false,
                         });
                     },
                     _ => {},
@@ -1456,26 +1457,8 @@ async fn handle_client_message(
                 }));
             }
 
-            // Check if nickname is available
-            match state.db.is_nickname_available(nickname).await {
-                Ok(false) => {
-                    return Ok(Some(ServerMessage::NicknameSet {
-                        success: false,
-                        nickname: None,
-                        message: "This nickname is already taken.".to_string(),
-                    }));
-                },
-                Ok(true) => {
-                    // Nickname is available, proceed to set it
-                },
-                Err(e) => {
-                    return Ok(Some(ServerMessage::NicknameSet {
-                        success: false,
-                        nickname: None,
-                        message: format!("Database error: {}", e),
-                    }));
-                },
-            }
+            // Note: Nickname uniqueness is NOT enforced - multiple players can share the same nickname
+            // This is by design for flexibility
 
             match state.db.set_nickname(pid, nickname).await {
                 Ok(true) => {

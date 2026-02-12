@@ -356,8 +356,8 @@ pub enum ServerMessage {
         reason: String,
         /// Final board state
         final_board: Vec<u8>,
-        /// Winning line (start and end points) - None for draw
-        winning_line: Option<(u8, u8, u8, u8)>,
+        /// Winning line coordinates (all points in the line) - None for draw
+        winning_line: Option<Vec<u8>>,
         /// Black player final ELO
         new_elo_black: i32,
         /// White player final ELO
@@ -491,4 +491,6 @@ pub struct PendingGameInfo {
     pub move_number: u32,
     /// Remaining seconds before timeout (None if not applicable)
     pub remaining_seconds: Option<i32>,
+    /// Whether opponent has disconnected
+    pub opponent_disconnected: bool,
 }

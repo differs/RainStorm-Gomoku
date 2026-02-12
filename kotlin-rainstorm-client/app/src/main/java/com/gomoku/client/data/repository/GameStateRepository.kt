@@ -503,6 +503,31 @@ class GameStateRepository @Inject constructor(
     }
 
     /**
+     * 更新计时器（根据服务器时间）
+     */
+    fun updateTurnTimer(timeLimit: Int, remainingMs: Long, isMyTurn: Boolean) {
+        _isMyTurnTimer.value = isMyTurn
+        _turnTimeRemaining.value = remainingMs
+        _turnTimeLimit.value = timeLimit
+
+        // 如果是我方回合且还有时间，启动倒计时
+        if (isMyTurn && remainingMs > 0) {
+            val job = scope.launch {
+                var remaining = remainingMs
+                while (remaining > 0 && isActive) {
+                    delay(1000)
+                    remaining -= 1000
+                    _turnTimeRemaining.value = remaining
+                }
+            }
+            stopTurnTimer()
+            timerJob.set(job)
+        } else {
+            stopTurnTimer()
+        }
+    }
+
+    /**
       * 获取当前计时器状态（用于重连）
       */
     fun getTimerState(): Pair<Long?, Int> {

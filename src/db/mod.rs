@@ -550,20 +550,21 @@ impl PlayerDatabase {
 
     /// Set a player's nickname
     ///
-    /// Returns true if the nickname was set successfully, false if nickname feature
-    /// is not enabled or nickname is already taken.
+    /// Returns true if the nickname was set successfully.
     /// The nickname must be 1-50 characters.
+    /// Note: Nickname uniqueness is NOT enforced - multiple players can share the same nickname.
     pub async fn set_nickname(&self, player_id: &str, nickname: &str) -> Result<bool, sqlx::Error> {
         let nickname = nickname.trim();
         if nickname.is_empty() || nickname.len() > 50 {
             return Ok(false);
         }
 
+        // Always allow setting nickname (no uniqueness check)
         let result = sqlx::query(
             r#"
             UPDATE player_stats
             SET nickname = $2, updated_at = NOW()
-            WHERE player_id = $1 AND (nickname IS NULL OR nickname != $2)
+            WHERE player_id = $1
             "#,
         )
         .bind(player_id)

@@ -494,6 +494,7 @@ impl RedisService {
                     } else {
                         None
                     },
+                    opponent_disconnected: s.disconnected_player.is_some(),
                 }))
             },
             None => Ok(None),
@@ -542,6 +543,8 @@ pub struct PendingGameInfo {
     pub move_number: u32,
     /// Remaining seconds before timeout
     pub remaining_seconds: Option<i32>,
+    /// Whether opponent has disconnected
+    pub opponent_disconnected: bool,
 }
 
 #[cfg(test)]
