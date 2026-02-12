@@ -21,7 +21,7 @@ class PreferencesManager @Inject constructor(
     companion object {
         private val KEY_THEME = stringPreferencesKey("app_theme")
         private val KEY_USER_NICKNAME = stringPreferencesKey("user_nickname")
-        private const val DEFAULT_SERVER_URL = "ws://107.172.252.250:8765/ws"
+        private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
         private val DEFAULT_THEME = AppTheme.CLASSIC.name
     }
 

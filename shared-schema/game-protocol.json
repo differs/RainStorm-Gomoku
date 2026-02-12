@@ -1,0 +1,325 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Gomoku Game Protocol",
+  "description": "Shared schema for WebSocket communication between Rust server and Kotlin Android client",
+  "version": "1.0.0",
+  
+  "type": "object",
+  
+  "definitions": {
+    
+    "========== CLIENT MESSAGES ==========": {},
+    
+    "handshake": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "public_key", "timestamp"],
+      "properties": {
+        "type": { "const": "handshake" },
+        "public_key": { "type": "string" },
+        "timestamp": { "type": "integer" }
+      }
+    },
+    
+    "quick_match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "variant"],
+      "properties": {
+        "type": { "const": "quick_match" },
+        "variant": { "type": "string", "enum": ["freestyle", "renju"] }
+      }
+    },
+    
+    "cancel_match": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "cancel_match" } }
+    },
+    
+    "make_move": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "x", "y"],
+      "properties": {
+        "type": { "const": "make_move" },
+        "room_id": { "type": "string" },
+        "x": { "type": "integer", "minimum": 0, "maximum": 14 },
+        "y": { "type": "integer", "minimum": 0, "maximum": 14 }
+      }
+    },
+    
+    "resign": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id"],
+      "properties": {
+        "type": { "const": "resign" },
+        "room_id": { "type": "string" }
+      }
+    },
+    
+    "reconnect": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "game_id"],
+      "properties": {
+        "type": { "const": "reconnect" },
+        "game_id": { "type": "string" }
+      }
+    },
+    
+    "list_pending_games": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "list_pending_games" } }
+    },
+    
+    "ping": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "timestamp"],
+      "properties": {
+        "type": { "const": "ping" },
+        "timestamp": { "type": "integer" }
+      }
+    },
+    
+    "get_stats": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "player_id"],
+      "properties": {
+        "type": { "const": "get_stats" },
+        "player_id": { "type": ["string", "null"] }
+      }
+    },
+    
+    "get_leaderboard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "limit"],
+      "properties": {
+        "type": { "const": "get_leaderboard" },
+        "limit": { "type": ["integer", "null"] }
+      }
+    },
+    
+    "request_ad_bonus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": { "type": { "const": "request_ad_bonus" } }
+    },
+    
+    "========== SERVER MESSAGES ==========": {},
+    
+    "handshake_ok": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "server_public_key", "your_id", "your_elo", "your_nickname"],
+      "properties": {
+        "type": { "const": "handshake_ok" },
+        "server_public_key": { "type": "string" },
+        "your_id": { "type": "string" },
+        "your_elo": { "type": "integer" },
+        "your_nickname": { "type": ["string", "null"] }
+      }
+    },
+    
+    "match_found": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "player_black", "player_black_elo", 
+                   "player_black_rank_name", "player_white", "player_white_elo", 
+                   "player_white_rank_name", "rules", "your_color"],
+      "properties": {
+        "type": { "const": "match_found" },
+        "room_id": { "type": "string" },
+        "player_black": { "type": "string" },
+        "player_black_elo": { "type": "integer" },
+        "player_black_country": { "type": ["string", "null"] },
+        "player_black_rank_name": { "type": "string" },
+        "player_white": { "type": "string" },
+        "player_white_elo": { "type": "integer" },
+        "player_white_country": { "type": ["string", "null"] },
+        "player_white_rank_name": { "type": "string" },
+        "rules": { "type": "string" },
+        "your_color": { "type": "string", "enum": ["black", "white"] }
+      }
+    },
+    
+    "matchmaking_update": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "status", "queue_size"],
+      "properties": {
+        "type": { "const": "matchmaking_update" },
+        "status": { "type": "string", "enum": ["searching", "found", "cancelled"] },
+        "queue_size": { "type": "integer" },
+        "estimated_wait": { "type": ["integer", "null"] }
+      }
+    },
+    
+    "game_start": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "board", "your_color", "opponent_id", 
+                   "opponent_elo", "opponent_rank_name", "opponent_color", "next_turn"],
+      "properties": {
+        "type": { "const": "game_start" },
+        "room_id": { "type": "string" },
+        "board": { 
+          "type": "array", 
+          "items": { "type": "integer" }, 
+          "minItems": 225, 
+          "maxItems": 225,
+          "description": "225 bytes, 0=empty, 1=black, 2=white"
+        },
+        "your_color": { "type": "string", "enum": ["black", "white"] },
+        "opponent_id": { "type": "string" },
+        "opponent_elo": { "type": "integer" },
+        "opponent_country": { "type": ["string", "null"], "description": "ISO 3166-1 alpha-2" },
+        "opponent_nickname": { "type": ["string", "null"] },
+        "opponent_rank_name": { "type": "string" },
+        "opponent_color": { "type": "string", "enum": ["black", "white"] },
+        "next_turn": { "type": "string", "enum": ["black", "white"] },
+        "move_number": { 
+          "type": "integer", 
+          "minimum": 0,
+          "description": "Current move number (count of non-zero pieces)"
+        }
+      }
+    },
+    
+    "your_turn": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "move_number", "your_color", "remaining_time", "time_limit"],
+      "properties": {
+        "type": { "const": "your_turn" },
+        "room_id": { "type": "string" },
+        "move_number": { "type": "integer" },
+        "your_color": { "type": "string" },
+        "remaining_time": { "type": "integer", "description": "Seconds remaining" },
+        "time_limit": { "type": "integer", "description": "Time limit in seconds" }
+      }
+    },
+    
+    "opponent_moved": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "move_number", "x", "y", "board", "next_turn"],
+      "properties": {
+        "type": { "const": "opponent_moved" },
+        "room_id": { "type": "string" },
+        "move_number": { "type": "integer" },
+        "x": { "type": "integer" },
+        "y": { "type": "integer" },
+        "board": { "type": "array", "items": { "type": "integer" } },
+        "next_turn": { "type": "string" },
+        "winner": { "type": ["string", "null"] },
+        "move_time": { "type": "number", "description": "Seconds taken for this move" }
+      }
+    },
+    
+    "game_over": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "winner", "reason", "final_board",
+                   "ad_bonus_available", "elo_before", "base_change", "bonus", "elo_after"],
+      "properties": {
+        "type": { "const": "game_over" },
+        "room_id": { "type": "string" },
+        "winner": { "type": "string", "description": "black, white, draw, or empty" },
+        "reason": { "type": "string", "enum": ["five_in_a_row", "resignation", "timeout", "draw"] },
+        "final_board": { "type": "array", "items": { "type": "integer" } },
+        "winning_line": { 
+          "type": ["array", "null"], 
+          "items": { "type": "integer" },
+          "description": "[x1, y1, x2, y2] - start and end points"
+        },
+        "ad_bonus_available": { "type": "boolean" },
+        "elo_before": { "type": "integer" },
+        "base_change": { "type": "integer", "description": "ELO change from game (without bonus)" },
+        "bonus": { "type": "integer", "description": "Bonus ELO from watching ad" },
+        "elo_after": { "type": "integer", "description": "Final ELO after game and bonus" }
+      }
+    },
+    
+    "reconnect_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "game_id", "game_state"],
+      "properties": {
+        "type": { "const": "reconnect_response" },
+        "game_id": { "type": "string" },
+        "game_state": { 
+          "oneOf": [
+            { "$ref": "#/definitions/game_start" },
+            { "$ref": "#/definitions/game_over" },
+            { "type": "null" }
+          ],
+          "description": "game_start if game in progress, game_over if ended, null if not found"
+        }
+      }
+    },
+    
+    "list_pending_games_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "games"],
+      "properties": {
+        "type": { "const": "list_pending_games_response" },
+        "games": { 
+          "type": "array",
+          "items": { "$ref": "#/definitions/pending_game_info" }
+        }
+      }
+    },
+    
+    "pending_game_info": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["game_id", "player_black", "player_white", "move_number", 
+                   "your_color", "opponent_id", "opponent_elo", "opponent_rank_name"],
+      "properties": {
+        "game_id": { "type": "string" },
+        "player_black": { "type": "string" },
+        "player_white": { "type": "string" },
+        "move_number": { "type": "integer" },
+        "your_color": { "type": "string", "enum": ["black", "white"] },
+        "opponent_id": { "type": "string" },
+        "opponent_elo": { "type": "integer" },
+        "opponent_rank_name": { "type": "string" },
+        "opponent_disconnected": { "type": "boolean", "default": false },
+        "remaining_seconds": { "type": ["integer", "null"] }
+      }
+    },
+    
+    "error": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "code", "message"],
+      "properties": {
+        "type": { "const": "error" },
+        "code": { "type": "integer" },
+        "message": { "type": "string" },
+        "hint": { "type": ["string", "null"] }
+      }
+    },
+    
+    "move_ok": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type", "room_id", "move_number"],
+      "properties": {
+        "type": { "const": "move_ok" },
+        "room_id": { "type": "string" },
+        "move_number": { "type": "integer" }
+      }
+    }
+  }
+}

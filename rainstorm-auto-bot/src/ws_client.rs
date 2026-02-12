@@ -374,7 +374,7 @@ impl WebSocketClient {
         Ok(())
     }
 
-    pub async fn set_nickname(&mut self, nickname: &str, signature: &str) -> Result<()> {
+    pub async fn set_nickname(&mut self, nickname: &str, signature: &str) -> Result<Option<bool>> {
         let msg = ClientMessage::SetNickname {
             nickname: nickname.to_string(),
             signature: signature.to_string(),
@@ -382,7 +382,36 @@ impl WebSocketClient {
         let json = serde_json::to_string(&msg)?;
         self.send_raw(&json).await?;
         info!("Sent set_nickname: {}", nickname);
-        Ok(())
+
+        // Wait for nickname_set response
+        let response = self
+            .receive()
+            .await
+            .ok_or_else(|| anyhow::anyhow!("set_nickname: no response from server"))?;
+
+        let msg_type = response["type"]
+            .as_str()
+            .ok_or_else(|| anyhow::anyhow!("set_nickname response missing type field"))?;
+
+        match msg_type {
+            "nickname_set" => {
+                let success = response["success"].as_bool().unwrap_or(false);
+                if success {
+                    info!("Nickname set successfully!");
+                    Ok(Some(true))
+                } else {
+                    let message = response["message"].as_str().unwrap_or("unknown");
+                    warn!("Failed to set nickname: {}", message);
+                    Ok(Some(false))
+                }
+            },
+            "error" => {
+                let code = response["code"].as_i64().unwrap_or(0) as i32;
+                let message = response["message"].as_str().unwrap_or("unknown").to_string();
+                Err(anyhow::anyhow!("Set nickname failed [{}]: {}", code, message))
+            },
+            _ => Err(anyhow::anyhow!("Unexpected response during set_nickname: {}", msg_type)),
+        }
     }
 
     pub async fn ping(&mut self) -> Result<i64> {

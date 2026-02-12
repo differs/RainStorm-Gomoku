@@ -472,14 +472,15 @@ impl RedisService {
 
                 Ok(Some(PendingGameInfo {
                     game_id: game_id.to_string(),
-                    player_black: s.player_black,
-                    player_white: s.player_white,
-                    move_number: s.move_number as i32,
+                    board: s.board,
                     your_color: String::new(), // Caller should determine based on player_id
                     opponent_id: String::new(), // Caller should determine
                     opponent_elo: 0,           // ELO not stored in snapshot
+                    opponent_country: None,    // To be filled by caller
+                    opponent_nickname: None,   // To be filled by caller
                     opponent_rank_name: String::new(),
-                    opponent_disconnected: s.disconnected_player.is_some(),
+                    next_turn: if s.next_player == 1 { "black" } else { "white" }.to_string(),
+                    move_number: s.move_number,
                     remaining_seconds: if s.disconnected_player.is_some() {
                         let now = chrono::Utc::now().timestamp_millis();
                         let disconnect_time = s.disconnected_at;
@@ -521,22 +522,24 @@ pub type _RedisServiceArc = Arc<TokioMutex<RedisService>>;
 pub struct PendingGameInfo {
     /// Game identifier
     pub game_id: String,
-    /// Black player's ID
-    pub player_black: String,
-    /// White player's ID
-    pub player_white: String,
-    /// Current move number
-    pub move_number: i32,
+    /// Board state (225 bytes, 0=empty, 1=black, 2=white)
+    pub board: Vec<u8>,
     /// Your color ("black" or "white")
     pub your_color: String,
     /// Opponent's player ID
     pub opponent_id: String,
     /// Opponent's ELO rating
     pub opponent_elo: i32,
+    /// Opponent's country code
+    pub opponent_country: Option<String>,
+    /// Opponent's nickname
+    pub opponent_nickname: Option<String>,
     /// Opponent's rank name
     pub opponent_rank_name: String,
-    /// Whether opponent is disconnected
-    pub opponent_disconnected: bool,
+    /// Who moves next ("black" or "white")
+    pub next_turn: String,
+    /// Current move number
+    pub move_number: u32,
     /// Remaining seconds before timeout
     pub remaining_seconds: Option<i32>,
 }

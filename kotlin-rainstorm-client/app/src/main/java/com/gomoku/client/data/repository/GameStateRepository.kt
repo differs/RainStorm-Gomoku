@@ -395,14 +395,14 @@ class GameStateRepository @Inject constructor(
         nextPlayer: Stone,
         opponentId: String,
         opponentColor: Stone,
-        moveNumber: Int
+        moveNumber: Int,
+        opponentElo: Int,
+        opponentCountry: String?,
+        opponentNickname: String?,
+        opponentRankName: String,
+        moveNumbers: Map<Point, Int>
     ) {
         Timber.tag(TAG).d("🔄 restoreGameFromReconnect: roomId=$roomId, moveNumber=$moveNumber")
-
-        val opponentElo = 1000  // TODO: 从服务器获取真实ELO
-        val opponentNickname: String? = null
-        val opponentRankName = "Unknown"
-        val opponentCountry: String? = null
 
         val gameRoom = GameRoom(
             id = roomId,
@@ -419,7 +419,7 @@ class GameStateRepository @Inject constructor(
             opponentNickname = opponentNickname,
             opponentRankName = opponentRankName,
             opponentCountry = opponentCountry,
-            moveNumbers = emptyMap(),
+            moveNumbers = moveNumbers,
             lastMovesHistory = emptyList(),
             winningLine = null
         )
@@ -427,6 +427,13 @@ class GameStateRepository @Inject constructor(
         _currentGame.value = gameRoom
         _matchmakingState.value = MatchmakingState(status = MatchmakingStatus.FOUND)
         _gameStatus.value = GameStatus.IN_PROGRESS
+
+        // 启动回合计时器（和正常游戏一致）
+        if (nextPlayer == myColor) {
+            startTurnTimer(60000L, 60, isMyTurn = true)
+        } else {
+            startTurnTimer(60000L, 60, isMyTurn = false)
+        }
 
         Timber.tag(TAG).d("✅ Game restored from reconnect: roomId=$roomId, moveNumber=$moveNumber")
     }

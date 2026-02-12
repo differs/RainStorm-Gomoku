@@ -36,7 +36,7 @@ pub use self::matchmaking::{
 pub use self::messages::{
     ClientMessage, GameHistoryEntry, LeaderboardEntry, PendingGameInfo, ServerMessage,
 };
-pub use self::redis::{RedisConfig, RedisService};
+pub use self::redis::{GameOutcome, GameStateSnapshot, RedisConfig, RedisService};
 pub use self::room::{RoomCommand, RoomConfig, RoomHandle, RoomRegistry, RoomService, RoomState};
 pub use self::room_manager::{RoomManagerHandle, RoomManagerService};
 pub use self::state::{

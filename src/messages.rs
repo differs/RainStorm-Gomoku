@@ -231,6 +231,10 @@ pub enum ServerMessage {
         opponent_color: String,
         /// Who moves first ("black" or "white")
         next_turn: String,
+        /// Current move number (count of non-zero pieces on board)
+        move_number: u32,
+        /// Move numbers for each cell (0 if empty, 1-N for move order)
+        move_numbers: Vec<u8>,
     },
 
     /// It's your turn to make a move
@@ -531,22 +535,24 @@ pub struct GameHistoryEntry {
 pub struct PendingGameInfo {
     /// Game ID
     pub game_id: String,
-    /// Player ID of black pieces
-    pub player_black: String,
-    /// Player ID of white pieces
-    pub player_white: String,
-    /// Current move number
-    pub move_number: i32,
-    /// Current player's color ("black" or "white")
+    /// Board state (225 bytes, 0=empty, 1=black, 2=white)
+    pub board: Vec<u8>,
+    /// Your color ("black" or "white")
     pub your_color: String,
     /// Opponent's player ID
     pub opponent_id: String,
     /// Opponent's ELO rating
     pub opponent_elo: i32,
+    /// Opponent's country code
+    pub opponent_country: Option<String>,
+    /// Opponent's nickname
+    pub opponent_nickname: Option<String>,
     /// Opponent's rank name
     pub opponent_rank_name: String,
-    /// Whether opponent is disconnected
-    pub opponent_disconnected: bool,
+    /// Who moves next ("black" or "white")
+    pub next_turn: String,
+    /// Current move number
+    pub move_number: u32,
     /// Remaining seconds before timeout (None if not applicable)
     pub remaining_seconds: Option<i32>,
 }

@@ -387,7 +387,20 @@ impl Bot {
         // Set random nickname for the bot
         let bot_name = get_random_bot_name();
         let signature = self.sign_nickname(bot_name);
-        self.ws.set_nickname(bot_name, &signature).await?;
+        match self.ws.set_nickname(bot_name, &signature).await {
+            Ok(Some(true)) => {
+                info!("Bot nickname '{}' set successfully", bot_name);
+            },
+            Ok(Some(false)) => {
+                warn!("Failed to set bot nickname '{}', continuing without nickname", bot_name);
+            },
+            Ok(None) => {
+                // No response, continue anyway
+            },
+            Err(e) => {
+                warn!("Error setting bot nickname: {}, continuing without nickname", e);
+            },
+        }
 
         Ok(())
     }

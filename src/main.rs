@@ -20,10 +20,11 @@ use uuid::Uuid;
 use rainstorm::room::RoomDetailInfo;
 use rainstorm::{
     create_player_hot_registry, AppState, ClientMessage, Config, CryptoService, EloCalculator,
-    GameHistoryEntry, LeaderboardEntry, MatchmakingCommand, MatchmakingConfig, MatchmakingEvent,
-    MatchmakingHandle, MatchmakingService, PlayerDatabase, PlayerHotData, RedisConfig,
-    RedisService, RoomCommand, RoomConfig, RoomHandle, RoomManagerHandle, RoomManagerService,
-    RoomRegistry, RoomService, Ruleset, ServerMessage, VERSION,
+    GameHistoryEntry, GameOutcome, GameStateSnapshot, LeaderboardEntry, MatchmakingCommand,
+    MatchmakingConfig, MatchmakingEvent, MatchmakingHandle, MatchmakingService, PlayerDatabase,
+    PlayerHotData, RedisConfig, RedisService, RoomCommand, RoomConfig, RoomHandle,
+    RoomManagerHandle, RoomManagerService, RoomRegistry, RoomService, Ruleset, ServerMessage,
+    VERSION,
 };
 
 /// WebSocket session sender type
@@ -196,6 +197,79 @@ async fn handle_ws_session(
     state.metrics.dec_active_connections().await;
     let _ = session.close(None).await;
     info!("WebSocket session {} stopped", session_id);
+}
+
+/// Build a ReconnectResponse from game state stored in Redis.
+/// Redis only stores finished games, so this always returns a GameOver response.
+async fn build_reconnect_from_finished_game(
+    snapshot: &GameStateSnapshot,
+    outcome: Option<&GameOutcome>,
+    game_id: &str,
+    player_id: &str,
+    db: &Arc<PlayerDatabase>,
+) -> ServerMessage {
+    let player_is_black = snapshot.player_black == player_id;
+    let opponent_id =
+        if player_is_black { snapshot.player_white.clone() } else { snapshot.player_black.clone() };
+
+    let your_elo_before = db.get_elo(player_id).await;
+
+    // Determine winner from snapshot or outcome
+    let winner_str = match snapshot.winner {
+        Some(ref w) if w == player_id => "you".to_string(),
+        Some(ref w) if w.is_empty() => "draw".to_string(),
+        Some(ref w) => w.clone(),
+        None => match outcome {
+            Some(o) if o.winner.as_ref().map(|s| s.as_str()) == Some("draw") => "draw".to_string(),
+            Some(o) => {
+                let win = o.winner.as_ref().map(|s| s.as_str()) == Some(player_id);
+                if win {
+                    "you".to_string()
+                } else {
+                    o.winner.clone().unwrap_or_else(|| "unknown".to_string())
+                }
+            },
+            None => "unknown".to_string(),
+        },
+    };
+
+    // Calculate ELO changes
+    let (base_change, bonus) = match outcome {
+        Some(o) => {
+            let elo_change = if player_is_black { o.elo_change_black } else { o.elo_change_white };
+            // base_change is the absolute ELO change, bonus is 0 if not claimed yet
+            (elo_change, 0)
+        },
+        None => (0, 0),
+    };
+
+    let elo_after = your_elo_before + base_change + bonus;
+    let ad_bonus_available =
+        outcome.map_or(false, |o| !o.ad_bonus_claimed_by.contains(&player_id.to_string()));
+
+    info!(
+        "[Reconnect] Recovered finished game {} from Redis: winner={}, you={}, ad_available={}",
+        game_id,
+        winner_str,
+        if player_is_black { "black" } else { "white" },
+        ad_bonus_available
+    );
+
+    ServerMessage::ReconnectResponse {
+        game_id: game_id.to_string(),
+        game_state: Some(Box::new(ServerMessage::GameOver {
+            room_id: game_id.to_string(),
+            winner: winner_str,
+            reason: "game_over".to_string(),
+            final_board: snapshot.board.clone(),
+            winning_line: None, // Winning line not stored in Redis snapshot
+            ad_bonus_available,
+            elo_before: your_elo_before,
+            base_change,
+            bonus,
+            elo_after,
+        })),
+    }
 }
 
 /// Handle client messages
@@ -1073,32 +1147,25 @@ async fn handle_client_message(
                         opponent_nickname,
                         opponent_rank_name,
                         opponent_color: _,
-                        next_turn: _,
+                        next_turn,
+                        move_number,
+                        move_numbers: _,
                     }) => {
                         let opponent_elo = state.db.get_elo(&opponent_id).await;
                         let opponent_country_code =
-                            rainstorm::geo::get_country_from_ip(&opponent_id).0;
-
-                        let player_is_black = your_color == "black";
+                            Some(rainstorm::geo::get_country_from_ip(&opponent_id).0);
 
                         pending_games.push(rainstorm::PendingGameInfo {
                             game_id: game_room_id,
-                            player_black: if player_is_black {
-                                pid.clone()
-                            } else {
-                                opponent_id.clone()
-                            },
-                            player_white: if player_is_black {
-                                opponent_id.clone()
-                            } else {
-                                pid.clone()
-                            },
-                            move_number: board.iter().filter(|&&c| c != 0).count() as i32,
+                            board: board.into_iter().map(|v| v as u8).collect(),
                             your_color,
                             opponent_id,
                             opponent_elo,
-                            opponent_rank_name: opponent_rank_name,
-                            opponent_disconnected: false,
+                            opponent_country: opponent_country_code,
+                            opponent_nickname,
+                            opponent_rank_name,
+                            next_turn,
+                            move_number,
                             remaining_seconds: None,
                         });
                     },
@@ -1142,9 +1209,11 @@ async fn handle_client_message(
                                 opponent_rank_name,
                                 opponent_color,
                                 next_turn,
+                                move_number,
+                                move_numbers,
                             } => {
-                                info!("[Reconnect] GameStart: room={}, board_len={}, your_color={}, opponent={}",
-                                      room_id, board.len(), your_color, opponent_id);
+                                info!("[Reconnect] GameStart: room={}, board_len={}, your_color={}, opponent={}, move_number={}",
+                                      room_id, board.len(), your_color, opponent_id, move_number);
                                 let game_state = Box::new(ServerMessage::GameStart {
                                     room_id,
                                     board,
@@ -1156,6 +1225,8 @@ async fn handle_client_message(
                                     opponent_rank_name,
                                     opponent_color,
                                     next_turn,
+                                    move_number,
+                                    move_numbers,
                                 });
                                 Ok(Some(ServerMessage::ReconnectResponse {
                                     game_id: game_id.clone(),
@@ -1218,6 +1289,40 @@ async fn handle_client_message(
                 }
             } else {
                 warn!("[Reconnect] Room {} not found in memory for player {}", game_id, pid);
+
+                // 尝试从 Redis 恢复游戏状态
+                if let Some(ref redis) = state.redis {
+                    let redis_guard = redis.lock().await;
+                    match redis_guard.get_game_state(&game_id).await {
+                        Ok(Some(snapshot)) => {
+                            // Also try to get game outcome for ELO info
+                            let outcome =
+                                redis_guard.get_game_outcome(&game_id).await.ok().flatten();
+                            drop(redis_guard);
+                            info!("[Reconnect] Found game state in Redis for room {}", game_id);
+                            let pid_str = pid.clone();
+                            return Ok(Some(
+                                build_reconnect_from_finished_game(
+                                    &snapshot,
+                                    outcome.as_ref(),
+                                    &game_id,
+                                    &pid_str,
+                                    &state.db,
+                                )
+                                .await,
+                            ));
+                        },
+                        Ok(None) => {
+                            drop(redis_guard);
+                            info!("[Reconnect] Game {} not found in Redis either", game_id);
+                        },
+                        Err(e) => {
+                            drop(redis_guard);
+                            error!("[Reconnect] Failed to get game state from Redis: {}", e);
+                        },
+                    }
+                }
+
                 Ok(Some(ServerMessage::ReconnectResponse {
                     game_id: game_id.clone(),
                     game_state: None,

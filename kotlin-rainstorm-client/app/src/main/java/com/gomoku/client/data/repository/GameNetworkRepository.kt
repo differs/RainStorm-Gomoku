@@ -17,7 +17,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "Network"
-private const val DEFAULT_SERVER_URL = "ws://107.172.252.250:8765/ws"
+private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
 private const val HANDSHAKE_TIMEOUT_MS = 10000L
 
 @Singleton
@@ -363,6 +363,14 @@ class GameNetworkRepository @Inject constructor(
                                     val myColor = Stone.fromString(state.yourColor)
                                     val nextPlayer = Stone.fromString(state.nextTurn)
                                     val opponentColor = Stone.fromString(state.opponentColor)
+                                    // Convert List<Int> to Map<Point, Int>
+                                    val moveNumbersMap = state.moveNumbers.mapIndexedNotNull { index, moveNum ->
+                                        if (moveNum > 0) {
+                                            val x = index % 15
+                                            val y = index / 15
+                                            Point(x, y) to moveNum
+                                        } else null
+                                    }.toMap()
 
                                     stateRepository.restoreGameFromReconnect(
                                         roomId = state.roomId,
@@ -371,7 +379,12 @@ class GameNetworkRepository @Inject constructor(
                                         nextPlayer = nextPlayer,
                                         opponentId = state.opponentId,
                                         opponentColor = opponentColor,
-                                        moveNumber = state.moveNumber
+                                        moveNumber = state.moveNumber,
+                                        opponentElo = state.opponentElo,
+                                        opponentCountry = state.opponentCountry,
+                                        opponentNickname = state.opponentNickname,
+                                        opponentRankName = state.opponentRankName,
+                                        moveNumbers = moveNumbersMap
                                     )
                                 }
                                 is GameStateWrapper.GameOverState -> {

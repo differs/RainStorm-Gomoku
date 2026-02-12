@@ -696,7 +696,7 @@ components:
       type: object
       additionalProperties: false
       required: [type, room_id, board, your_color, opponent_id,
-                 opponent_elo, opponent_rank_name, opponent_color, next_turn]
+                 opponent_elo, opponent_rank_name, opponent_color, next_turn, move_numbers]
       properties:
         type:
           type: string
@@ -747,6 +747,16 @@ components:
           type: integer
           minimum: 0
           description: 当前回合数（从 0 开始）
+        move_numbers:
+          type: array
+          items:
+            type: integer
+          minItems: 225
+          maxItems: 225
+          description: |
+            棋子顺序编号数组（15x15=225 格）
+            - 0: 空位
+            - 1-N: 第几步落下的棋子
     
     YourTurn:
       title: 轮到己方
@@ -1070,24 +1080,26 @@ components:
     
     PendingGameInfo:
       title: 待恢复游戏信息
-      description: 单个待恢复游戏的详细信息
+      description: 单个待恢复游戏的详细信息，包含恢复游戏所需的所有字段
       type: object
       additionalProperties: false
-      required: [game_id, player_black, player_white, move_number,
-                 your_color, opponent_id, opponent_elo, opponent_rank_name]
+      required: [game_id, board, your_color, opponent_id, opponent_elo,
+                 opponent_nickname, opponent_rank_name, next_turn, move_number]
       properties:
         game_id:
           type: string
           description: 游戏 ID
-        player_black:
-          type: string
-          description: 黑方玩家 ID
-        player_white:
-          type: string
-          description: 白方玩家 ID
-        move_number:
-          type: integer
-          description: 当前回合数
+        board:
+          type: array
+          items:
+            type: integer
+          minItems: 225
+          maxItems: 225
+          description: |
+            棋盘状态数组（15x15=225 格）
+            - 0: 空位
+            - 1: 黑子
+            - 2: 白子
         your_color:
           type: string
           enum: [black, white]
@@ -1098,13 +1110,23 @@ components:
         opponent_elo:
           type: integer
           description: 对手 ELO
+        opponent_country:
+          type: ['string', 'null']
+          description: 对手国家代码
+        opponent_nickname:
+          type: ['string', 'null']
+          description: 对手昵称
         opponent_rank_name:
           type: string
           description: 对手段位
-        opponent_disconnected:
-          type: boolean
-          default: false
-          description: 对手是否已断线
+        next_turn:
+          type: string
+          enum: [black, white]
+          description: 下一手轮到谁
+        move_number:
+          type: integer
+          minimum: 0
+          description: 当前回合数
         remaining_seconds:
           type: ['integer', 'null']
           description: 剩余超时时间（秒）

@@ -625,6 +625,7 @@ impl RoomService {
 
         // Send game_start to black player
         if let Some(black_tx) = &*self.black_tx.read().await {
+            let move_number = board.iter().filter(|&&c| c != 0).count() as u32;
             let msg = ServerMessage::GameStart {
                 room_id: room_id.clone(),
                 board: board.clone(),
@@ -636,6 +637,8 @@ impl RoomService {
                 opponent_rank_name: white_rank.name.to_string(),
                 opponent_color: "white".to_string(),
                 next_turn: next_turn.to_string(),
+                move_number,
+                move_numbers: state.move_numbers.clone(),
             };
             let _ = black_tx.send(msg);
             info!("[StartGame] Sent game_start to black player");
@@ -645,6 +648,7 @@ impl RoomService {
 
         // Send game_start to white player
         if let Some(white_tx) = &*self.white_tx.read().await {
+            let move_number = board.iter().filter(|&&c| c != 0).count() as u32;
             let msg = ServerMessage::GameStart {
                 room_id: room_id.clone(),
                 board: board.clone(),
@@ -656,6 +660,8 @@ impl RoomService {
                 opponent_rank_name: black_rank.name.to_string(),
                 opponent_color: "black".to_string(),
                 next_turn: next_turn.to_string(),
+                move_number,
+                move_numbers: state.move_numbers.clone(),
             };
             let _ = white_tx.send(msg);
             info!("[StartGame] Sent game_start to white player");
@@ -786,6 +792,9 @@ impl RoomService {
         // Get opponent rank name
         let opponent_rank = EloCalculator::get_rank(opponent_elo);
 
+        // Calculate move number from board
+        let move_number = state.board.iter().filter(|&&c| c != 0).count() as u32;
+
         // Return game_start format for seamless resume
         let your_color_cloned = your_color.clone();
         ServerMessage::GameStart {
@@ -803,6 +812,8 @@ impl RoomService {
                 "black".to_string()
             },
             next_turn: next_turn.to_string(),
+            move_number,
+            move_numbers: state.move_numbers.clone(),
         }
     }
 

@@ -137,7 +137,7 @@ data class GameOver(
     @SerialName("room_id") val roomId: String,
     val winner: String,
     val reason: String,
-    @SerialName("final_board") val finalBoard: ByteArray,
+    @SerialName("final_board") val finalBoard: List<Int>,
     @SerialName("winning_line") val winningLine: List<Int>?,
     @SerialName("ad_bonus_available") val adBonusAvailable: Boolean,
     @SerialName("elo_before") val eloBefore: Int,
@@ -146,8 +146,6 @@ data class GameOver(
     @SerialName("elo_after") val eloAfter: Int,
 ) : ServerMessage() {
     override val type: String = "game_over"
-
-    fun toIntList(): List<Int> = finalBoard.map { it.toInt() }
 }
 
 @Serializable
@@ -247,7 +245,8 @@ sealed class GameStateWrapper {
         @SerialName("opponent_rank_name") val opponentRankName: String,
         @SerialName("opponent_color") val opponentColor: String,
         @SerialName("next_turn") val nextTurn: String,
-        @SerialName("move_number") val moveNumber: Int
+        @SerialName("move_number") val moveNumber: Int,
+        @SerialName("move_numbers") val moveNumbers: List<Int>
     ) : GameStateWrapper()
 
     @Serializable
@@ -360,14 +359,15 @@ data class Point(
 @Serializable
 data class PendingGameInfo(
     @SerialName("game_id") val gameId: String,
-    @SerialName("player_black") val playerBlack: String,
-    @SerialName("player_white") val playerWhite: String,
-    @SerialName("move_number") val moveNumber: Int,
+    val board: List<Int>,
     @SerialName("your_color") val yourColor: String,
     @SerialName("opponent_id") val opponentId: String,
     @SerialName("opponent_elo") val opponentElo: Int,
+    @SerialName("opponent_country") val opponentCountry: String?,
+    @SerialName("opponent_nickname") val opponentNickname: String?,
     @SerialName("opponent_rank_name") val opponentRankName: String,
-    @SerialName("opponent_disconnected") val opponentDisconnected: Boolean,
+    @SerialName("next_turn") val nextTurn: String,
+    @SerialName("move_number") val moveNumber: Int,
     @SerialName("remaining_seconds") val remainingSeconds: Int?
 )
 

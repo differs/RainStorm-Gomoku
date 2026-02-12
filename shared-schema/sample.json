@@ -1,0 +1,7 @@
+{
+  "type": "handshake_ok",
+  "server_public_key": "test_key",
+  "your_id": "test_player_id",
+  "your_elo": 1500,
+  "your_nickname": "TestPlayer"
+}
