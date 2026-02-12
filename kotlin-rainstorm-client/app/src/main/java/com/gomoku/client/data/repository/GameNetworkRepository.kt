@@ -19,6 +19,13 @@ private const val TAG = "Network"
 private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
 private const val HANDSHAKE_TIMEOUT_MS = 10000L
 
+/**
+ * 用户同意状态
+ * 在用户同意隐私政策后设置为 true
+ */
+@Volatile
+var hasUserConsent: Boolean = false
+
 @Singleton
 class GameNetworkRepository @Inject constructor(
     private val webSocketClient: GomokuWebSocketClient,
@@ -57,6 +64,12 @@ class GameNetworkRepository @Inject constructor(
 
     suspend fun connect(url: String = DEFAULT_SERVER_URL): Result<Unit> {
         Timber.tag(TAG).d("connect() called, url=$url")
+        
+        // 检查用户是否已同意隐私政策
+        if (!hasUserConsent) {
+            Timber.tag(TAG).w("User consent not given, blocking network connection")
+            return Result.failure(SecurityException("User consent required before connecting to network"))
+        }
 
         if (isConnecting && !isReady) {
             isConnecting = false

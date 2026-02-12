@@ -264,6 +264,177 @@
     <string name="privacy_policy_header">Privacy Policy</string>
     <string name="permissions_explanation">Permissions Explanation</string>
     
+    <!-- Consent Screen -->
+    <string name="consent_title">Privacy &amp; Consent</string>
+    <string name="consent_intro">Please read and agree to the following documents to use this application. Each item must be explicitly agreed to.</string>
+    <string name="consent_privacy_title">I have read and agree to the Privacy Policy</string>
+    <string name="consent_terms_title">I have read and agree to the User Terms of Service</string>
+    <string name="consent_permissions_title">I have read and understand the Permissions Explanation</string>
+    <string name="consent_version_and_date">Version %1$s • Effective: %2$s</string>
+    <string name="consent_accept">Agree</string>
+    <string name="consent_decline">Decline</string>
+    <string name="consent_required_hint">Please read and agree to all items to continue</string>
+    
+    <!-- Privacy Policy Content for Consent Screen -->
+    <string name="privacy_policy_content">Privacy Policy - Five in a Row: RainStorm
+
+Last Updated: 2026-02-13
+
+1. INTRODUCTION
+Five in a Row: RainStorm (\"we\", \"our\" or \"us\") is committed to protecting your privacy. This Privacy Policy explains how we collect, use, disclose, and safeguard your information when you use our mobile application.
+
+Please read this privacy policy carefully. If you do not agree with the terms of this privacy policy, please do not access the application.
+
+2. DATA COLLECTION
+We collect the following types of information:
+
+• Game Statistics: Wins, losses, moves, ELO rating, and game history
+• Cryptographic Identity: Public Ed25519 key pair generated locally on your device for online play verification
+• Local Storage: Game history is stored ONLY on your device - we do not collect or upload any game data to our servers
+• Device Information: Device connection status for online features only
+
+3. CRYPTOGRAPHIC SECURITY
+Your identity is protected using Ed25519 elliptic curve cryptography. When you choose to play online:
+• A unique key pair is generated locally on your device
+• Your private key NEVER leaves your device
+• Only your public key is transmitted to our servers for verification purposes
+• You can delete your identity key at any time from the app settings
+
+4. THIRD-PARTY SERVICES
+We use the following third-party services:
+
+• Google AdMob: For displaying advertisements. Google may collect device information such as device ID, advertising ID, and usage data for ad personalization. Please refer to Google\'s Privacy Policy for more details.
+
+5. DATA SECURITY
+We implement appropriate technical and organizational security measures to protect your personal information:
+• Your cryptographic keys are stored securely using Android Keystore
+• Biometric authentication (fingerprint or face) is used to protect access to your private key
+• All online game data is transmitted using secure encrypted connections
+
+6. CHILDREN\'S PRIVACY
+Our app is not intended for children under 13 years of age. We do not knowingly collect personal information from children under 13.
+
+7. YOUR RIGHTS
+You have the right to:
+• Access your personal information
+• Delete your account and associated data
+• Opt-out of personalized advertisements
+• Export your game data
+
+8. CONTACT US
+If you have questions about this Privacy Policy, please contact us at:
+Email: main@mails.wedevs.org
+
+9. CHANGES TO THIS POLICY
+We may update our Privacy Policy from time to time. We will notify you of any changes by posting the new Privacy Policy on this page and updating the \"Last Updated\" date.</string>
+    
+    <!-- Terms of Service Content for Consent Screen -->
+    <string name="terms_of_service_content">Terms of Service - Five in a Row: RainStorm
+
+Last Updated: 2026-02-13
+
+PLEASE READ THESE TERMS OF SERVICE CAREFULLY BEFORE USING THE APPLICATION.
+
+1. ACCEPTANCE OF TERMS
+By downloading, installing, or using Five in a Row: RainStorm, you agree to be bound by these Terms of Service. If you do not agree to these terms, please do not use the application.
+
+2. ACCOUNT AND IDENTITY
+For online multiplayer gameplay, we generate a unique cryptographic identity (Ed25519 key pair) stored locally on your device:
+• Your private key is generated and stored ONLY on your device
+• Your private key is NEVER transmitted to our servers
+• Your public key is used to verify your gameplay records
+• You are responsible for keeping your device secure
+• You can generate a new key at any time, which will create a new identity
+
+3. GAME RULES AND FAIR PLAY
+• All online game results are recorded on the server with cryptographic verification to ensure fairness
+• Players are responsible for maintaining stable internet connections during gameplay
+• Timeout losses are final and cannot be appealed or reversed
+• Disconnection during a game may result in automatic loss
+• We reserve the right to verify gameplay integrity
+
+4. USER CONDUCT
+You agree NOT to:
+• Use the app for any unlawful purpose
+• Attempt to cheat, hack, or exploit bugs
+• Create multiple accounts to manipulate rankings
+• Harass, threaten, or abuse other players
+• Spam or flood the servers
+
+5. ACCOUNT TERMINATION
+We reserve the right to terminate or suspend your account immediately, without prior notice or liability, for any reason, including but not limited to:
+• Violation of these Terms of Service
+• Cheating or unfair gameplay
+• Abusive behavior toward other players
+• Unauthorized access attempts
+
+6. DISCLAIMER OF WARRANTY
+THE APPLICATION IS PROVIDED \"AS IS\" WITHOUT WARRANTY OF ANY KIND. WE DO NOT WARRANT THAT THE APP WILL BE UNINTERRUPTED OR ERROR-FREE. YOU USE THE APP AT YOUR OWN RISK.
+
+7. LIMITATION OF LIABILITY
+IN NO EVENT SHALL WE BE LIABLE FOR ANY INDIRECT, INCIDENTAL, SPECIAL, CONSEQUENTIAL, OR PUNITIVE DAMAGES, INCLUDING WITHOUT LIMITATION, LOSS OF PROFITS, DATA, USE, GOODWILL, OR OTHER INTANGIBLE LOSSES, RESULTING FROM:
+• YOUR USE OR INABILITY TO USE THE APP
+• ANY UNAUTHORIZED ACCESS TO OR USE OF OUR SERVERS
+• ANY INTERRUPTION OR CESSATION OF TRANSMISSION TO OR FROM THE APP
+
+8. INTELLECTUAL PROPERTY
+The app and all content, features, and functionality are owned by us and are protected by international copyright, trademark, patent, trade secret, and other intellectual property laws.
+
+9. MODIFICATIONS TO SERVICE
+We reserve the right to modify, suspend, or discontinue any aspect of the service at any time without prior notice. We shall not be liable to you or to any third party for any modification, suspension, or discontinuation of the service.
+
+10. GOVERNING LAW
+These Terms shall be governed by and construed in accordance with the laws of the jurisdiction in which our company is registered, without regard to its conflict of law provisions.
+
+11. CONTACT INFORMATION
+If you have any questions about these Terms of Service, please contact us at:
+Email: main@mails.wedevs.org</string>
+    
+    <!-- Permissions Content for Consent Screen -->
+    <string name="permissions_content">Permissions Explanation - Five in a Row: RainStorm
+
+We value your privacy and only request permissions that are necessary for the app to function properly. Below is a detailed explanation of each permission we request:
+
+1. INTERNET ACCESS
+Purpose: Required for online multiplayer gameplay
+• Connect to game servers for online matches
+• Matchmaking and finding opponents
+• Receiving real-time game state updates from opponents
+• Syncing your game statistics and rankings
+• Displaying advertisements through Google AdMob
+
+Data Transmitted:
+• Game moves and positions
+• Chat messages (if enabled by user)
+• Your public cryptographic key for identity verification
+• Device type and app version for compatibility
+
+Note: We do NOT collect or transmit personal information such as your name, email, or contacts.
+
+2. NETWORK STATE CHECK
+Purpose: Check network connectivity status
+• Detect if your device is connected to the internet
+• Alert you when you are offline before attempting online connections
+• Provide better user experience by showing appropriate messages
+
+Data Accessed:
+• Only checks if network interfaces are available
+• No personal data is accessed or stored
+
+3. BIOMETRIC AUTHENTICATION (Optional)
+Purpose: Protect your cryptographic identity key using Android\'s biometric system
+• Fingerprint or facial recognition (using USE_BIOMETRIC permission) to unlock your private key
+• Required for generating new identity keys
+• Required for accessing existing identity keys for online play
+• This permission is used ONLY for authentication, not for collecting biometric data
+
+Note: This is optional. If you decline biometric authentication, you can still play offline games but cannot play online or generate new identity keys. Your biometric data is stored locally on your device and is never transmitted to our servers.
+
+WHY THESE PERMISSIONS ARE NEEDED:
+Without internet access, the app can only offer local single-player gameplay. The network state check ensures you don\'t experience frustration from failed connection attempts. Biometric authentication protects your cryptographic identity from unauthorized access.
+
+Your privacy is important to us. We do not collect more data than necessary, and we never sell your personal information to third parties.</string>
+    
     <!-- User Terms -->
     <string name="terms_intro">By downloading and using Five in a Row: RainStorm, you agree to these Terms of Service and Privacy Policy. Please read them carefully.</string>
     <string name="terms_acceptance">Acceptance of Terms</string>

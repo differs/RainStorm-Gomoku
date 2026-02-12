@@ -55,6 +55,14 @@ class MainActivity : BiometricActivity() {
         WindowCompat.setDecorFitsSystemWindows(window, false)
         enableImmersiveMode()
 
+        // 检查用户是否已同意隐私政策，允许网络连接
+        val prefs = getSharedPreferences("app_prefs", MODE_PRIVATE)
+        val hasConsent = prefs.getBoolean("user_consent_given", false)
+        if (hasConsent) {
+            com.gomoku.client.data.repository.hasUserConsent = true
+            Timber.tag(TAG).d("User consent confirmed in MainActivity, enabling network")
+        }
+
         // 监听连接事件，需要认证时弹出认证对话框
         CoroutineScope(Dispatchers.Main).launch {
             networkRepository.connectionEvents.collect { event ->

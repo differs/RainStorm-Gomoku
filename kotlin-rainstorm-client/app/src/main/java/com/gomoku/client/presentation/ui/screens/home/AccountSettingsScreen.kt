@@ -517,7 +517,42 @@ fun AccountSettingsScreen(
                             val needsAuth = settingsViewModel.requestGenerateKeyPair()
                             Timber.tag(TAG).d("🔑🔘 needsAuth=$needsAuth")
                             if (needsAuth) {
-                                showKeyGenerationDialog = true
+                                // Use handler to delay biometric prompt slightly
+                                // This ensures the button click animation completes first
+                                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                    val activity = context.findActivity()
+                                    activity?.let {
+                                        Timber.tag(TAG).d("🔐🔑🔔 Found activity: ${it.javaClass.simpleName}")
+                                        (it as? BiometricActivity)?.let { biometricActivity ->
+                                            Timber.tag(TAG).d("🔐🔑🔔 Is BiometricActivity, calling authenticateWithBiometrics()")
+                                            biometricActivity.authenticateWithBiometrics { result ->
+                                                Timber.tag(TAG).d("🔐🔑🔔 Auth callback received: ${result::class.simpleName}")
+                                                when (result) {
+                                                    is KeyUnlockManager.AuthResult.Success -> {
+                                                        Timber.tag(TAG).d("🔐🔑✅ AuthResult.Success, calling onBiometricAuthenticated()")
+                                                        settingsViewModel.onBiometricAuthenticated()
+                                                    }
+                                                    is KeyUnlockManager.AuthResult.Failed -> {
+                                                        Timber.tag(TAG).w("🔐🔑❌ AuthResult.Failed")
+                                                        settingsViewModel.cancelBiometricAuth()
+                                                    }
+                                                    is KeyUnlockManager.AuthResult.Cancelled -> {
+                                                        Timber.tag(TAG).w("🔐🔑❌ AuthResult.Cancelled")
+                                                        settingsViewModel.cancelBiometricAuth()
+                                                    }
+                                                    is KeyUnlockManager.AuthResult.Error -> {
+                                                        Timber.tag(TAG).e("🔐🔑❌ AuthResult.Error: ${result.message}")
+                                                        settingsViewModel.cancelBiometricAuth()
+                                                    }
+                                                }
+                                            }
+                                        } ?: run {
+                                            Timber.tag(TAG).e("🔐🔑❌ Activity is not BiometricActivity!")
+                                        }
+                                    } ?: run {
+                                        Timber.tag(TAG).e("🔐🔑❌ Activity is null!")
+                                    }
+                                }, 200) // 200ms delay
                             }
                         },
                         modifier = Modifier.fillMaxWidth(),
@@ -535,101 +570,13 @@ fun AccountSettingsScreen(
                         Text("Generate Key")
                     }
 
-                    if (showKeyGenerationDialog) {
-                        AlertDialog(
-                            onDismissRequest = {
-                                if (keyState is KeyGenerationState.PendingAuthentication) {
-                                    settingsViewModel.cancelBiometricAuth()
-                                    showKeyGenerationDialog = false
-                                }
-                            },
-                            title = { Text("Generating Identity Key") },
-                            text = {
-                                when (val state = keyState) {
-                                    is KeyGenerationState.PendingAuthentication -> {
-                                        Column {
-                                            Text("Biometric authentication required")
-                                        }
-                                    }
-                                    is KeyGenerationState.Generating -> {
-                                        Row(
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(12.dp)
-                                        ) {
-                                            CircularProgressIndicator(modifier = Modifier.size(24.dp))
-                                            Text("Generating key pair...")
-                                        }
-                                    }
-                                    is KeyGenerationState.Error -> {
-                                        Text("Failed to generate key: ${state.message}")
-                                    }
-                                    else -> {
-                                        Text("Please authenticate to generate your cryptographic identity key.")
-                                    }
-                                }
-                            },
-                            confirmButton = {
-                                when (keyState) {
-                                    is KeyGenerationState.Success -> {
-                                        TextButton(onClick = {
-                                            showKeyGenerationDialog = false
-                                        }) {
-                                            Text("Continue")
-                                        }
-                                    }
-                                    is KeyGenerationState.PendingAuthentication -> {
-                                            TextButton(onClick = {
-                                                Timber.tag(TAG).d("🔐🔑🔔 Authenticate button clicked")
-                                                val activity = context.findActivity()
-                                                activity?.let {
-                                                    Timber.tag(TAG).d("🔐🔑🔔 Found activity: ${it.javaClass.simpleName}")
-                                                    (it as? BiometricActivity)?.let { biometricActivity ->
-                                                        Timber.tag(TAG).d("🔐🔑🔔 Is BiometricActivity, calling authenticateWithBiometrics()")
-                                                        biometricActivity.authenticateWithBiometrics { result ->
-                                                            Timber.tag(TAG).d("🔐🔑🔔 Auth callback received: ${result::class.simpleName}")
-                                                            when (result) {
-                                                                is KeyUnlockManager.AuthResult.Success -> {
-                                                                    Timber.tag(TAG).d("🔐🔑✅ AuthResult.Success, calling onBiometricAuthenticated()")
-                                                                    settingsViewModel.onBiometricAuthenticated()
-                                                                }
-                                                                is KeyUnlockManager.AuthResult.Failed -> {
-                                                                    Timber.tag(TAG).w("🔐🔑❌ AuthResult.Failed")
-                                                                    settingsViewModel.cancelBiometricAuth()
-                                                                    showKeyGenerationDialog = false
-                                                                }
-                                                                is KeyUnlockManager.AuthResult.Cancelled -> {
-                                                                    Timber.tag(TAG).w("🔐🔑❌ AuthResult.Cancelled")
-                                                                    settingsViewModel.cancelBiometricAuth()
-                                                                    showKeyGenerationDialog = false
-                                                                }
-                                                                is KeyUnlockManager.AuthResult.Error -> {
-                                                                    Timber.tag(TAG).e("🔐🔑❌ AuthResult.Error: ${result.message}")
-                                                                    settingsViewModel.cancelBiometricAuth()
-                                                                    showKeyGenerationDialog = false
-                                                                }
-                                                            }
-                                                        }
-                                                    } ?: run {
-                                                        Timber.tag(TAG).e("🔐🔑❌ Activity is not BiometricActivity!")
-                                                    }
-                                                } ?: run {
-                                                    Timber.tag(TAG).e("🔐🔑❌ Activity is null!")
-                                                }
-                                            }) {
-                                            Text("Authenticate")
-                                        }
-                                    }
-                                    else -> {}
-                                }
-                            },
-                            dismissButton = {
-                                if (keyState !is KeyGenerationState.Generating &&
-                                    keyState !is KeyGenerationState.PendingAuthentication) {
-                                    TextButton(onClick = { showKeyGenerationDialog = false }) {
-                                        Text("Cancel")
-                                    }
-                                }
-                            }
+                    // Show status message if there's an error
+                    if (keyState is KeyGenerationState.Error) {
+                        Text(
+                            text = "Error: ${(keyState as KeyGenerationState.Error).message}",
+                            color = MaterialTheme.colorScheme.error,
+                            style = MaterialTheme.typography.bodySmall,
+                            modifier = Modifier.padding(top = 8.dp)
                         )
                     }
                 }
