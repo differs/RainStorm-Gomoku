@@ -50,6 +50,7 @@ class GameNetworkRepository @Inject constructor(
         Timber.tag(TAG).d("GameNetworkRepository initialized")
         observeServerMessages()
         observeConnectionState()
+        observeReconnectEvents()
     }
 
     // ========== 连接管理 ==========
@@ -494,6 +495,11 @@ class GameNetworkRepository @Inject constructor(
                         Timber.tag(TAG).d("✅ MoveOk: num=${message.moveNumber}")
                     }
 
+                    is Pong -> {
+                        val latency = System.currentTimeMillis() - message.timestamp
+                        Timber.tag(TAG).d("🏓 Pong received, latency=${latency}ms")
+                    }
+
                     is ErrorMessage -> {
                         Timber.tag(TAG).e("❌ ErrorMessage: code=${message.code}, msg=${message.message}")
 
@@ -553,6 +559,28 @@ class GameNetworkRepository @Inject constructor(
                 }
 
                 previousConnectionStatus = state.status
+            }
+            .launchIn(scope)
+    }
+
+    /**
+     * Observe reconnect events using Flow to avoid memory leaks from callbacks
+     */
+    private fun observeReconnectEvents() {
+        webSocketClient.reconnectEvents
+            .onEach { event ->
+                when (event) {
+                    is GomokuWebSocketClient.ReconnectEvent.Success -> {
+                        Timber.tag(TAG).d("🔄 Reconnect success event received")
+                    }
+                    is GomokuWebSocketClient.ReconnectEvent.Failed -> {
+                        Timber.tag(TAG).e("🔄 Reconnect failed event received")
+                        _connectionEvents.tryEmit(ConnectionEvent.Error("Reconnect failed"))
+                    }
+                }
+            }
+            .catch { e ->
+                Timber.tag(TAG).e(e, "❌ Reconnect events observer error")
             }
             .launchIn(scope)
     }

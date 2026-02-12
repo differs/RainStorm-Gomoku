@@ -43,9 +43,9 @@ class GomokuWebSocketClient @Inject constructor(
     private val maxReconnectAttempts = 5
     private val baseReconnectDelayMs = 1000L
 
-    // Callbacks for auto-reconnect
-    var onReconnectSuccess: (() -> Unit)? = null
-    var onReconnectFailed: (() -> Unit)? = null
+    // Use Flow instead of callbacks to avoid memory leaks
+    private val _reconnectEvents = MutableSharedFlow<ReconnectEvent>()
+    val reconnectEvents: SharedFlow<ReconnectEvent> = _reconnectEvents.asSharedFlow()
 
     suspend fun connect(url: String): Result<Unit> = suspendCancellableCoroutine { continuation ->
         // Cancel any pending reconnect
@@ -73,7 +73,7 @@ class GomokuWebSocketClient @Inject constructor(
                 // Note: This doesn't mean handshake is complete, just TCP connected
                 // Real READY state is set by ConnectionManager after handshake
                 _connectionState.value = ConnectionState(status = ConnectionStatus.READY, serverUrl = url)
-                onReconnectSuccess?.invoke()
+                _reconnectEvents.tryEmit(ReconnectEvent.Success)
                 continuation.resume(Result.success(Unit))
             }
 
@@ -126,7 +126,7 @@ class GomokuWebSocketClient @Inject constructor(
 
         if (reconnectAttemptCount >= maxReconnectAttempts) {
             Timber.tag("WebSocket").e("🔄 Max reconnect attempts ($maxReconnectAttempts) reached, giving up")
-            onReconnectFailed?.invoke()
+            _reconnectEvents.tryEmit(ReconnectEvent.Failed)
             return
         }
 
@@ -182,13 +182,14 @@ class GomokuWebSocketClient @Inject constructor(
         _connectionState.value = ConnectionState(status = ConnectionStatus.DISCONNECTED, serverUrl = serverUrl)
     }
 
-    fun reconnect(): Result<Unit> {
+    /**
+     * Reconnect to server (suspend function to avoid blocking)
+     */
+    suspend fun reconnect(): Result<Unit> {
         if (serverUrl.isEmpty()) {
             return Result.failure(IllegalStateException("No previous URL to reconnect to"))
         }
-        return kotlinx.coroutines.runBlocking(Dispatchers.IO) {
-            connect(serverUrl)
-        }
+        return connect(serverUrl)
     }
 
     /**
@@ -216,5 +217,13 @@ class GomokuWebSocketClient @Inject constructor(
 
     companion object {
         private const val TAG = "GomokuWebSocket"
+    }
+
+    /**
+     * Reconnect events to avoid memory leaks from callback references
+     */
+    sealed class ReconnectEvent {
+        data object Success : ReconnectEvent()
+        data object Failed : ReconnectEvent()
     }
 }
