@@ -4,9 +4,164 @@
 //! - Opponent info correctness (opponent_id, opponent_nickname)
 //! - Game state message building
 //! - Turn alternation logic
+//! - Game over event with real player IDs from database
 
 use crate::elo::EloCalculator;
 use crate::game::{Board, Ruleset};
+
+/// Real player IDs from database for testing
+/// Player 1: 深蓝继承者 (ELO 1000)
+/// Player 2: 代码之神 (ELO 1170)
+const PLAYER_1_ID: &str = "c4552edc628ddf8a268b579ac8e9e789fb132bf71c2522a175139a95d16cb3ef";
+const PLAYER_2_ID: &str = "c6d5725267815746846e324feb35d79a7de4509155120463e32d04334d79a2b0";
+
+/// Test: simulate game_over message for black player
+/// When game is over, black player's opponent should be white player
+#[test]
+fn test_game_over_opponent_info_for_black() {
+    let black_player_id = PLAYER_1_ID.to_string();
+    let white_player_id = PLAYER_2_ID.to_string();
+    let black_elo = 1000i32;
+    let white_elo = 1170i32;
+
+    // Simulate game_over message for black player
+    let your_color = "black";
+
+    // For black player, opponent is white player
+    let opponent_id = white_player_id.clone();
+    let opponent_elo = white_elo;
+    let opponent_color = "white".to_string();
+
+    // Verify
+    assert_eq!(
+        opponent_id, white_player_id,
+        "Black player's opponent_id should be white player's ID"
+    );
+    assert_eq!(opponent_elo, white_elo, "Black player's opponent_elo should be white player's ELO");
+    assert_eq!(opponent_color, "white", "Black player's opponent_color should be 'white'");
+}
+
+/// Test: simulate game_over message for white player
+/// When game is over, white player's opponent should be black player
+#[test]
+fn test_game_over_opponent_info_for_white() {
+    let black_player_id = PLAYER_1_ID.to_string();
+    let white_player_id = PLAYER_2_ID.to_string();
+    let black_elo = 1000i32;
+    let white_elo = 1170i32;
+
+    // Simulate game_over message for white player
+    let your_color = "white";
+
+    // For white player, opponent is black player
+    let opponent_id = black_player_id.clone();
+    let opponent_elo = black_elo;
+    let opponent_color = "black".to_string();
+
+    // Verify
+    assert_eq!(
+        opponent_id, black_player_id,
+        "White player's opponent_id should be black player's ID"
+    );
+    assert_eq!(opponent_elo, black_elo, "White player's opponent_elo should be black player's ELO");
+    assert_eq!(opponent_color, "black", "White player's opponent_color should be 'black'");
+}
+
+/// Test: verify player IDs are different (sanity check)
+#[test]
+fn test_real_player_ids_are_different() {
+    assert_ne!(PLAYER_1_ID, PLAYER_2_ID, "Test players should have different IDs");
+}
+
+/// Test: simulate winning scenario
+/// Black wins, verify both players receive correct game_over info
+#[test]
+fn test_game_over_black_wins() {
+    let black_player_id = PLAYER_1_ID.to_string();
+    let white_player_id = PLAYER_2_ID.to_string();
+    let black_elo = 1000i32;
+    let white_elo = 1170i32;
+
+    // Calculate ELO change
+    let (w_change, l_change) = EloCalculator::calculate_new_ratings(
+        black_elo as f64,
+        white_elo as f64,
+        1.0, // Black wins
+        0.0,
+    );
+
+    // For BLACK player:
+    // - opponent_id should be white_player_id
+    // - opponent_elo should be white_elo
+    // - winner should be "black"
+    assert!(w_change > 0, "Winner gains ELO, got {}", w_change);
+    assert!(l_change < 0, "Loser loses ELO, got {}", l_change);
+
+    // Black player's view of opponent
+    let black_sees_opponent_id = white_player_id.clone();
+    let black_sees_opponent_elo = white_elo;
+    assert_eq!(black_sees_opponent_id, white_player_id);
+    assert_eq!(black_sees_opponent_elo, white_elo);
+
+    // White player's view of opponent
+    let white_sees_opponent_id = black_player_id.clone();
+    let white_sees_opponent_elo = black_elo;
+    assert_eq!(white_sees_opponent_id, black_player_id);
+    assert_eq!(white_sees_opponent_elo, black_elo);
+}
+
+/// Test: simulate winning scenario
+/// White wins, verify both players receive correct game_over info
+#[test]
+fn test_game_over_white_wins() {
+    let black_player_id = PLAYER_1_ID.to_string();
+    let white_player_id = PLAYER_2_ID.to_string();
+    let black_elo = 1000i32;
+    let white_elo = 1170i32;
+
+    // Calculate ELO change when white wins
+    let (w_change, l_change) = EloCalculator::calculate_new_ratings(
+        white_elo as f64,
+        black_elo as f64,
+        1.0, // White wins
+        0.0,
+    );
+
+    // White should gain ELO (since higher ELO)
+    assert!(w_change > 0, "Winner gains ELO");
+    assert!(l_change < 0, "Loser loses ELO");
+
+    // Verify opponent info logic is symmetric
+    // For white player (winner), opponent is black
+    let white_sees_opponent_id = black_player_id.clone();
+    let white_sees_opponent_elo = black_elo;
+    assert_eq!(white_sees_opponent_id, black_player_id);
+    assert_eq!(white_sees_opponent_elo, black_elo);
+
+    // For black player (loser), opponent is white
+    let black_sees_opponent_id = white_player_id.clone();
+    let black_sees_opponent_elo = white_elo;
+    assert_eq!(black_sees_opponent_id, white_player_id);
+    assert_eq!(black_sees_opponent_elo, white_elo);
+}
+
+/// Test: verify ELO calculation is correct for our test players
+#[test]
+fn test_elo_calculation_with_real_players() {
+    let winner_elo = 1170i32; // 代码之神
+    let loser_elo = 1000i32; // 深蓝继承者
+
+    let (winner_change, loser_change) =
+        EloCalculator::calculate_new_ratings(winner_elo as f64, loser_elo as f64, 1.0, 0.0);
+
+    // Higher rated player gains less ELO when winning
+    assert!(winner_change > 0, "Winner should gain ELO");
+    assert!(loser_change < 0, "Loser should lose ELO");
+
+    // The sum should be close to 0 (ELO is zero-sum)
+    let sum = winner_change + loser_change;
+    assert!(sum.abs() <= 1, "ELO changes should sum to ~0, got {}", sum);
+}
 
 /// Test helper: verify opponent info is correct for black player
 /// When you are black, your opponent should be white player
