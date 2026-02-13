@@ -6,6 +6,7 @@
 //! - Spectator support
 //! - Room cleanup and timeout handling
 
+/// Room service implementation
 pub mod service;
 #[cfg(test)]
 mod tests;

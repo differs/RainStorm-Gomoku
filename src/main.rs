@@ -703,6 +703,7 @@ async fn handle_client_message(
                 max_streak: stats.max_streak,
                 rank_name: rank.name.to_string(),
                 country: stats.country,
+                nickname: stats.nickname,
             }))
         },
 

@@ -298,6 +298,8 @@ pub enum ServerMessage {
         rank_name: String,
         /// Country code
         country: Option<String>,
+        /// Nickname
+        nickname: Option<String>,
     },
     /// Leaderboard response
     #[serde(rename = "leaderboard_response")]

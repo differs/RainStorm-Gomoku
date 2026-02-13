@@ -806,49 +806,34 @@ impl RoomService {
         let black_player_id = state.black_player.clone().unwrap_or_default();
         let white_player_id = state.white_player.clone().unwrap_or_default();
 
-        // Get opponent info
-        let (opponent_id, opponent_elo, opponent_country, opponent_nickname, opponent_rank) =
-            if your_color == "black" {
-                (
-                    white_player_id.clone(),
-                    state.white_elo,
-                    state.white_country.clone(),
-                    state.white_nickname.clone(),
-                    EloCalculator::get_rank(state.white_elo),
-                )
-            } else {
-                (
-                    black_player_id.clone(),
-                    state.black_elo,
-                    state.black_country.clone(),
-                    state.black_nickname.clone(),
-                    EloCalculator::get_rank(state.black_elo),
-                )
-            };
-
-        // If nickname is None in state, try to get from database
-        let opponent_nickname = if opponent_nickname.is_none() {
-            info!(
-                "[NotifyTurn] Nickname not in state, querying DB for opponent_id={}",
-                opponent_id
-            );
-            match self.db.get_nickname(&opponent_id).await {
-                Ok(Some(nick)) => {
-                    info!("[NotifyTurn] Found nickname in DB: {} for player {}", nick, opponent_id);
-                    Some(nick)
-                },
-                Ok(None) => {
-                    info!("[NotifyTurn] No nickname in DB for player {}", opponent_id);
-                    None
-                },
-                Err(e) => {
-                    info!("[NotifyTurn] Error getting nickname: {:?}", e);
-                    None
-                },
-            }
+        // Get opponent info - always query nickname from database for reliability
+        let (opponent_id, opponent_elo, opponent_country, opponent_rank) = if your_color == "black"
+        {
+            (
+                white_player_id.clone(),
+                state.white_elo,
+                state.white_country.clone(),
+                EloCalculator::get_rank(state.white_elo),
+            )
         } else {
-            info!("[NotifyTurn] Nickname found in state: {:?}", opponent_nickname);
-            opponent_nickname
+            (
+                black_player_id.clone(),
+                state.black_elo,
+                state.black_country.clone(),
+                EloCalculator::get_rank(state.black_elo),
+            )
+        };
+
+        // Always query nickname from database - this is 100% reliable with player_id
+        let opponent_nickname = match self.db.get_nickname(&opponent_id).await {
+            Ok(Some(nick)) => {
+                info!("[GameState] Found nickname in DB: {} for player {}", nick, opponent_id);
+                Some(nick)
+            },
+            _ => {
+                info!("[GameState] No nickname in DB for player {}", opponent_id);
+                None
+            },
         };
 
         let msg = ServerMessage::GameState {

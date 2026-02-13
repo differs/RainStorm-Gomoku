@@ -153,7 +153,8 @@ data class StatsResponse(
     val streak: Int,
     @SerialName("max_streak") val maxStreak: Int,
     @SerialName("rank_name") val rankName: String,
-    val country: String? = null
+    val country: String? = null,
+    val nickname: String? = null
 ) : ServerMessage() {
     override val type: String = "stats_response"
 }
