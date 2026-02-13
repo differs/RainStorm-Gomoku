@@ -261,22 +261,18 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawStones(
                         )
                     )
                 }
-            }
-        }
-    }
 
-    lastMoves.takeLast(2).forEach { point ->
-        if (point.x in 0 until board.size && point.y in 0 until board.size &&
-            board.cells[point.y][point.x] != Stone.EMPTY) {
-            val centerX = cellSize / 2 + point.x * cellSize
-            val centerY = cellSize / 2 + point.y * cellSize
-            Log.d("GameBoard", "Drawing glow at point=(${point.x}, ${point.y})")
-            drawCircle(
-                color = PurpleGlow,
-                radius = cellSize / 2 - 1f,
-                center = Offset(centerX, centerY),
-                style = Stroke(width = (cellSize / 2 - 1f) / 6)
-            )
+                // 在棋子上方绘制最后两步的紫色光圈
+                val lastTwoMoves = lastMoves.takeLast(2)
+                if (point in lastTwoMoves) {
+                    drawCircle(
+                        color = PurpleGlow,
+                        radius = cellSize / 2 - 1f,
+                        center = Offset(centerX, centerY),
+                        style = Stroke(width = (cellSize / 2 - 1f) / 6)
+                    )
+                }
+            }
         }
     }
 }

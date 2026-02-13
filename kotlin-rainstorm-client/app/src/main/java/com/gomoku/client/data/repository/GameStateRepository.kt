@@ -207,6 +207,12 @@ class GameStateRepository @Inject constructor(
 
         if (current != null) {
             Timber.tag(TAG).d("🔄 Updating existing game")
+            // 根据 moveNumbers 计算最后两步棋
+            val lastTwoMoves = moveNumbers.entries
+                .sortedByDescending { it.value }
+                .take(2)
+                .map { it.key }
+                .reversed()
             _currentGame.value = current.copy(
                 board = board,
                 myColor = myColor,
@@ -216,9 +222,17 @@ class GameStateRepository @Inject constructor(
                 opponentNickname = opponentNickname,
                 opponentRankName = opponentRankName,
                 opponentCountry = opponentCountry,
-                moveNumbers = moveNumbers
+                moveNumbers = moveNumbers,
+                lastMovesHistory = lastTwoMoves
             )
         } else {
+            // 根据 moveNumbers 计算最后两步棋
+            val lastTwoMoves = moveNumbers.entries
+                .sortedByDescending { it.value }
+                .take(2)
+                .map { it.key }
+                .reversed()
+
             val gameRoom = GameRoom(
                 id = roomId,
                 playerBlack = if (myColor == Stone.BLACK) "me" else opponentId,
@@ -235,7 +249,7 @@ class GameStateRepository @Inject constructor(
                 opponentRankName = opponentRankName,
                 opponentCountry = opponentCountry,
                 moveNumbers = moveNumbers,
-                lastMovesHistory = emptyList(),
+                lastMovesHistory = lastTwoMoves,
                 winningLine = null
             )
             _currentGame.value = gameRoom
@@ -439,6 +453,13 @@ class GameStateRepository @Inject constructor(
     ) {
         Timber.tag(TAG).d("🔄 restoreGameFromReconnect: roomId=$roomId, moveNumber=$moveNumber")
 
+        // 根据 moveNumbers 计算最后两步棋
+        val lastTwoMoves = moveNumbers.entries
+            .sortedByDescending { it.value }
+            .take(2)
+            .map { it.key }
+            .reversed()
+
         val gameRoom = GameRoom(
             id = roomId,
             playerBlack = if (myColor == Stone.BLACK) "me" else opponentId,
@@ -455,7 +476,7 @@ class GameStateRepository @Inject constructor(
             opponentRankName = opponentRankName,
             opponentCountry = opponentCountry,
             moveNumbers = moveNumbers,
-            lastMovesHistory = emptyList(),
+            lastMovesHistory = lastTwoMoves,
             winningLine = null
         )
 
