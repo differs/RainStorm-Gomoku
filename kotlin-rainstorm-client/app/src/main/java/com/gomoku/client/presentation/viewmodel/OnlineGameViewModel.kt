@@ -59,6 +59,22 @@ class OnlineGameViewModel @Inject constructor(
     val turnTimeLimit: StateFlow<Int> = _stateRepository.turnTimeLimit
     val isMyTurnTimer: StateFlow<Boolean> = _stateRepository.isMyTurnTimer
 
+    // 对手信息 - 响应式更新
+    val opponentInfo: StateFlow<OpponentInfo?> = currentGame.map { game ->
+        game?.let {
+            val countryCode = it.opponentCountry ?: "XX"
+            Log.d(TAG, "opponentInfo: nickname=${it.opponentNickname}, id=${it.opponentId}")
+            OpponentInfo(
+                id = it.opponentId,
+                elo = it.opponentElo,
+                nickname = it.opponentNickname,
+                rankName = it.opponentRankName,
+                country = it.opponentCountry,
+                countryCode = countryCode
+            )
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), null)
+
     // ========== 用户信息 ==========
 
     val userNickname: StateFlow<String> = preferencesManager.userNickname
@@ -241,11 +257,33 @@ class OnlineGameViewModel @Inject constructor(
 
         viewModelScope.launch {
             try {
-                // 只发送落子消息到服务器，等待服务器确认
-                // 完全以服务器为准，不做乐观更新
+                // ========== 乐观更新：先在本地显示落子 ==========
+                val optimisticBoard = game.board.placeStone(point, game.myColor)
+                val optimisticMoveNumbers = game.moveNumbers.toMutableMap().apply {
+                    put(point, game.moveNumber + 1)
+                }
+                val optimisticLastMoves = (game.lastMovesHistory + point).takeLast(2)
+                // 轮次切换到对手
+                val optimisticNextPlayer = game.opponentColor
+                
+                val optimisticGame = game.copy(
+                    board = optimisticBoard,
+                    moveNumber = game.moveNumber + 1,
+                    lastMove = point,
+                    nextPlayer = optimisticNextPlayer,
+                    moveNumbers = optimisticMoveNumbers,
+                    lastMovesHistory = optimisticLastMoves
+                )
+                _stateRepository.updateCurrentGame(optimisticGame)
+                Timber.tag(TAG).d("🎳 makeMove: optimistic update applied, point=(${point.x}, ${point.y})")
+                
+                // 然后发送落子消息到服务器
                 networkRepository.sendMove(point.x, point.y)
-                Timber.tag(TAG).d("🎳 makeMove: sent move to server, waiting for confirmation")
+                Timber.tag(TAG).d("🎳 makeMove: sent move to server")
+                
             } catch (e: Exception) {
+                // 如果发送失败，回滚本地状态
+                _stateRepository.updateCurrentGame(game)
                 _uiEvents.emit(UiEvent.ShowError("Move failed: ${e.message}"))
             }
         }

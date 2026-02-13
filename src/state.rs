@@ -163,6 +163,14 @@ impl AppState {
         self.players_hot[shard].remove(pid);
     }
 
+    /// Update a player's nickname in hot data
+    pub fn update_player_nickname(&self, pid: &str, nickname: Option<String>) {
+        let shard = get_player_shard(pid);
+        if let Some(mut data) = self.players_hot[shard].get_mut(pid) {
+            data.nickname = nickname;
+        }
+    }
+
     /// Check if a player is currently online (in the hot registry).
     pub fn contains_player(&self, pid: &str) -> bool {
         let shard = get_player_shard(pid);

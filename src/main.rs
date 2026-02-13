@@ -1455,12 +1455,24 @@ async fn handle_client_message(
             // Note: Nickname uniqueness is NOT enforced - multiple players can share the same nickname
             // This is by design for flexibility
 
-            match state.db.set_nickname(pid, nickname).await {
+            let nickname = nickname.to_string();
+            match state.db.set_nickname(pid, &nickname).await {
                 Ok(true) => {
                     info!("Player {} set nickname to '{}'", pid, nickname);
+
+                    // Update nickname in player's hot data
+                    state.update_player_nickname(pid, Some(nickname.clone()));
+
+                    // Update nickname in all active rooms
+                    let rooms = state.rooms.clone();
+                    for entry in rooms.iter() {
+                        let room_handle = entry.value();
+                        let _ = room_handle.update_player_nickname(pid, nickname.clone());
+                    }
+
                     Ok(Some(ServerMessage::NicknameSet {
                         success: true,
-                        nickname: Some(nickname.to_string()),
+                        nickname: Some(nickname),
                         message: "Nickname set successfully!".to_string(),
                     }))
                 },

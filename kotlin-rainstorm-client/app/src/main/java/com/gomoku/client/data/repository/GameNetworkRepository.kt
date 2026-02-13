@@ -16,7 +16,7 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 private const val TAG = "Network"
-private const val DEFAULT_SERVER_URL = "ws://192.168.1.188:8765/ws"
+private const val DEFAULT_SERVER_URL = "ws://107.172.252.250:8765/ws"
 private const val HANDSHAKE_TIMEOUT_MS = 10000L
 
 /**
@@ -164,6 +164,7 @@ class GameNetworkRepository @Inject constructor(
         isReady = false
         isConnecting = false
         playerId = null
+        webSocketClient.setHandshakeComplete(false)
         webSocketClient.disconnect()
         _connectionEvents.tryEmit(ConnectionEvent.Disconnected)
     }
@@ -192,8 +193,9 @@ class GameNetworkRepository @Inject constructor(
     }
 
     fun quickMatch(variant: GameVariant) {
-        if (webSocketClient.connectionState.value.status != ConnectionStatus.READY) {
-            Timber.tag(TAG).w("⚠️ quickMatch: not ready, status=${webSocketClient.connectionState.value.status}")
+        // 检查连接是否就绪（握手完成）
+        if (!isReady) {
+            Timber.tag(TAG).w("⚠️ quickMatch: not ready, isReady=$isReady, status=${webSocketClient.connectionState.value.status}")
             return
         }
         Timber.tag(TAG).d("🎮 quickMatch: variant=$variant")
@@ -280,6 +282,8 @@ class GameNetworkRepository @Inject constructor(
                 when (message) {
                     is HandshakeOk -> {
                         Timber.tag(TAG).d("✅ HandshakeOk: id=${message.yourId}, elo=${message.yourElo}")
+                        // 设置握手完成标志
+                        webSocketClient.setHandshakeComplete(true)
                         playerId = message.yourId
                         val player = Player(
                             id = message.yourId,

@@ -386,6 +386,7 @@ fun StoneMarker(
 @Composable
 fun TurnIndicator(
     isMyTurn: Boolean,
+    myColor: Stone = Stone.BLACK,
     modifier: Modifier = Modifier,
     theme: com.gomoku.client.presentation.ui.theme.AppTheme = com.gomoku.client.presentation.ui.theme.AppTheme.CLASSIC,
     timeRemaining: Long? = null,
@@ -438,7 +439,7 @@ fun TurnIndicator(
                 text = if (isMyTurn) stringResource(R.string.turn_indicator) else stringResource(R.string.opponent_turn),
                 color = if (isMyTurn) Success else textColor
             )
-            StoneMarker(color = if (isMyTurn) Stone.BLACK else Stone.WHITE, theme = theme)
+            StoneMarker(color = myColor, theme = theme)
 
             // 始终显示计时器容器，避免布局抖动
             Spacer(modifier = Modifier.width(4.dp))

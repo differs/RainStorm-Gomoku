@@ -102,6 +102,13 @@ pub enum RoomCommand {
         /// New WebSocket sender
         tx: mpsc::UnboundedSender<ServerMessage>,
     },
+    /// Update a player's nickname in the room
+    UpdatePlayerNickname {
+        /// Player ID to update
+        player_id: String,
+        /// New nickname
+        nickname: String,
+    },
 }
 
 /// Room info for listing (used by rooms_list API)
@@ -452,6 +459,17 @@ impl RoomService {
                                 info!("[Reconnect] Updated white player's WebSocket sender");
                             } else {
                                 warn!("[Reconnect] Player {} not found in room", player_id);
+                            }
+                        },
+                        RoomCommand::UpdatePlayerNickname { player_id, nickname } => {
+                            let mut state = self.state.write().await;
+                            if state.black_player.as_ref() == Some(&player_id) {
+                                state.black_nickname = Some(nickname.clone());
+                                info!("[UpdatePlayerNickname] Updated black player {} nickname to {}", player_id, nickname);
+                            }
+                            if state.white_player.as_ref() == Some(&player_id) {
+                                state.white_nickname = Some(nickname.clone());
+                                info!("[UpdatePlayerNickname] Updated white player {} nickname to {}", player_id, nickname);
                             }
                         },
                         RoomCommand::Stop => {
@@ -2412,6 +2430,12 @@ impl RoomHandle {
         } else {
             None
         }
+    }
+
+    /// Update a player's nickname in this room
+    pub fn update_player_nickname(&self, player_id: &str, nickname: String) -> Result<(), String> {
+        let cmd = RoomCommand::UpdatePlayerNickname { player_id: player_id.to_string(), nickname };
+        self.send(cmd)
     }
 }
 

@@ -33,7 +33,7 @@ fun GameScreen(
 ) {
     val game = onlineGameViewModel.currentGame.collectAsState().value
     val gameStatus = onlineGameViewModel.gameStatus.collectAsState().value
-    val opponentInfo = onlineGameViewModel.getOpponentInfo()
+    val opponentInfo by onlineGameViewModel.opponentInfo.collectAsState()
     val onlineGameEvents = onlineGameViewModel.onlineGameEvents
     val uiEvents = onlineGameViewModel.uiEvents
     val currentTheme by onlineGameViewModel.appTheme.collectAsState()
@@ -134,6 +134,7 @@ fun GameScreen(
                 // Turn indicator with countdown timer
                 TurnIndicator(
                     isMyTurn = game.isMyTurn,
+                    myColor = game.myColor ?: com.gomoku.client.domain.model.Stone.BLACK,
                     modifier = Modifier.padding(vertical = 8.dp),
                     timeRemaining = timeRemaining,
                     timeLimit = timeLimit

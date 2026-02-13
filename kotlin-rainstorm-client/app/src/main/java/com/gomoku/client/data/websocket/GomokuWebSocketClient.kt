@@ -36,12 +36,15 @@ class GomokuWebSocketClient @Inject constructor(
     val connectionState: StateFlow<ConnectionState> = _connectionState.asStateFlow()
 
     private var serverUrl: String = ""
+    
+    // 握手完成标志，只有握手完成后才能发送消息
+    private var isHandshakeComplete: Boolean = false
 
     // Auto-reconnect state
     private var reconnectJob: Job? = null
     private var reconnectAttemptCount = 0
     private val maxReconnectAttempts = 5
-    private val baseReconnectDelayMs = 1000L
+    private val baseReconnectDelayMs = 3000L
 
     // Use Flow instead of callbacks to avoid memory leaks
     private val _reconnectEvents = MutableSharedFlow<ReconnectEvent>()
@@ -170,6 +173,15 @@ class GomokuWebSocketClient @Inject constructor(
             return
         }
 
+        // 检查是否是握手消息，只有握手消息可以在握手完成前发送
+        val isHandshakeMessage = message is ClientMessage.Handshake
+        
+        // 在握手完成之前，除了握手消息外，其他消息都不能发送
+        if (!isHandshakeComplete && !isHandshakeMessage) {
+            Timber.tag(TAG).w("Cannot send message before handshake complete: ${message::class.simpleName}")
+            return
+        }
+
         try {
             val json = kotlinx.serialization.json.Json {
                 ignoreUnknownKeys = true
@@ -180,6 +192,14 @@ class GomokuWebSocketClient @Inject constructor(
         } catch (e: Exception) {
             Logger.e(TAG, "Failed to send message", e)
         }
+    }
+    
+    /**
+     * 设置握手完成状态，供外部调用（如 GameNetworkRepository）
+     */
+    fun setHandshakeComplete(complete: Boolean) {
+        isHandshakeComplete = complete
+        Timber.tag(TAG).d("Handshake complete set to: $complete")
     }
 
     fun disconnect() {
