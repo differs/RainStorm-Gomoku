@@ -11,9 +11,11 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.gomoku.client.R
 import com.gomoku.client.ads.BannerAdView
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.LocalGameResult
@@ -72,7 +74,7 @@ fun LocalGameOverScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Game Over") },
+                title = { Text(stringResource(R.string.game_over_title)) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary

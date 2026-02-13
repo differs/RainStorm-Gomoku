@@ -274,6 +274,8 @@
     <string name="consent_accept">Agree</string>
     <string name="consent_decline">Decline</string>
     <string name="consent_required_hint">Please read and agree to all items to continue</string>
+    <string name="consent_expand">Expand</string>
+    <string name="consent_collapse">Collapse</string>
     
     <!-- Privacy Policy Content for Consent Screen -->
     <string name="privacy_policy_content">Privacy Policy - Five in a Row: RainStorm
@@ -667,4 +669,53 @@ Your privacy is important to us. We do not collect more data than necessary, and
     <string name="biometric_auth_required_to_unlock">Biometric authentication required to unlock your existing identity key.</string>
     <string name="biometric_auth_required_to_generate">Biometric authentication required to generate your identity key.</string>
     <string name="authenticate">Authenticate</string>
+    
+    <!-- Account Settings -->
+    <string name="account_crypto_identity">Cryptographic Identity</string>
+    <string name="account_identity_key">Identity Key</string>
+    <string name="account_key_generated">Key generated</string>
+    <string name="account_key_not_generated">Key not generated</string>
+    <string name="account_generating_key">Generating key…</string>
+    <string name="account_key_gen_failed">Key generation failed: %1$s</string>
+    <string name="account_key_ready">Key ready</string>
+    <string name="account_key_actions">Key Actions</string>
+    <string name="account_export_private">Export Private</string>
+    <string name="account_export_public">Export Public</string>
+    <string name="account_import_private">Import Private</string>
+    <string name="account_delete_key">Delete Key</string>
+    <string name="account_lock">Lock</string>
+    <string name="account_unlock">Unlock</string>
+    <string name="account_import_key_title">Import Private Key</string>
+    <string name="account_private_key_label">Private Key</string>
+    <string name="account_key_empty">Key cannot be empty</string>
+    <string name="account_import">Import</string>
+    <string name="account_generate_key">Generate Key</string>
+    <string name="account_key_info">Key Info</string>
+    
+    <!-- Toast Messages -->
+    <string name="toast_private_key_copied">Private key copied</string>
+    <string name="toast_export_failed">Failed to export key</string>
+    <string name="toast_auth_failed">Authentication failed</string>
+    <string name="toast_auth_error">Authentication error: %1$s</string>
+    <string name="toast_cannot_auth">Cannot authenticate</string>
+    <string name="toast_public_key_copied">Public key copied</string>
+    <string name="toast_key_deleted">Key deleted</string>
+    <string name="toast_key_imported">Key imported</string>
+    
+    <!-- Nickname Settings -->
+    <string name="nickname_set_title">Set Nickname</string>
+    <string name="nickname_ad_desc">Watch a short video to unlock the ability to set your custom nickname.</string>
+    <string name="nickname_settings_title">Nickname Settings</string>
+    <string name="nickname_label_field">Nickname</string>
+    <string name="toast_ad_not_completed">Ad not completed</string>
+    <string name="toast_ad_failed">Ad failed to load</string>
+    <string name="toast_nickname_saved">Nickname saved</string>
+    
+    <!-- Game Over -->
+    <string name="game_watch_ad_title">Watch Ad</string>
+    <string name="game_ad_double_points">Watch an ad to double your ELO points for this game!</string>
+    <string name="game_ad_half_penalty">Watch an ad to reduce your ELO penalty by half!</string>
+    <string name="game_ad_bonus">Watch an ad for bonus!</string>
+    <string name="game_watch_btn">Watch</string>
+    <string name="game_over_title">Game Over</string>
 </resources>

@@ -136,7 +136,7 @@ fun AccountSettingsScreen(
         ) {
             item {
                 Text(
-                    text = "Cryptographic Identity",
+                    text = stringResource(R.string.account_crypto_identity),
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -162,14 +162,14 @@ fun AccountSettingsScreen(
                                 Spacer(modifier = Modifier.width(12.dp))
                                 Column {
                                     Text(
-                                        text = "Identity Key",
+                                        text = stringResource(R.string.account_identity_key),
                                         style = MaterialTheme.typography.titleSmall
                                     )
                                     Text(
                                         text = if (hasKeyPair) {
-                                            "Key generated"
+                                            stringResource(R.string.account_key_generated)
                                         } else {
-                                            "Key not generated"
+                                            stringResource(R.string.account_key_not_generated)
                                         },
                                         style = MaterialTheme.typography.bodySmall,
                                         color = if (hasKeyPair) {
@@ -185,7 +185,7 @@ fun AccountSettingsScreen(
                                 IconButton(onClick = { showKeyInfoDialog = true }) {
                                     Icon(
                                         imageVector = Icons.Default.Info,
-                                        contentDescription = "Key Info"
+                                        contentDescription = stringResource(R.string.account_key_info)
                                     )
                                 }
                             }
@@ -201,21 +201,21 @@ fun AccountSettingsScreen(
                                 ) {
                                     CircularProgressIndicator(modifier = Modifier.size(16.dp))
                                     Text(
-                                        text = "Generating key...",
+                                        text = stringResource(R.string.account_generating_key),
                                         style = MaterialTheme.typography.bodySmall
                                     )
                                 }
                             }
                             is KeyGenerationState.Error -> {
                                 Text(
-                                    text = "Key generation failed: ${keyState.message}",
+                                    text = stringResource(R.string.account_key_gen_failed, keyState.message),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.error
                                 )
                             }
                             is KeyGenerationState.Success -> {
                                 Text(
-                                    text = "Key ready",
+                                    text = stringResource(R.string.account_key_ready),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.primary
                                 )
@@ -235,7 +235,7 @@ fun AccountSettingsScreen(
                             modifier = Modifier.padding(16.dp)
                         ) {
                             Text(
-                                text = "Key Actions",
+                                text = stringResource(R.string.account_key_actions),
                                 style = MaterialTheme.typography.titleSmall
                             )
 
@@ -266,20 +266,20 @@ fun AccountSettingsScreen(
                                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                             val clip = ClipData.newPlainText("Gomoku Private Key", privateKey)
                                                             clipboard.setPrimaryClip(clip)
-                                                            Toast.makeText(context, "Private key copied", Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(context, R.string.toast_private_key_copied, Toast.LENGTH_SHORT).show()
                                                         } else {
-                                                            Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
+                                                            Toast.makeText(context, R.string.toast_export_failed, Toast.LENGTH_SHORT).show()
                                                         }
                                                     }
                                                     is KeyUnlockManager.AuthResult.Failed -> {
                                                         Timber.tag(TAG).e("Biometric auth failed for export")
                                                         settingsViewModel.cancelBiometricAuth()
-                                                        Toast.makeText(context, "Authentication failed", Toast.LENGTH_SHORT).show()
+                                                        Toast.makeText(context, R.string.toast_auth_failed, Toast.LENGTH_SHORT).show()
                                                     }
                                                     is KeyUnlockManager.AuthResult.Error -> {
                                                         Timber.tag(TAG).e("Biometric auth error: ${result.message}")
                                                         settingsViewModel.cancelBiometricAuth()
-                                                        Toast.makeText(context, "Authentication error: ${result.message}", Toast.LENGTH_SHORT).show()
+                                                        Toast.makeText(context, context.getString(R.string.toast_auth_error, result.message), Toast.LENGTH_SHORT).show()
                                                     }
                                                     is KeyUnlockManager.AuthResult.Cancelled -> {
                                                         Timber.tag(TAG).d("Biometric auth cancelled for export")
@@ -288,7 +288,7 @@ fun AccountSettingsScreen(
                                                 }
                                             } ?: run {
                                                 Timber.tag(TAG).e("Activity is not BiometricActivity, cannot authenticate")
-                                                Toast.makeText(context, "Cannot authenticate", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, R.string.toast_cannot_auth, Toast.LENGTH_SHORT).show()
                                             }
                                         } else {
                                             // 已认证，直接导出
@@ -298,10 +298,10 @@ fun AccountSettingsScreen(
                                                 val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                                 val clip = ClipData.newPlainText("Gomoku Private Key", privateKey)
                                                 clipboard.setPrimaryClip(clip)
-                                                Toast.makeText(context, "Private key copied", Toast.LENGTH_SHORT).show()
+                                                Toast.makeText(context, R.string.toast_private_key_copied, Toast.LENGTH_SHORT).show()
                                             } else {
                                                 Timber.tag(TAG).e("Failed to export private key (already authenticated)")
-                                                Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, R.string.toast_export_failed, Toast.LENGTH_SHORT).show()
                                             }
                                         }
                                     },
@@ -309,7 +309,7 @@ fun AccountSettingsScreen(
                                 ) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Export Private")
+                                    Text(stringResource(R.string.account_export_private))
                                 }
 
                                 OutlinedButton(
@@ -321,17 +321,17 @@ fun AccountSettingsScreen(
                                             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                             val clip = ClipData.newPlainText("Gomoku Public Key", publicKey)
                                             clipboard.setPrimaryClip(clip)
-                                            Toast.makeText(context, "Public key copied", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, R.string.toast_public_key_copied, Toast.LENGTH_SHORT).show()
                                         } else {
                                             Timber.tag(TAG).e(TAG, "Failed to export public key")
-                                            Toast.makeText(context, "Failed to export key", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, "toast_export_failed", Toast.LENGTH_SHORT).show()
                                         }
                                     },
                                     modifier = Modifier.weight(1f)
                                 ) {
                                     Icon(Icons.Default.ContentCopy, contentDescription = null)
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Export Public")
+                                    Text(stringResource(R.string.account_export_public))
                                 }
                             }
 
@@ -343,7 +343,7 @@ fun AccountSettingsScreen(
                             ) {
                                 Icon(Icons.Default.KeyboardArrowDown, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Import Private")
+                                Text(stringResource(R.string.account_import_private))
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -352,7 +352,7 @@ fun AccountSettingsScreen(
                                 onClick = {
                                     Timber.tag(TAG).d(TAG, "Delete key clicked")
                                     settingsViewModel.deleteKeyPair()
-                                    Toast.makeText(context, "Key deleted", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, R.string.toast_key_deleted, Toast.LENGTH_SHORT).show()
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                                 colors = ButtonDefaults.outlinedButtonColors(
@@ -361,7 +361,7 @@ fun AccountSettingsScreen(
                             ) {
                                 Icon(Icons.Default.Delete, contentDescription = null)
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Delete Key")
+                                Text(stringResource(R.string.account_delete_key))
                             }
 
                             Spacer(modifier = Modifier.height(8.dp))
@@ -414,7 +414,7 @@ fun AccountSettingsScreen(
                                         ) {
                                             Icon(Icons.Default.Lock, contentDescription = null)
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Lock")
+                                            Text(stringResource(R.string.account_lock))
                                         }
                                         OutlinedButton(
                                             onClick = {
@@ -435,7 +435,7 @@ fun AccountSettingsScreen(
                                         ) {
                                             Icon(Icons.Default.Fingerprint, contentDescription = null)
                                             Spacer(modifier = Modifier.width(4.dp))
-                                            Text("Unlock")
+                                            Text(stringResource(R.string.account_unlock))
                                         }
                                     }
                                 }
@@ -452,7 +452,7 @@ fun AccountSettingsScreen(
                                 importedKey = ""
                                 importError = null
                             },
-                            title = { Text("Import Private Key") },
+                            title = { Text(stringResource(R.string.account_import_key_title)) },
                             text = {
                                 Column {
                                     OutlinedTextField(
@@ -462,7 +462,7 @@ fun AccountSettingsScreen(
                                             importError = null
                                         },
                                         modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("Private Key") },
+                                        label = { Text(stringResource(R.string.account_private_key_label)) },
                                         keyboardOptions = KeyboardOptions(
                                             capitalization = KeyboardCapitalization.Sentences
                                         ),
@@ -475,24 +475,24 @@ fun AccountSettingsScreen(
                                 TextButton(
                                     onClick = {
                                         if (importedKey.isBlank()) {
-                                            importError = "Key cannot be empty"
+                                            importError = context.getString(R.string.account_key_empty)
                                             return@TextButton
                                         }
                                         Timber.tag(TAG).d(TAG, "Import key clicked")
                                         val success = settingsViewModel.importPrivateKey(importedKey)
                                         if (success) {
                                             Timber.tag(TAG).d(TAG, "Key imported successfully")
-                                            Toast.makeText(context, "Key imported", Toast.LENGTH_SHORT).show()
+                                            Toast.makeText(context, R.string.toast_key_imported, Toast.LENGTH_SHORT).show()
                                             showImportKeyDialog = false
                                             importedKey = ""
                                             importError = null
                                         } else {
                                             Timber.tag(TAG).e(TAG, "Failed to import key")
-                                            importError = "Invalid key format"
+                                            importError = context.getString(R.string.invalid_key_format)
                                         }
                                     }
                                 ) {
-                                    Text("Import")
+                                    Text(stringResource(R.string.account_import))
                                 }
                             },
                             dismissButton = {
@@ -567,7 +567,7 @@ fun AccountSettingsScreen(
                         }
                         Icon(Icons.Default.Add, contentDescription = null)
                         Spacer(modifier = Modifier.width(4.dp))
-                        Text("Generate Key")
+                        Text(stringResource(R.string.account_generate_key))
                     }
 
                     // Show status message if there's an error
@@ -590,7 +590,7 @@ fun AccountSettingsScreen(
 
             item {
                 Text(
-                    text = "Online",
+                    text = stringResource(R.string.online_1),
                     style = MaterialTheme.typography.titleMedium
                 )
             }
@@ -625,7 +625,7 @@ fun AccountSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Play Online",
+                            text = stringResource(R.string.play_online_1),
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -650,7 +650,7 @@ fun AccountSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Profile",
+                            text = stringResource(R.string.profile),
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -675,7 +675,7 @@ fun AccountSettingsScreen(
                         )
                         Spacer(modifier = Modifier.width(12.dp))
                         Text(
-                            text = "Privacy",
+                            text = stringResource(R.string.privacy),
                             style = MaterialTheme.typography.titleSmall
                         )
                     }
@@ -690,7 +690,7 @@ fun AccountSettingsScreen(
                         modifier = Modifier.padding(16.dp)
                     ) {
                         Text(
-                            text = "About",
+                            text = stringResource(R.string.about_1),
                             style = MaterialTheme.typography.titleSmall
                         )
                         Spacer(modifier = Modifier.height(8.dp))
@@ -708,16 +708,16 @@ fun AccountSettingsScreen(
     if (showKeyInfoDialog) {
         AlertDialog(
             onDismissRequest = { showKeyInfoDialog = false },
-            title = { Text("Key Info") },
+            title = { Text(stringResource(R.string.account_key_info)) },
             text = {
                 Column {
                     Text(
-                        text = "Your cryptographic identity key is stored securely on your device.",
+                        text = stringResource(R.string.your_cryptographic_identi),
                         style = MaterialTheme.typography.bodySmall
                     )
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(
-                        text = "Never share your private key with anyone!",
+                        text = stringResource(R.string.never_share_your_private_),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.error
                     )

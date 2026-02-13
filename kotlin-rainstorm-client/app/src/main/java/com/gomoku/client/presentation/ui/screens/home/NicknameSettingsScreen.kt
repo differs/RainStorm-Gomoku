@@ -73,8 +73,8 @@ fun NicknameSettingsScreen(
         AlertDialog(
             onDismissRequest = { },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Set Nickname") },
-            text = { Text("Watch a short video to unlock the ability to set your custom nickname.") },
+            title = { Text(stringResource(R.string.nickname_set_title)) },
+            text = { Text(stringResource(R.string.nickname_ad_desc)) },
             confirmButton = {
                 if (isAdLoading) {
                     CircularProgressIndicator(modifier = Modifier.size(24.dp))
@@ -89,25 +89,25 @@ fun NicknameSettingsScreen(
                                     if (earned) {
                                         hasWatchedAd = true
                                     } else {
-                                        Toast.makeText(context, "Ad not completed", Toast.LENGTH_SHORT).show()
+                                        Toast.makeText(context, R.string.toast_ad_not_completed, Toast.LENGTH_SHORT).show()
                                     }
                                 },
                                 onAdFailed = {
                                     isAdLoading = false
-                                    Toast.makeText(context, "Ad failed to load", Toast.LENGTH_SHORT).show()
+                                    Toast.makeText(context, R.string.toast_ad_failed, Toast.LENGTH_SHORT).show()
                                 }
                             )
                         }
                     ) {
                         Icon(Icons.Default.PlayCircle, contentDescription = null)
                         Spacer(modifier = Modifier.width(8.dp))
-                        Text("Watch Ad")
+                        Text(stringResource(R.string.nickname_ad_title))
                     }
                 }
             },
             dismissButton = {
                 TextButton(onClick = { hasWatchedAd = true }) {
-                    Text("Skip")
+                    Text(stringResource(R.string.skip))
                 }
             }
         )
@@ -116,7 +116,7 @@ fun NicknameSettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Nickname Settings") },
+                title = { Text(stringResource(R.string.nickname_settings)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(
@@ -142,7 +142,7 @@ fun NicknameSettingsScreen(
         ) {
             item {
                 Text(
-                    text = "Set a custom nickname that will be displayed to your opponents in online games.",
+                    text = stringResource(R.string.nickname_description),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -153,7 +153,7 @@ fun NicknameSettingsScreen(
                     value = editedNickname,
                     onValueChange = { editedNickname = it },
                     modifier = Modifier.fillMaxWidth(),
-                    label = { Text("Nickname") },
+                    label = { Text(stringResource(R.string.nickname_label_field)) },
                     leadingIcon = { Icon(Icons.Default.Edit, contentDescription = null) },
                     keyboardOptions = KeyboardOptions(
                         capitalization = KeyboardCapitalization.Words,
@@ -169,22 +169,22 @@ fun NicknameSettingsScreen(
                 Button(
                     onClick = {
                         if (editedNickname.isBlank()) {
-                            showError = "Nickname cannot be empty"
+                            showError = context.getString(R.string.nickname_empty_error)
                             return@Button
                         }
                         settingsViewModel.setNickname(editedNickname)
-                        Toast.makeText(context, "Nickname saved", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(context, R.string.toast_nickname_saved, Toast.LENGTH_SHORT).show()
                         onBack()
                     },
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Text("Save")
+                    Text(stringResource(R.string.save))
                 }
             }
 
             item {
                 Text(
-                    text = "Note: Your nickname is only shown to opponents during online matches.",
+                    text = stringResource(R.string.nickname_network_notice),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

@@ -118,4 +118,57 @@
     <string name="dark_mode">다크 모드</string>
     <string name="light_mode">라이트 모드</string>
     <string name="system_default">시스템 기본값</string>
+    
+    <!-- Account Settings -->
+    <string name="account_crypto_identity">암호화 ID</string>
+    <string name="account_identity_key">ID 키</string>
+    <string name="account_key_generated">키 생성됨</string>
+    <string name="account_key_not_generated">키 미생성</string>
+    <string name="account_generating_key">키 생성 중…</string>
+    <string name="account_key_gen_failed">키 생성 실패: %1$s</string>
+    <string name="account_key_ready">키 준비 완료</string>
+    <string name="account_key_actions">키 작업</string>
+    <string name="account_export_private">개인 키 내보내기</string>
+    <string name="account_export_public">공유 키 내보내기</string>
+    <string name="account_import_private">개인 키 가져오기</string>
+    <string name="account_delete_key">키 삭제</string>
+    <string name="account_lock">잠금</string>
+    <string name="account_unlock">잠금 해제</string>
+    <string name="account_import_key_title">개인 키 가져오기</string>
+    <string name="account_private_key_label">개인 키</string>
+    <string name="account_key_empty">키를 비워 둘 수 없습니다</string>
+    <string name="account_import">가져오기</string>
+    <string name="account_generate_key">키 생성</string>
+    <string name="account_key_info">키 정보</string>
+    
+    <!-- Toast Messages -->
+    <string name="toast_private_key_copied">개인 키가 복사되었습니다</string>
+    <string name="toast_export_failed">키 내보내기 실패</string>
+    <string name="toast_auth_failed">인증 실패</string>
+    <string name="toast_auth_error">인증 오류: %1$s</string>
+    <string name="toast_cannot_auth">인증할 수 없습니다</string>
+    <string name="toast_public_key_copied">공유 키가 복사되었습니다</string>
+    <string name="toast_key_deleted">키가 삭제되었습니다</string>
+    <string name="toast_key_imported">키를 가져왔습니다</string>
+    
+    <!-- Nickname Settings -->
+    <string name="nickname_set_title">닉네임 설정</string>
+    <string name="nickname_ad_desc">짧은 영상을 보면 사용자 지정 닉네임을 설정할 수 있습니다.</string>
+    <string name="nickname_settings_title">닉네임 설정</string>
+    <string name="nickname_label_field">닉네임</string>
+    <string name="toast_ad_not_completed">광고가 완료되지 않았습니다</string>
+    <string name="toast_ad_failed">광고 로드 실패</string>
+    <string name="toast_nickname_saved">닉네임이 저장되었습니다</string>
+    
+    <!-- Game Over -->
+    <string name="game_watch_ad_title">광고 보기</string>
+    <string name="game_ad_double_points">영상을 보면 이 게임의 ELO 포인트를 2배로 받을 수 있습니다!</string>
+    <string name="game_ad_half_penalty">영상을 보면 ELO 페널티를 절반으로 줄일 수 있습니다!</string>
+    <string name="game_ad_bonus">영상을 보고 보너스를 받으세요!</string>
+    <string name="game_watch_btn">보기</string>
+    <string name="game_over_title">게임 종료</string>
+    
+    <!-- Consent -->
+    <string name="consent_expand">펼치기</string>
+    <string name="consent_collapse">접기</string>
 </resources>

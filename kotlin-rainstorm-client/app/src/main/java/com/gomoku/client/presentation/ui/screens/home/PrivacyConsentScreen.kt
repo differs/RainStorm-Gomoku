@@ -254,7 +254,7 @@ private fun ConsentCheckItem(
                 
                 Icon(
                     imageVector = if (isExpanded) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                    contentDescription = if (isExpanded) "Collapse" else "Expand",
+                    contentDescription = if (isExpanded) stringResource(R.string.consent_collapse) else stringResource(R.string.consent_expand),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

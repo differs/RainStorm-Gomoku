@@ -118,4 +118,57 @@ $d×%2    <string name="resign">投了</string>
     <string name="dark_mode">ダークモード</string>
     <string name="light_mode">ライトモード</string>
     <string name="system_default">システムデフォルト</string>
+    
+    <!-- Account Settings -->
+    <string name="account_crypto_identity">暗号 ID</string>
+    <string name="account_identity_key">ID キー</string>
+    <string name="account_key_generated">キー生成済み</string>
+    <string name="account_key_not_generated">キー未生成</string>
+    <string name="account_generating_key">キー生成中…</string>
+    <string name="account_key_gen_failed">キー生成失敗：%1$s</string>
+    <string name="account_key_ready">キー準備完了</string>
+    <string name="account_key_actions">キー操作</string>
+    <string name="account_export_private">秘密鍵をエクスポート</string>
+    <string name="account_export_public">公開鍵をエクスポート</string>
+    <string name="account_import_private">秘密鍵をインポート</string>
+    <string name="account_delete_key">キーを削除</string>
+    <string name="account_lock">ロック</string>
+    <string name="account_unlock">ロック解除</string>
+    <string name="account_import_key_title">秘密鍵をインポート</string>
+    <string name="account_private_key_label">秘密鍵</string>
+    <string name="account_key_empty">キーは空にできません</string>
+    <string name="account_import">インポート</string>
+    <string name="account_generate_key">キーを生成</string>
+    <string name="account_key_info">キー情報</string>
+    
+    <!-- Toast Messages -->
+    <string name="toast_private_key_copied">秘密鍵をコピーしました</string>
+    <string name="toast_export_failed">キーのエクスポートに失敗しました</string>
+    <string name="toast_auth_failed">認証に失敗しました</string>
+    <string name="toast_auth_error">認証エラー：%1$s</string>
+    <string name="toast_cannot_auth">認証できません</string>
+    <string name="toast_public_key_copied">公開鍵をコピーしました</string>
+    <string name="toast_key_deleted">キーを削除しました</string>
+    <string name="toast_key_imported">キーをインポートしました</string>
+    
+    <!-- Nickname Settings -->
+    <string name="nickname_set_title">ニックネームを設定</string>
+    <string name="nickname_ad_desc">短い動画を見ると、カスタムニックネームを設定する機能が解放されます。</string>
+    <string name="nickname_settings_title">ニックネーム設定</string>
+    <string name="nickname_label_field">ニックネーム</string>
+    <string name="toast_ad_not_completed">広告が完了しませんでした</string>
+    <string name="toast_ad_failed">広告の読み込みに失敗しました</string>
+    <string name="toast_nickname_saved">ニックネームを保存しました</string>
+    
+    <!-- Game Over -->
+    <string name="game_watch_ad_title">広告を見る</string>
+    <string name="game_ad_double_points">広告を見ると、このゲームのELOポイントを2倍にできます！</string>
+    <string name="game_ad_half_penalty">広告を見ると、ELOペナルティを半分にできます！</string>
+    <string name="game_ad_bonus">広告を見てボーナスを獲得！</string>
+    <string name="game_watch_btn">見る</string>
+    <string name="game_over_title">ゲーム終了</string>
+    
+    <!-- Consent -->
+    <string name="consent_expand">展開</string>
+    <string name="consent_collapse">折りたたむ</string>
 </resources>

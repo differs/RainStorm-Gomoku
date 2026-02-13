@@ -403,4 +403,56 @@
     <!-- <string name="game_statistics_2">Game Statistics</string> -->
     <!-- <string name="back_2">Back</string> -->
 
+    <!-- Account Settings -->
+    <string name="account_crypto_identity">加密身份</string>
+    <string name="account_identity_key">身份密钥</string>
+    <string name="account_key_generated">密钥已生成</string>
+    <string name="account_key_not_generated">密钥未生成</string>
+    <string name="account_generating_key">正在生成密钥…</string>
+    <string name="account_key_gen_failed">密钥生成失败：%1$s</string>
+    <string name="account_key_ready">密钥就绪</string>
+    <string name="account_key_actions">密钥操作</string>
+    <string name="account_export_private">导出私钥</string>
+    <string name="account_export_public">导出公钥</string>
+    <string name="account_import_private">导入私钥</string>
+    <string name="account_delete_key">删除密钥</string>
+    <string name="account_lock">锁定</string>
+    <string name="account_unlock">解锁</string>
+    <string name="account_import_key_title">导入私钥</string>
+    <string name="account_private_key_label">私钥</string>
+    <string name="account_key_empty">密钥不能为空</string>
+    <string name="account_import">导入</string>
+    <string name="account_generate_key">生成密钥</string>
+    <string name="account_key_info">密钥信息</string>
+    
+    <!-- Toast Messages -->
+    <string name="toast_private_key_copied">私钥已复制</string>
+    <string name="toast_export_failed">导出密钥失败</string>
+    <string name="toast_auth_failed">认证失败</string>
+    <string name="toast_auth_error">认证错误：%1$s</string>
+    <string name="toast_cannot_auth">无法认证</string>
+    <string name="toast_public_key_copied">公钥已复制</string>
+    <string name="toast_key_deleted">密钥已删除</string>
+    <string name="toast_key_imported">密钥已导入</string>
+    
+    <!-- Nickname Settings -->
+    <string name="nickname_set_title">设置昵称</string>
+    <string name="nickname_ad_desc">观看短视频即可解锁设置自定义昵称的功能。</string>
+    <string name="nickname_settings_title">昵称设置</string>
+    <string name="nickname_label_field">昵称</string>
+    <string name="toast_ad_not_completed">广告未完成</string>
+    <string name="toast_ad_failed">广告加载失败</string>
+    <string name="toast_nickname_saved">昵称已保存</string>
+    
+    <!-- Game Over -->
+    <string name="game_watch_ad_title">观看广告</string>
+    <string name="game_ad_double_points">观看广告可将本局的ELO积分翻倍！</string>
+    <string name="game_ad_half_penalty">观看广告可将ELO惩罚减半！</string>
+    <string name="game_ad_bonus">观看广告获取奖励！</string>
+    <string name="game_watch_btn">观看</string>
+    <string name="game_over_title">游戏结束</string>
+    
+    <!-- Consent -->
+    <string name="consent_expand">展开</string>
+    <string name="consent_collapse">收起</string>
 </resources>

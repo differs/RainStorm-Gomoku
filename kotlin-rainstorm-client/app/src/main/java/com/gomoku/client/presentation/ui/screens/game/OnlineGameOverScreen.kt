@@ -14,9 +14,11 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.gomoku.client.R
 import com.gomoku.client.ads.AdManager
 import com.gomoku.client.ads.BannerAdView
 import com.gomoku.client.domain.model.GameOutcome
@@ -90,13 +92,13 @@ fun OnlineGameOverScreen(
         AlertDialog(
             onDismissRequest = { showAdDialog = false },
             containerColor = MaterialTheme.colorScheme.surface,
-            title = { Text("Watch Ad") },
+            title = { Text(stringResource(R.string.game_watch_ad_title)) },
             text = {
                 Text(
                     when (adAction) {
-                        AdAction.DOUBLE_POINTS -> "Watch an ad to double your ELO points for this game!"
-                        AdAction.HALF_PENALTY -> "Watch an ad to reduce your ELO penalty by half!"
-                        else -> "Watch an ad for bonus!"
+                        AdAction.DOUBLE_POINTS -> stringResource(R.string.game_ad_double_points)
+                        AdAction.HALF_PENALTY -> stringResource(R.string.game_ad_half_penalty)
+                        else -> stringResource(R.string.game_ad_bonus)
                     }
                 )
             },
@@ -122,12 +124,12 @@ fun OnlineGameOverScreen(
                         )
                     }
                 ) {
-                    Text("Watch")
+                    Text(stringResource(R.string.game_watch_btn))
                 }
             },
             dismissButton = {
                 TextButton(onClick = { showAdDialog = false }) {
-                    Text("Cancel")
+                    Text(stringResource(R.string.cancel))
                 }
             }
         )
@@ -136,7 +138,7 @@ fun OnlineGameOverScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Game Over") },
+                title = { Text(stringResource(R.string.game_over_title)) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary
@@ -274,7 +276,7 @@ fun OnlineGameOverScreen(
                 ) {
                     Icon(Icons.Default.Refresh, contentDescription = null)
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("Play Again")
+                    Text(stringResource(R.string.play_again))
                 }
             }
         }
