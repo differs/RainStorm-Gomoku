@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.util.Log
 import com.gomoku.client.ads.AdManager
+import com.gomoku.client.ads.HideAdsManager
 import dagger.hilt.android.HiltAndroidApp
 import timber.log.Timber
 
@@ -16,6 +17,9 @@ class GomokuApplication : Application() {
 
         // Initialize Timber
         Timber.plant(Timber.DebugTree())
+
+        // Initialize HideAdsManager
+        HideAdsManager.init(this)
 
         Log.d("GomokuApplication", "Initializing AdMob...")
 

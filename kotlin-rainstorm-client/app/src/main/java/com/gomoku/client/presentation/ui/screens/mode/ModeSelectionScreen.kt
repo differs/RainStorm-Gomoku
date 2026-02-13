@@ -24,7 +24,9 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.gomoku.client.R
+import com.gomoku.client.ads.AdManager
 import com.gomoku.client.ads.BannerAdView
+import com.gomoku.client.ads.HideAdsManager
 import com.gomoku.client.domain.model.AIDifficulty
 import com.gomoku.client.domain.model.GameMode
 import com.gomoku.client.domain.model.PlayerColor
@@ -34,6 +36,8 @@ import com.gomoku.client.presentation.viewmodel.KeyGenerationState
 import com.gomoku.client.presentation.viewmodel.SettingsViewModel
 import com.gomoku.client.crypto.KeyUnlockManager
 import androidx.compose.ui.platform.LocalContext
+import android.widget.Toast
+import androidx.activity.ComponentActivity
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -56,6 +60,20 @@ fun ModeSelectionScreen(
     val hasKeyPair = keyGenerationState is KeyGenerationState.Success
     val currentTheme by settingsViewModel.appTheme.collectAsState()
     val context = LocalContext.current
+    val activity = context as? ComponentActivity
+
+    // Hide ads state
+    var adsHiddenRemainingMs by remember { mutableStateOf(0L) }
+    var isAdsHidden by remember { mutableStateOf(false) }
+
+    // Update hide ads state
+    LaunchedEffect(Unit) {
+        while (true) {
+            isAdsHidden = HideAdsManager.isAdsHidden
+            adsHiddenRemainingMs = HideAdsManager.getHideAdsRemainingTime()
+            kotlinx.coroutines.delay(60000) // Update every minute
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -395,6 +413,111 @@ fun ModeSelectionScreen(
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                    }
+                }
+            }
+
+            // Hide Ads Card
+            item {
+                Card(
+                    onClick = {
+                        if (isAdsHidden) {
+                            val remainingMinutes = (adsHiddenRemainingMs / 60000).toInt()
+                            val remainingText = if (remainingMinutes >= 60) {
+                                "${remainingMinutes / 60}h ${remainingMinutes % 60}m"
+                            } else {
+                                "${remainingMinutes}m"
+                            }
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.ads_hidden_remaining, remainingText),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        } else {
+                            activity?.let { act ->
+                                AdManager.showRewardedAd(
+                                    activity = act,
+                                    onAdDismissed = { earned ->
+                                        if (earned) {
+                                            HideAdsManager.setHideAdsForDuration()
+                                            Toast.makeText(context, R.string.ads_hidden, Toast.LENGTH_SHORT).show()
+                                        }
+                                    },
+                                    onAdFailed = {
+                                        Toast.makeText(context, R.string.toast_ad_failed, Toast.LENGTH_SHORT).show()
+                                    }
+                                )
+                            }
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(
+                        containerColor = if (isAdsHidden)
+                            MaterialTheme.colorScheme.secondaryContainer
+                        else
+                            MaterialTheme.colorScheme.primaryContainer
+                    ),
+                    elevation = CardDefaults.cardElevation(defaultElevation = 4.dp)
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(24.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    if (isAdsHidden)
+                                        MaterialTheme.colorScheme.secondary
+                                    else
+                                        MaterialTheme.colorScheme.primary
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (isAdsHidden) Icons.Default.CheckCircle else Icons.Default.VideoLibrary,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp),
+                                tint = MaterialTheme.colorScheme.onPrimary
+                            )
+                        }
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (isAdsHidden) stringResource(R.string.ads_hidden) else stringResource(R.string.hide_ads),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.onSurface
+                            )
+                            if (!isAdsHidden) {
+                                Text(
+                                    text = stringResource(R.string.hide_ads_description),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            } else {
+                                val remainingMinutes = (adsHiddenRemainingMs / 60000).toInt()
+                                val remainingText = if (remainingMinutes >= 60) {
+                                    "${remainingMinutes / 60}h ${remainingMinutes % 60}m"
+                                } else {
+                                    "${remainingMinutes}m"
+                                }
+                                Text(
+                                    text = stringResource(R.string.ads_hidden_remaining, remainingText),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        if (!isAdsHidden) {
+                            Icon(
+                                imageVector = Icons.Default.PlayCircle,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary
+                            )
+                        }
                     }
                 }
             }

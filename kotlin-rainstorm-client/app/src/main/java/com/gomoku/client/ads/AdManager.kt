@@ -3,11 +3,14 @@ package com.gomoku.client.ads
 import android.app.Activity
 import android.content.Context
 import android.util.Log
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.AdSize
@@ -268,6 +271,13 @@ object AdManager {
 @Composable
 fun BannerAdView(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val isAdHidden = LocalAdsHidden.current
+    
+    if (isAdHidden) {
+        Spacer(modifier = modifier.height(50.dp))
+        return
+    }
+    
     val adView = remember {
         AdView(context).apply {
             adUnitId = AdManager.BANNER_AD_UNIT_ID
@@ -286,6 +296,13 @@ fun BannerAdView(modifier: Modifier = Modifier) {
 @Composable
 fun AdaptiveBannerAdView(modifier: Modifier = Modifier) {
     val context = LocalContext.current
+    val isAdHidden = LocalAdsHidden.current
+    
+    if (isAdHidden) {
+        Spacer(modifier = modifier.height(50.dp))
+        return
+    }
+    
     val activity = context as? android.app.Activity
     val adSize = remember(activity) {
         activity?.let {

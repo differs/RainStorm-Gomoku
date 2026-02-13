@@ -1,6 +1,7 @@
 package com.gomoku.client.presentation.ui.screens.matchmaking
 
 import android.util.Log
+import android.widget.Toast
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -12,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -46,6 +48,7 @@ fun MatchmakingScreen(
     val player by onlineGameViewModel.player.collectAsState()
     val gameStatus by onlineGameViewModel.gameStatus.collectAsState()
     val currentGame by onlineGameViewModel.currentGame.collectAsState()
+    val context = LocalContext.current
 
     // Access stateRepository through onlineGameViewModel
     val stateRepository = onlineGameViewModel.stateRepository
@@ -145,7 +148,14 @@ fun MatchmakingScreen(
                     player = player,
                     onFindOpponent = {
                         Log.d(TAG, "onFindOpponent clicked! connectionStatus=$connectionStatus")
-                        onlineGameViewModel.quickMatch(selectedVariant)
+                        if (!onlineGameViewModel.quickMatch(selectedVariant)) {
+                            // 有未完成的游戏，显示提示
+                            Toast.makeText(
+                                context,
+                                context.getString(R.string.cannot_match_in_game),
+                                Toast.LENGTH_SHORT
+                            ).show()
+                        }
                     },
                     onRefreshStats = { onlineGameViewModel.refreshPlayerStats() },
                     onListPendingGames = {
@@ -191,7 +201,13 @@ fun MatchmakingScreen(
             },
             onStartNewGame = {
                 showPendingGamesDialog = false
-                onlineGameViewModel.quickMatch(selectedVariant)
+                if (!onlineGameViewModel.quickMatch(selectedVariant)) {
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.cannot_match_in_game),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
             }
         )
     }

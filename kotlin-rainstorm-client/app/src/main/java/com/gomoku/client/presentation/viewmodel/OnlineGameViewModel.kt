@@ -82,6 +82,11 @@ class OnlineGameViewModel @Inject constructor(
     private val _gameUiState = MutableStateFlow(GameUiState.initial())
     val gameUiState: StateFlow<GameUiState> = _gameUiState.asStateFlow()
 
+    // 检测是否有未完成的游戏
+    val hasActiveGame: Boolean
+        get() = currentGame.value != null && 
+                gameStatus.value == GameStatus.IN_PROGRESS
+
     // ========== UI 事件 ==========
 
     private val _onlineGameEvents = MutableSharedFlow<OnlineGameEvent>()
@@ -161,8 +166,15 @@ class OnlineGameViewModel @Inject constructor(
 
     // ========== 匹配操作 ==========
 
-    fun quickMatch(variant: GameVariant = GameVariant.FREESTYLE) {
+    fun quickMatch(variant: GameVariant = GameVariant.FREESTYLE): Boolean {
+        // 检查是否有未完成的游戏
+        if (hasActiveGame) {
+            Log.w(TAG, "Cannot start new match: game in progress")
+            return false
+        }
+        
         Log.d(TAG, "quickMatch called with variant=$variant")
+        clearGame() // 清理之前的游戏状态
         viewModelScope.launch {
             // 先确保已连接服务器
             Log.d(TAG, "Calling ensureConnected()...")
@@ -176,6 +188,7 @@ class OnlineGameViewModel @Inject constructor(
             stateRepository.updateGameStatus(GameStatus.MATCHMAKING)
             networkRepository.quickMatch(variant)
         }
+        return true
     }
 
     fun cancelMatch() {
@@ -185,12 +198,26 @@ class OnlineGameViewModel @Inject constructor(
         }
     }
 
-    fun createRoom(variant: GameVariant = GameVariant.FREESTYLE) {
+    fun createRoom(variant: GameVariant = GameVariant.FREESTYLE): Boolean {
+        // 检查是否有未完成的游戏
+        if (hasActiveGame) {
+            Log.w(TAG, "Cannot create room: game in progress")
+            return false
+        }
+        clearGame()
         networkRepository.createRoom(variant)
+        return true
     }
 
-    fun joinRoom(roomId: String) {
+    fun joinRoom(roomId: String): Boolean {
+        // 检查是否有未完成的游戏
+        if (hasActiveGame) {
+            Log.w(TAG, "Cannot join room: game in progress")
+            return false
+        }
+        clearGame()
         networkRepository.joinRoom(roomId)
+        return true
     }
 
     // ========== 游戏操作 ==========

@@ -21,6 +21,8 @@ import androidx.core.view.WindowCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.navigation.compose.rememberNavController
 import com.gomoku.client.ads.AdManager
+import com.gomoku.client.ads.HideAdsManager
+import com.gomoku.client.ads.LocalAdsHidden
 import com.gomoku.client.crypto.KeyUnlockManager
 import com.gomoku.client.data.repository.GameNetworkRepository
 import com.gomoku.client.presentation.navigation.NavGraph
@@ -81,9 +83,13 @@ class MainActivity : BiometricActivity() {
             val appTheme by settingsViewModel.appTheme.collectAsState(initial = AppTheme.CLASSIC)
 
             GomokuClientTheme(theme = appTheme) {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(strokeWidth = 3.dp)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalAdsHidden provides HideAdsManager.isAdsHidden
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                            CircularProgressIndicator(strokeWidth = 3.dp)
+                        }
                     }
                 }
             }
@@ -180,10 +186,14 @@ class MainActivity : BiometricActivity() {
             val appTheme by settingsViewModel.appTheme.collectAsState(initial = AppTheme.CLASSIC)
 
             GomokuClientTheme(theme = appTheme) {
-                Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                    val navController = rememberNavController()
-                    Timber.tag(TAG).d("Setting up navigation...")
-                    NavGraph(navController = navController)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    LocalAdsHidden provides HideAdsManager.isAdsHidden
+                ) {
+                    Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                        val navController = rememberNavController()
+                        Timber.tag(TAG).d("Setting up navigation...")
+                        NavGraph(navController = navController)
+                    }
                 }
             }
         }

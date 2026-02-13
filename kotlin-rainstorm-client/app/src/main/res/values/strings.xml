@@ -718,4 +718,11 @@ Your privacy is important to us. We do not collect more data than necessary, and
     <string name="game_ad_bonus">Watch an ad for bonus!</string>
     <string name="game_watch_btn">Watch</string>
     <string name="game_over_title">Game Over</string>
+    
+    <!-- Hide Ads -->
+    <string name="hide_ads">Hide Banner Ad</string>
+    <string name="hide_ads_description">Watch an ad to hide bottom banner for 2 hours</string>
+    <string name="ads_hidden">Banner ad hidden</string>
+    <string name="ads_hidden_remaining">Banner hidden, %1$s remaining</string>
+    <string name="cannot_match_in_game">Cannot start new match while a game is in progress</string>
 </resources>

@@ -439,4 +439,11 @@
     <!-- Consent -->
     <string name="consent_expand">展开</string>
     <string name="consent_collapse">收起</string>
+    
+    <!-- Hide Ads -->
+    <string name="hide_ads">隐藏底部Banner</string>
+    <string name="hide_ads_description">看广告隐藏底部Banner 2小时</string>
+    <string name="ads_hidden">底部Banner已隐藏</string>
+    <string name="ads_hidden_remaining">底部Banner已隐藏，剩余 %1$s</string>
+    <string name="cannot_match_in_game">游戏进行中无法开始新匹配</string>
 </resources>
