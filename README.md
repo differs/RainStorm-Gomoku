@@ -2,6 +2,10 @@
 
 A production-ready Gomoku (Five-in-a-Row) game server with Android client, featuring real-time multiplayer, ELO rating system, and AI opponents.
 
+[![Google Play](https://img.shields.io/badge/Google%20Play-上架-00C853?logo=googleplay&logoColor=white)](https://play.google.com/store/apps/details?id=org.wedevs.gomokurainstorm)
+
+**Live on Google Play**: [Rainstorm Gomoku](https://play.google.com/store/apps/details?id=org.wedevs.gomokurainstorm)
+
 ## Architecture
 
 ```
